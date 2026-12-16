@@ -102,14 +102,30 @@ and can be refined.
 
 **Rotating start point.** A 75 s trial covers only part of a lap (Monza 70%, Spa 58%, Baku 48% at
 autopilot pace), so starting every trial on the line would leave the end of each lap unpractised.
-Time trials (stages 1 and 2) therefore start at one of 8 points spread round the lap, a different one
-each generation (visited in golden-ratio order, so all 8 come up within 9 generations), from a
-standstill. The autopilot benchmark starts from the same point, so pace stays comparable. Races
-always start on the real start/finish line.
+The lap has 8 start points spread evenly round it. In stages 1 and 2 every driver runs twice per
+generation, from two opposite points (0 and 4, then 1 and 5, ...), so all 8 come up within 4
+generations. Each run starts from a standstill. A driver's pace is the mean of its two runs, so it
+counts as good only if it drives well on both halves of the lap. The autopilot benchmark starts from
+the same points, so pace stays comparable. Races always start on the real start/finish line.
+Generations take about twice as long as with one run.
 
 **Stagnation boost.** If a team's best driver has not beaten the team's record on the current track
-(and trial start point) for 20 generations, its children get brain mutations twice as large, four times after 40. It goes
-back to normal as soon as the team improves. The status panel and the timeline say when this is on.
+(and the same pair of trial start points) for 20 generations, half of its children get brain
+mutations twice as large; the other half keep normal mutations so fine-tuning goes on. A boosted
+child never also gets the large mutation. It goes back to normal as soon as the team improves. The
+status panel and the timeline say when this is on. (It used to reach 4×, on every child, on top of
+the large mutation: noise 2-4 times the size of the weights, which turned children into random
+networks and made the median fall.)
+
+**Champion sharing.** Every 10 generations the champion, the best driver that has been tested for at
+least 2 generations, is copied exactly (no mutation) into every team whose best driver scores below
+80% of the champion. The copy replaces one of the team's children. The team's own selection decides:
+if the copy is better it survives and breeds; if not, it disappears. Teams close to the leader keep
+their own lineage, so different styles survive. In the Genetics tab the copy appears as a child of
+the champion.
+
+**Migration.** Every 15 generations each team has a 30% chance of taking a lightly mutated child
+(normal mutation only) of another team's best driver.
 
 There is **no time limit** on the first two stages: drivers only start racing once they can drive.
 If a stage runs for 100 generations without passing, the log says so (and again every 100), so a

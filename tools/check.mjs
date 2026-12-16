@@ -131,8 +131,17 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   let fell = null;
   for (let g = 0; g < 20 && !fell; g++) { const r = {paceTeamMedian: 0.1}; fb.stageGen++; fb.maybeAdvance(r); if (r.fellBack) fell = g + 1; }
   check('stage 2 falls back to stage 1 after 20 low generations', fell === 20 && fb.stage === 'drive', `after ${fell} generations`);
-  check('stagnant team: mutation x2 after 2 gens without improving, x4 after 4, x1 again on improving', scales.join() === '1,1,2,2,4,1' && spread(4) > 3 * spread(1),
+  check('stagnant team: mutation x2 (at most) after 2 gens without improving, x1 again on improving; boosted children never get the big mutation',
+    scales.join() === '1,1,2,2,2,1' && spread(2) > 1.5 * spread(1) && Array.from({length: 40}, () => br.child(p0, g0, null, null, 2).info.sigma).every(s => s === 0.06),
     `scales ${scales.join(' ')}`);
+  // champion sharing: team 0 holds a much better driver (tested before); teams far behind get a copy
+  const cs = new E.Trainer(E.trainConfig({teams: 3, perTeam: 6, elite: 1, championEvery: 1}), ['gen:1000']);
+  cs.gen = 1; cs.born.fill(0);
+  const fit = new Float64Array(18).fill(0.2); fit[2] = 0.9; fit[12] = 0.8;          // team 2 is close enough
+  const champId = cs.ids[2], champBrain = cs.brains[2], shared = cs.evolve(fit);
+  const copied = shared?.to.join() === '1' && cs.brains[1 * 6 + 4] === champBrain && cs.parents[1 * 6 + 4][0] === champId && cs.parents[2 * 6 + 4][0] !== champId;
+  check('champion sharing: an exact copy of the champion goes to teams far behind only', copied,
+    `copied to team(s) ${shared?.to.join(',')}`);
 }
 
 // 10. trials start at rotating points of the lap; races on the real line
@@ -142,12 +151,12 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   const placed = Math.abs(half.startAt - tr.length / 2) < 1 && half.progress[0] === -12;
   const refs = [0, 0.5].map(f => E.reference(tr, rc, f));
   const tt = new E.Trainer(E.trainConfig({teams: 2, perTeam: 4, elite: 1}), ['real:monza']);
-  const starts = new Set(Array.from({length: 9}, (_, g) => tt.trialStart(g)));
-  const trialJob = tt.jobs()[0];
+  const starts = new Set(Array.from({length: 4}, (_, g) => tt.trialStarts(g)).flat());
+  const g0jobs = tt.jobs(), trialJob = g0jobs[0];
   tt.stage = 'race';
   const raceJob = tt.jobs()[0], res = E.runJob(structuredClone({...trialJob, idx: trialJob.idx.slice(0, 2), brains: trialJob.brains.slice(0, 2), genes: trialJob.genes.slice(0, 2)}), T.getTrack);
-  check('trials start round the lap (8 points), races on the start line',
-    placed && starts.size === 8 && trialJob.startFrac === 0 && tt.trialStart(1) === 0.5 && raceJob.startFrac === undefined && Number.isFinite(res.ref) && res.startAt === 0,
+  check('trials run from 2 opposite points per generation (all 8 within 4 gens), races on the start line',
+    placed && starts.size === 8 && tt.trialStarts(1).join() === '0.125,0.625' && g0jobs.map(j => j.startFrac).join() === '0,0.5' && raceJob.startFrac === undefined && Number.isFinite(res.ref) && res.startAt === 0,
     `autopilot covers ${refs.map(r => (r / 1000).toFixed(2)).join(' / ')} km from 0 / 50% of Monza`);
 }
 

@@ -209,6 +209,7 @@ svg .axis { fill: var(--text-secondary); font-size: 11px; }
 #log li.stage { color: #7fd6a8; font-weight: 600; }
 #log li.record { color: var(--text-primary); }
 #log li.warn { color: #e2b45a; }
+#log li.share { color: var(--text-secondary); }
 #log li.session { color: var(--text-secondary); font-style: italic; }
 .diag { width: 100%; height: 220px; margin-top: 8px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--line); border-radius: 6px; font: 12px ui-monospace, Consolas, monospace; }
 .meter:empty, #warnings:empty, #trendText:empty { display: none; }

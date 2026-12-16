@@ -44,9 +44,14 @@ export function trainConfig(o = {}) {
     // stage 1 has no damage: a car that hits a wall bounces off and loses speed, so fast-but-messy
     // driving beats crawling and can be refined; stage 2 brings some damage back
     stintDamage: 0.25,
-    // a team whose best has not improved for boostAfter generations (on the same track) gets brain
-    // mutations twice as large, 4x after twice as long; back to normal as soon as it improves
-    boostAfter: 20, boostMax: 4,
+    // a team whose best has not improved for boostAfter generations (on the same track and start
+    // points) gets brain mutations twice as large on half of its children (the other half keep fine-
+    // tuning), never combined with the large mutation; back to normal as soon as it improves
+    boostAfter: 20, boostMax: 2,
+    // champion sharing: every championEvery generations, a team whose best scores below
+    // championShare of the overall champion's gets an exact copy of the champion. The champion is
+    // the best driver tested for 2+ generations, so one lucky run does not count.
+    championEvery: 10, championShare: 0.8,
     // time trials (stages 1-2) start at a different point of the lap every generation, so the whole
     // track gets practised; races always start on the real start/finish line
     // time trials: every m/s of wall impact (above 2.5 m/s) costs this much pace, so the walls can't
@@ -55,7 +60,7 @@ export function trainConfig(o = {}) {
     // stage 2 falls back to stage 1 if its team median stays below fallBackShare x the target for
     // fallBackGens generations (drivers that cannot cope with damage relearn without it)
     fallBackShare: 0.5, fallBackGens: 20,
-    rotateStart: true, startPoints: 8,   // 8 start points, k/8 of the way round the lap
+    rotateStart: true, startPoints: 8, startsPerGen: 2,   // each generation: 2 opposite points   // 8 start points, k/8 of the way round the lap
     trialChunk: 50,             // cars per time-trial job
     seed: 0,
     ...o,
@@ -160,6 +165,7 @@ export class Trainer {
     // runs saved before these settings existed: add them (damage as the old fixed ramp had it)
     t.cfg = {...trainConfig(), ...s.cfg};
     for (const k of ['maxGensDrive', 'maxGensStint', 'damageRampGens']) delete t.cfg[k];
+    if (t.cfg.boostMax > 2) t.cfg.boostMax = 2;           // runs saved with the old x4 boost
     if (!t.stale) { t.stale = new Array(t.cfg.teams).fill(0); t.records = Array.from({length: t.cfg.teams}, () => ({})); }
     if (t.damage === undefined) t.damage = t.stage === 'race' ? Math.min(1, 0.25 + 0.75 * t.stageGen / 30) : t.cfg.damageStart;
     delete t.version;
@@ -175,7 +181,8 @@ export class Trainer {
       for (let a = 0; a < n; a += c.trialChunk) {
         const idx = Array.from({length: Math.min(c.trialChunk, n - a)}, (_, k) => a + k);
         const genes = idx.map(i => { const g = Float32Array.from(this.genes[i]); g[IDX.tyre1] = 0.5; return g; });   // trials on mediums
-        jobs.push({kind: 'trial', track, rc, seed: this.gen, idx, brains: idx.map(i => this.brains[i]), genes, startFrac: this.trialStart(this.gen)});
+        for (const startFrac of this.trialStarts(this.gen))
+          jobs.push({kind: 'trial', track, rc, seed: this.gen, idx, brains: idx.map(i => this.brains[i]), genes, startFrac});
       }
       return jobs;
     }
@@ -200,20 +207,25 @@ export class Trainer {
     const fit = new Float64Array(n), stats = {};
     let pace = null;
     if (stage !== 'race') {
+      // a driver's pace is the mean over this generation's start points
       pace = new Float64Array(n);
-      let crashed = 0, stuck = 0, impact = 0;
-      for (const r of results) r.idx.forEach((i, k) => {
-        const hit = r.wallImpact?.[k] ?? 0;
-        pace[i] = r.progress[k] / r.ref - (c.wallPenalty ?? 0) * hit;     // "clean pace": wall hits cost pace
-        impact += hit;
-        fit[i] = pace[i] - 0.1 * r.dnf[k];
-        crashed += r.dnf[k]; stuck += r.stuck?.[k] ?? 0;
-      });
+      const runs = new Float64Array(n), starts = new Set();
+      let crashed = 0, stuck = 0, impact = 0, total = 0;
+      for (const r of results) {
+        starts.add(r.startAt ?? 0);
+        r.idx.forEach((i, k) => {
+          const hit = r.wallImpact?.[k] ?? 0;
+          const p = r.progress[k] / r.ref - (c.wallPenalty ?? 0) * hit;     // "clean pace": wall hits cost pace
+          pace[i] += p; fit[i] += p - 0.1 * r.dnf[k]; runs[i]++;
+          impact += hit; crashed += r.dnf[k]; stuck += r.stuck?.[k] ?? 0; total++;
+        });
+      }
+      for (let i = 0; i < n; i++) if (runs[i]) { pace[i] /= runs[i]; fit[i] /= runs[i]; }
       stats.track = results[0]?.track ?? this.trackFor(this.gen);
-      stats.crashed = +(crashed / n).toFixed(3);
-      stats.stuck = +(stuck / n).toFixed(3);
-      stats.startAt = results[0]?.startAt ?? 0;
-      stats.wallImpact = +(impact / n).toFixed(1);
+      stats.crashed = +(crashed / total).toFixed(3);
+      stats.stuck = +(stuck / total).toFixed(3);
+      stats.starts = [...starts].sort((a, b) => a - b);
+      stats.wallImpact = +(impact / total).toFixed(1);
     } else {
       const tot = {dnf: 0, penalties: 0, stops: 0, finished: 0}, races = results.length;
       for (const r of results) r.idx.forEach((i, k) => {
@@ -242,8 +254,9 @@ export class Trainer {
     this.history.push(rec);
     this.lineage.push({gen: this.gen, drivers: Array.from({length: n}, (_, i) => [this.ids[i], this.team(i), ...this.parents[i],
       this.born[i], +fit[i].toFixed(4), ...Array.from(this.genes[i], v => +v.toFixed(3))])});
-    this.trackStagnation(teamBest, stage === 'race' ? stats.track : `${stats.track}@${stats.startAt}`, rec);
-    this.evolve(fit);
+    this.trackStagnation(teamBest, stage === 'race' ? stats.track : `${stats.track}@${stats.starts.join('+')}`, rec);
+    const shared = this.evolve(fit);
+    if (shared) rec.champion = shared;
     this.gen++; this.stageGen++;
     if (stage === 'race') this.adjustDamage(rec);
     this.maybeAdvance(rec);
@@ -275,32 +288,52 @@ export class Trainer {
         const a = this.tournament(fit, t);
         const b = this.rng.random() < c.crossover ? this.tournament(fit, t) : -1;
         const two = b >= 0 && b !== a;
-        const scale = this.boost(t);
+        const scale = (k - c.elite) % 2 ? this.boost(t) : 1;         // boost only every other child
         const ch = two ? this.breeder.child(this.brains[a], this.genes[a], this.brains[b], this.genes[b], scale)
           : this.breeder.child(this.brains[a], this.genes[a], null, null, scale);
         put(t * P + k, ch.brain, ch.genes, this.nextId++, [this.ids[a], two ? this.ids[b] : -1], nxt);
       }
     }
-    // migration: now and then a team adopts a mutated child of another team's best driver
+    const best = Array.from({length: T}, (_, t) => {
+      let b = t * P; for (let k = 1; k < P; k++) if (fit[t * P + k] > fit[b]) b = t * P + k; return b;
+    });
+    // migration: now and then a team adopts a lightly mutated child of another team's best driver
     if (c.migrationEvery && this.gen > 0 && this.gen % c.migrationEvery === 0) {
-      const best = Array.from({length: T}, (_, t) => {
-        let b = t * P; for (let k = 1; k < P; k++) if (fit[t * P + k] > fit[b]) b = t * P + k; return b;
-      });
       for (let t = 0; t < T; t++) {
         if (this.rng.random() >= c.migrationProb) continue;
         let src = this.rng.int(0, T - 1); if (src >= t) src++;
-        const s = best[src], ch = this.breeder.child(this.brains[s], this.genes[s]);
+        const s = best[src], ch = this.breeder.child(this.brains[s], this.genes[s], null, null, 1, false);
         put(t * P + P - 1, ch.brain, ch.genes, this.nextId++, [this.ids[s], -1], nxt);
       }
     }
+    // champion sharing: teams far behind get an exact copy of the champion (best driver that has been
+    // tested for at least 2 generations); their own selection then keeps it only if it is better
+    let shared = null;
+    if (c.championEvery && this.gen > 0 && this.gen % c.championEvery === 0 && P > c.elite + 1) {
+      let champ = -1;
+      for (let i = 0; i < this.n; i++) if (this.born[i] < this.gen && (champ < 0 || fit[i] > fit[champ])) champ = i;
+      if (champ >= 0) {
+        const cf = fit[champ], bar = cf - (1 - c.championShare) * Math.abs(cf), ct = this.team(champ), to = [];
+        for (let t = 0; t < T; t++) {
+          if (t === ct || fit[best[t]] >= bar) continue;
+          put(t * P + P - 2, this.brains[champ], this.genes[champ], this.nextId++, [this.ids[champ], -1], nxt);
+          to.push(t);
+        }
+        if (to.length) shared = {id: this.ids[champ], team: ct, to, fit: +cf.toFixed(3)};
+      }
+    }
     Object.assign(this, {brains, genes, ids, parents, born, fitness});
+    return shared;
   }
 
-  // Where generation gen's time trials start, as a share of the lap: one of startPoints points spread
-  // round the lap, visited in golden-ratio order so consecutive generations start far apart.
-  trialStart(gen) {
-    const k = this.cfg.startPoints || 8;
-    return this.cfg.rotateStart === false ? 0 : Math.floor(((gen * 0.6180339887) % 1) * k) / k;
+  // Where generation gen's time trials start, as shares of the lap. The lap has startPoints points;
+  // each generation runs startsPerGen of them, evenly spaced (2: opposite sides of the lap), and the
+  // set rotates every generation so all points come up within startPoints / startsPerGen generations.
+  trialStarts(gen) {
+    const k = this.cfg.startPoints || 8, m = Math.max(1, Math.min(k, this.cfg.startsPerGen || 1));
+    if (this.cfg.rotateStart === false) return [0];
+    const groups = Math.floor(k / m), j = gen % groups;
+    return Array.from({length: m}, (_, q) => (j + q * groups) / k);
   }
 
   // Stagnation: count generations since each team beat its own best on this track (and trial start

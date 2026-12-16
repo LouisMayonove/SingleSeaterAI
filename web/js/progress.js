@@ -3,13 +3,14 @@
 // trainer's saved history, so everything here survives a page reload.
 
 import {STAGES} from './evolution.js';
+import {TEAMS} from './config.js';
 
 const pct = v => Number.isFinite(v) ? (v * 100).toFixed(0) + '%' : '–';
 const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN;
 
 export const STAGE_INFO = {
   drive: {n: 1, name: 'Learn to drive', short: 'drive',
-    what: 'Every car alone on track for 75 s, starting at a different point of the lap each generation (cars are ghosts, no tyre wear, walls only cost speed). Drivers learn to go fast and to brake for corners.',
+    what: 'Every car alone on track for 75 s, from two opposite points of the lap that change every generation (cars are ghosts, no tyre wear, walls only cost speed). Drivers learn to go fast and to brake for corners.',
     pass: c => `Moves on when the median team's best driver reaches ${pct(c.advancePace)} of the autopilot's pace, ${c.advancePatience} generations in a row.`},
   stint: {n: 2, name: 'Look after the tyres', short: 'stint',
     what: 'Longer 200 s runs, alone, with tyre wear and 25% damage. Drivers that slide too much lose grip as their tyres wear out.',
@@ -67,7 +68,7 @@ export function status(trainer) {
   const warnings = [];
   if (stage !== 'race' && since >= (c.stallGens || 100) && tr.cls !== 'good')
     warnings.push(`This stage has run ${since} generations without passing and is not clearly improving. Training can carry on, but if the pace chart stays flat, a new run may do better.`);
-  if (last?.boosted) warnings.push(`${last.boosted} of ${c.teams} team${last.boosted === 1 ? ' has' : 's have'} not beaten ${last.boosted === 1 ? 'its' : 'their'} best for ${c.boostAfter}+ generations, so their mutations are 2-4× larger to search further. This switches off as soon as a team improves.`);
+  if (last?.boosted) warnings.push(`${last.boosted} of ${c.teams} team${last.boosted === 1 ? ' has' : 's have'} not beaten ${last.boosted === 1 ? 'its' : 'their'} best for ${c.boostAfter}+ generations, so half of their children get mutations ${c.boostMax ?? 2}× larger to search further (the other half keep fine-tuning). This switches off as soon as a team improves.`);
   if (stage === 'race' && last && last.dnf > 0.8) warnings.push('Most cars are retiring. Damage is lowered automatically; if this lasts, the drivers may have reached racing without being able to drive (runs saved before the fixes of December 2026 could do that).');
   return {stage, info, steps, headline, meter, trend: tr, warnings, since};
 }
@@ -105,6 +106,7 @@ export function timeline(trainer, trackName, every = false) {
       bestFin = r.finished; out.push({gen: r.gen, cls: 'record', text: `New best: ${pct(r.finished)} of cars finished a race generation.`});
     }
     if (r.fellBack) out.push({gen: r.gen, cls: 'warn', text: `Back to stage 1: the drivers could not cope with stage 2 (team median under ${pct((c.fallBackShare ?? 0.5) * c.advancePace)} for ${c.fallBackGens ?? 20} generations).`});
+    if (r.champion) out.push({gen: r.gen, cls: 'share', text: `Champion shared: ${TEAMS[r.champion.team]?.name ?? 'team ' + r.champion.team}'s best driver copied into ${r.champion.to.length} team${r.champion.to.length === 1 ? '' : 's'} far behind (${r.champion.to.map(t => TEAMS[t]?.name ?? t).join(', ')}). They keep it only if it beats their own drivers.`});
     if (r.advanced) out.push({gen: r.gen, cls: 'stage', text: `Passed! Moving on to stage ${STAGE_INFO[r.advanced].n}: ${STAGE_INFO[r.advanced].name.toLowerCase()}.`});
     if (r.stalled) out.push({gen: r.gen, cls: 'warn', text: `Still learning to ${r.stage === 'drive' ? 'drive' : 'manage tyres'} after ${r.stalled} generations (team median ${pct(r.paceTeamMedian)}, target ${pct(c.advancePace)}).`});
     if ((r.boosted ?? 0) > boosted) out.push({gen: r.gen, cls: 'warn', text: `${r.boosted} team${r.boosted === 1 ? '' : 's'} stuck for ${c.boostAfter}+ generations: larger mutations to search further.`});
@@ -124,8 +126,13 @@ export function timeline(trainer, trackName, every = false) {
 
 export function genLine(r, trackName) {
   return r.paceBest !== undefined
-    ? `${r.stage} · ${trackName(r.track)}${r.startAt ? ` from ${(r.startAt / 1000).toFixed(1)} km` : ''} · team median ${pct(r.paceTeamMedian)}, best ${pct(r.paceBest)}, crashed ${pct(r.crashed)}, stopped ${pct(r.stuck)}${r.wallImpact !== undefined ? `, wall impact ${r.wallImpact.toFixed(0)} m/s` : ''}${r.boosted ? `, boosted teams ${r.boosted}` : ''} · ${r.seconds}s`
+    ? `${r.stage} · ${trackName(r.track)}${startText(r)} · team median ${pct(r.paceTeamMedian)}, best ${pct(r.paceBest)}, crashed ${pct(r.crashed)}, stopped ${pct(r.stuck)}${r.wallImpact !== undefined ? `, wall impact ${r.wallImpact.toFixed(0)} m/s` : ''}${r.boosted ? `, boosted teams ${r.boosted}` : ''}${r.champion ? `, champion copied to ${r.champion.to.length} teams` : ''} · ${r.seconds}s`
     : `race · ${trackName(r.track)} · finished ${pct(r.finished)}, retired ${pct(r.dnf)}, penalties/race ${r.penalties.toFixed(1)}, damage ${pct(r.damage)}, best score ${r.best.toFixed(1)} · ${r.seconds}s`;
+}
+
+function startText(r) {
+  const s = r.starts ?? (r.startAt ? [r.startAt] : []);
+  return s.length && s.some(v => v > 0) ? ` from ${s.map(v => (v / 1000).toFixed(1)).join(' & ')} km` : '';
 }
 
 // Compact plain-text summary for an AI assistant: settings, stage history, sampled metrics, the last
@@ -137,9 +144,10 @@ export function diagnostics(trainer, trackName) {
   L.push(`now: generation ${trainer.gen}, stage ${trainer.stage}${trainer.stage === 'race' ? `, damage ${f2(trainer.damage)}` : `, pass streak ${trainer.goodStreak}/${c.advancePatience}`}`);
   L.push(`setup: ${c.teams} teams x ${c.perTeam} drivers (island model), elite ${c.elite}, tournament ${c.tournament}, crossover ${c.crossover}, migration every ${c.migrationEvery} gens p=${c.migrationProb}`);
   L.push(`stages: drive (${c.driveTime}s solo trial, no wear) -> stint (${c.stintTime}s solo, wear) -> race (${c.racesPerGen}x${c.raceLaps}-lap races, 2 per team per grid); pass = team-median pace >= ${c.advancePace} for ${c.advancePatience} gens; pace = distance / autopilot distance`);
-  L.push(`trials start at one of ${c.startPoints || 8} points round the lap, a different one each generation (races: real start line); pace compares with the autopilot from the same point`);
+  L.push(`trials: each generation every driver runs from ${c.startsPerGen || 1} of ${c.startPoints || 8} start points round the lap (evenly spaced, rotating every generation), pace = mean over them; races: real start line; pace compares with the autopilot from the same point`);
   L.push(`trial pace = distance / autopilot distance - ${c.wallPenalty ?? 0.002} per m/s of wall impact (above 2.5 m/s); stint falls back to drive if team median < ${(c.fallBackShare ?? 0.5) * c.advancePace} for ${c.fallBackGens ?? 20} gens; now lowStreak ${trainer.lowStreak ?? 0}`);
-  L.push(`damage: drive 0 (walls only slow the car), stint ${c.stintDamage ?? 0.25}, race adaptive; mutation boost x2 (max x${c.boostMax}) per ${c.boostAfter} gens without a team improving on that track; weight sigma ${c.genetics?.weightSigma}`);
+  L.push(`damage: drive 0 (walls only slow the car), stint ${c.stintDamage ?? 0.25}, race adaptive; mutation boost x${c.boostMax} on half the children (no large mutation) after ${c.boostAfter} gens without a team improving on that track and start set; weight sigma ${c.genetics?.weightSigma}; migrants lightly mutated`);
+  L.push(`champion sharing: every ${c.championEvery} gens, teams whose best < ${c.championShare} x the champion's fitness (best driver tested 2+ gens) get an exact copy of it`);
   L.push(`race score = 4*distance share + 2 if finished + (0.5*cars beaten + F1 points if classified at 90% of leader) - 1.5*penalties; damage starts ${c.damageStart}, +${c.damageStep} if finished>=${c.finishUp}, -${c.damageBackoff} if finished<${c.finishDown}`);
   L.push(`tracks: ${c.poolChoice || 'all'} (${trainer.pool.length} in rotation, one per generation)`);
   const spans = [];
@@ -150,11 +158,11 @@ export function diagnostics(trainer, trackName) {
     const step = Math.max(1, Math.ceil(rows.length / 20));
     L.push('');
     if (s.stage !== 'race') {
-      L.push(`${s.stage}: every ${step} gen(s), mean over each block; cols gen,medianPace,bestPace,crashed,stoppedNoProgress,meanFitness,boostedTeams,wallImpactPerCar`);
+      L.push(`${s.stage}: every ${step} gen(s), mean over each block; cols gen,medianPace,bestPace,crashed,stoppedNoProgress,meanFitness,boostedTeams,wallImpactPerCar,championCopies`);
       for (let k = 0; k < rows.length; k += step) {
         const b = rows.slice(k, k + step);
         L.push([b[0].gen, f2(mean(b.map(r => r.paceTeamMedian))), f2(mean(b.map(r => r.paceBest))), f2(mean(b.map(r => r.crashed))),
-          f2(mean(b.map(r => r.stuck ?? NaN))), f2(mean(b.map(r => r.median))), f2(mean(b.map(r => r.boosted ?? 0))), f2(mean(b.map(r => r.wallImpact ?? NaN)))].join(','));
+          f2(mean(b.map(r => r.stuck ?? NaN))), f2(mean(b.map(r => r.median))), f2(mean(b.map(r => r.boosted ?? 0))), f2(mean(b.map(r => r.wallImpact ?? NaN))), b.reduce((s, r) => s + (r.champion?.to.length ?? 0), 0)].join(','));
       }
     } else {
       L.push(`race: every ${step} gen(s), mean over each block; cols gen,finished,retired,penaltiesPerRace,stopsPerCar,damage,bestScore,medianScore`);
@@ -168,7 +176,7 @@ export function diagnostics(trainer, trackName) {
   for (const r of h.slice(-8)) L.push(`${r.gen} ${genLine(r, trackName)}`);
   const last = h[h.length - 1];
   if (last?.setup) L.push('', `setup genes now (population mean, 0-1 scale): ${Object.entries(last.setup).map(([k, v]) => `${k} ${f2(v.mean ?? v)}`).join(', ')}`);
-  const ms = timeline(trainer, trackName).filter(e => e.cls !== 'gen').reverse();
+  const ms = timeline(trainer, trackName).filter(e => e.cls !== 'gen' && e.cls !== 'share').reverse();
   const keep = ms.length > 25 ? [...ms.slice(0, 10), {gen: '...', text: `(${ms.length - 20} more)`}, ...ms.slice(-10)] : ms;
   L.push('', 'milestones:', ...keep.map(e => `${e.gen}: ${e.text}`));
   return L.join('\n');
