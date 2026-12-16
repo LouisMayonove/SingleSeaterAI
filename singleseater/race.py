@@ -70,6 +70,8 @@ class Race:
         self.prev_s = c.s.copy()
         self.progress = s0.copy()
         self.total = cfg.n_laps * L
+        # hard cap on race length: the time limit in time mode, a generous allowance in laps mode
+        self.time_cap = cfg.time_limit if cfg.mode == "time" else max(cfg.time_limit, self.total / 25.0)
 
         z = lambda v=0.0: np.full(n_cars, v, dtype=float)
         self.t = 0.0
@@ -179,7 +181,7 @@ class Race:
             late = self.running & (t > self.group_first_finish[self.group] + GRACE)
             self.stopped |= late
             c.active &= ~late
-        elif t >= cfg.time_limit:
+        elif t >= self.time_cap:
             self.stopped |= self.running
             c.active[:] = False
 
@@ -226,7 +228,7 @@ class Race:
             self.car_bin_t = np.where(newb, t, self.car_bin_t)
             self.car_bin = np.where(newb, b, self.car_bin)
 
-        if not self.running.any() or t >= cfg.time_limit:
+        if not self.running.any() or t >= self.time_cap:
             self.stopped |= self.running
             c.active[:] = False
             self.done = True
