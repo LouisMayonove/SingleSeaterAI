@@ -47,6 +47,9 @@ export function trainConfig(o = {}) {
     // a team whose best has not improved for boostAfter generations (on the same track) gets brain
     // mutations twice as large, 4x after twice as long; back to normal as soon as it improves
     boostAfter: 20, boostMax: 4,
+    // time trials (stages 1-2) start at a different point of the lap every generation, so the whole
+    // track gets practised; races always start on the real start/finish line
+    rotateStart: true, startPoints: 8,   // 8 start points, k/8 of the way round the lap
     trialChunk: 50,             // cars per time-trial job
     seed: 0,
     ...o,
@@ -62,10 +65,11 @@ export function stageRaceConfig(stage, cfg, damage = 1) {
 // ------------------------------------------------------------------ jobs (run anywhere)
 const refCache = new Map();
 // Autopilot distance on a track under a race config (the "100% pace" benchmark).
-export function reference(track, rc) {
-  const key = `${track.key}|${rc.mode}|${rc.timeLimit}|${rc.tyreWear}`;
+export function reference(track, rc, startFrac = 0) {
+  const key = `${track.key}|${rc.mode}|${rc.timeLimit}|${rc.tyreWear}|${startFrac}`;
   if (!refCache.has(key)) {
-    const r = new Race(track, 1, 1, rc);
+    if (refCache.size > 400) refCache.clear();
+    const r = new Race(track, 1, 1, rc, {startFrac});
     const ap = new Autopilot(track, 1, {centre: true});
     while (!r.step(ap.act(r)));
     refCache.set(key, Math.max(r.progress[0], 100));
@@ -89,9 +93,10 @@ export function runRace(race, brains, watch = null) {
 export function runJob(job, getTrack) {
   const tr = getTrack(job.track), n = job.idx.length;
   if (job.kind === 'trial') {
-    const race = runRace(new Race(tr, n, 1, job.rc, {genes: job.genes, seed: job.seed}), job.brains);
+    const startFrac = job.startFrac ?? 0;
+    const race = runRace(new Race(tr, n, 1, job.rc, {genes: job.genes, seed: job.seed, startFrac}), job.brains);
     return {kind: 'trial', idx: job.idx, progress: Array.from(race.progress), dnf: Array.from(race.c.dnf), stuck: Array.from(race.stuck),
-      ref: reference(tr, job.rc)};
+      ref: reference(tr, job.rc, startFrac), startAt: Math.round(race.startAt), track: job.track};
   }
   const race = runRace(new Race(tr, n, n, job.rc, {genes: job.genes, seed: job.seed, grid: job.grid}), job.brains);
   const cls = race.classification();
@@ -163,7 +168,7 @@ export class Trainer {
       for (let a = 0; a < n; a += c.trialChunk) {
         const idx = Array.from({length: Math.min(c.trialChunk, n - a)}, (_, k) => a + k);
         const genes = idx.map(i => { const g = Float32Array.from(this.genes[i]); g[IDX.tyre1] = 0.5; return g; });   // trials on mediums
-        jobs.push({kind: 'trial', track, rc, seed: this.gen, idx, brains: idx.map(i => this.brains[i]), genes});
+        jobs.push({kind: 'trial', track, rc, seed: this.gen, idx, brains: idx.map(i => this.brains[i]), genes, startFrac: this.trialStart(this.gen)});
       }
       return jobs;
     }
@@ -198,6 +203,7 @@ export class Trainer {
       stats.track = results[0]?.track ?? this.trackFor(this.gen);
       stats.crashed = +(crashed / n).toFixed(3);
       stats.stuck = +(stuck / n).toFixed(3);
+      stats.startAt = results[0]?.startAt ?? 0;
     } else {
       const tot = {dnf: 0, penalties: 0, stops: 0, finished: 0}, races = results.length;
       for (const r of results) r.idx.forEach((i, k) => {
@@ -226,7 +232,7 @@ export class Trainer {
     this.history.push(rec);
     this.lineage.push({gen: this.gen, drivers: Array.from({length: n}, (_, i) => [this.ids[i], this.team(i), ...this.parents[i],
       this.born[i], +fit[i].toFixed(4), ...Array.from(this.genes[i], v => +v.toFixed(3))])});
-    this.trackStagnation(teamBest, stats.track, rec);
+    this.trackStagnation(teamBest, stage === 'race' ? stats.track : `${stats.track}@${stats.startAt}`, rec);
     this.evolve(fit);
     this.gen++; this.stageGen++;
     if (stage === 'race') this.adjustDamage(rec);
@@ -280,13 +286,22 @@ export class Trainer {
     Object.assign(this, {brains, genes, ids, parents, born, fitness});
   }
 
-  // Stagnation: count generations since each team beat its own best on this track. The fitness of
-  // different stages is not comparable, so records are kept per stage and track.
+  // Where generation gen's time trials start, as a share of the lap: one of startPoints points spread
+  // round the lap, visited in golden-ratio order so consecutive generations start far apart.
+  trialStart(gen) {
+    const k = this.cfg.startPoints || 8;
+    return this.cfg.rotateStart === false ? 0 : Math.floor(((gen * 0.6180339887) % 1) * k) / k;
+  }
+
+  // Stagnation: count generations since each team beat its own best on this track (and trial start
+  // point). Fitness of different stages is not comparable, so records are kept per stage too. The
+  // first visit to a track only sets the record.
   trackStagnation(teamBest, track, rec) {
     const key = `${this.stage}|${track}`;
     teamBest.forEach((v, t) => {
       const best = this.records[t][key];
-      if (best === undefined || v > best + 1e-3) { this.records[t][key] = v; this.stale[t] = 0; } else this.stale[t]++;
+      if (best === undefined) this.records[t][key] = v;
+      else if (v > best + 1e-3) { this.records[t][key] = v; this.stale[t] = 0; } else this.stale[t]++;
     });
     rec.stale = [...this.stale];
     rec.boosted = this.stale.filter((_, t) => this.boost(t) > 1).length;

@@ -90,8 +90,15 @@ population can settle on crawling and never learn to brake (a run on Monza sat a
 pace for 400 generations this way). Without damage, fast-but-messy driving scores more than crawling
 and can be refined.
 
+**Rotating start point.** A 75 s trial covers only part of a lap (Monza 70%, Spa 58%, Baku 48% at
+autopilot pace), so starting every trial on the line would leave the end of each lap unpractised.
+Time trials (stages 1 and 2) therefore start at one of 8 points spread round the lap, a different one
+each generation (visited in golden-ratio order, so all 8 come up within 9 generations), from a
+standstill. The autopilot benchmark starts from the same point, so pace stays comparable. Races
+always start on the real start/finish line.
+
 **Stagnation boost.** If a team's best driver has not beaten the team's record on the current track
-for 20 generations, its children get brain mutations twice as large, four times after 40. It goes
+(and trial start point) for 20 generations, its children get brain mutations twice as large, four times after 40. It goes
 back to normal as soon as the team improves. The status panel and the timeline say when this is on.
 
 There is **no time limit** on the first two stages: drivers only start racing once they can drive.

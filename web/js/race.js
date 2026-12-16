@@ -31,12 +31,16 @@ export function decodeStrategy(genes, plannedLaps, pitstops) {
 
 export class Race {
   // genes: array of per-car gene vectors (Float32Array) or null for the baseline car
-  constructor(track, nCars, K = nCars, cfg = raceConfig(), {genes = null, seed = 0, grid = null, names = null, timing = false} = {}) {
+  // startFrac: where the grid is, as a share of the lap from the start/finish line (time trials start
+  // at different places so every part of a track gets practised; races use the real line, 0).
+  // Distance (progress) is always counted from the car's own start.
+  constructor(track, nCars, K = nCars, cfg = raceConfig(), {genes = null, seed = 0, grid = null, names = null, timing = false, startFrac = 0} = {}) {
     if (nCars % K) throw new Error('nCars must be a multiple of the group size');
     Object.assign(this, {track, cfg, n: nCars, K, G: nCars / K, timing});
     this.rng = new Rng(seed);
     this.names = names || Array.from({length: nCars}, (_, i) => `#${i}`);
     const c = this.c = new Cars(nCars), L = track.length;
+    this.startAt = (((startFrac % 1) + 1) % 1) * L;
     this.plannedLaps = cfg.mode === 'laps' ? cfg.nLaps : Math.max(2, Math.round(cfg.timeLimit / 75));
     this.genes = Array.from({length: nCars}, (_, i) => genes ? genes[i] : DEFAULT_GENES);
     const usePits = cfg.pitstops && cfg.tyreWear > 0;
@@ -56,7 +60,7 @@ export class Race {
     for (let i = 0; i < nCars; i++) {
       const slot = grid ? grid[i] : i % K;
       const s0 = -12 - 8 * slot, d0 = K > 1 ? (slot % 2 === 0 ? 2.5 : -2.5) : 0;
-      const p = track.pointAt(s0, d0);
+      const p = track.pointAt(this.startAt + s0, d0);
       c.x[i] = p.x; c.y[i] = p.y; c.yaw[i] = p.heading; c.seg[i] = p.i;
       this.progress[i] = s0;
     }

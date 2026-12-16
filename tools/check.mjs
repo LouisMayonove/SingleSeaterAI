@@ -129,6 +129,22 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
     `scales ${scales.join(' ')}`);
 }
 
+// 10. trials start at rotating points of the lap; races on the real line
+{
+  const tr = T.getTrack('real:monza'), cfg = E.trainConfig(), rc = E.stageRaceConfig('drive', cfg);
+  const half = new Race(tr, 1, 1, rc, {startFrac: 0.5});
+  const placed = Math.abs(half.startAt - tr.length / 2) < 1 && half.progress[0] === -12;
+  const refs = [0, 0.5].map(f => E.reference(tr, rc, f));
+  const tt = new E.Trainer(E.trainConfig({teams: 2, perTeam: 4, elite: 1}), ['real:monza']);
+  const starts = new Set(Array.from({length: 9}, (_, g) => tt.trialStart(g)));
+  const trialJob = tt.jobs()[0];
+  tt.stage = 'race';
+  const raceJob = tt.jobs()[0], res = E.runJob(structuredClone({...trialJob, idx: trialJob.idx.slice(0, 2), brains: trialJob.brains.slice(0, 2), genes: trialJob.genes.slice(0, 2)}), T.getTrack);
+  check('trials start round the lap (8 points), races on the start line',
+    placed && starts.size === 8 && trialJob.startFrac === 0 && tt.trialStart(1) === 0.5 && raceJob.startFrac === undefined && Number.isFinite(res.ref) && res.startAt === 0,
+    `autopilot covers ${refs.map(r => (r / 1000).toFixed(2)).join(' / ')} km from 0 / 50% of Monza`);
+}
+
 // 8. the plain-language progress readout: status, timeline and a bounded diagnostics summary
 {
   const P = await load('progress.js');

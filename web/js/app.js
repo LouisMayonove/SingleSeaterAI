@@ -167,14 +167,15 @@ function newShow() {
   const rc = stageRaceConfig(stage, trainer.cfg, trainer.damage);
   const n = tb.length, K = stage === 'race' ? n : 1;
   const genes = tb.map(i => { const g = Float32Array.from(trainer.genes[i]); if (stage !== 'race') g[IDX.tyre1] = 0.5; return g; });
-  const race = new Race(tr, n, K, rc, {genes, seed: trainer.gen, names: tb.map(i => trainer.name(i)), timing: true});
+  const startFrac = stage === 'race' ? 0 : trainer.trialStart(trainer.gen);
+  const race = new Race(tr, n, K, rc, {genes, seed: trainer.gen, names: tb.map(i => trainer.name(i)), timing: true, startFrac});
   Object.assign(show, {race, key, stage, gen: trainer.gen, teams: tb.map(i => trainer.team(i)), brains: tb.map(i => trainer.brains[i]),
     obs: new Float32Array(n * OBS_SIZE), out: new Float32Array(2 * n), prev: null, acc: 0, doneAt: 0});
   ui.view.setTrack(tr);
   ui.showTitle.textContent = trainer.gen === 0 ? `${trackName(key)} · untrained drivers, one per team`
     : `${trackName(key)} · best driver of each team after generation ${trainer.gen - 1}`;
   ui.showSub.textContent = stage === 'race' ? `${rc.nLaps}-lap race, damage ${pct(rc.damageScale)}`
-    : `${rc.timeLimit} s time trial, cars are ghosts${rc.tyreWear ? ', tyres wear' : ''}. A car that makes no progress for ${rc.stuckTimeout} s is stopped where it is.`;
+    : `${rc.timeLimit} s time trial from ${race.startAt < 1 ? 'the start line' : `${(race.startAt / 1000).toFixed(1)} km into the lap`} (the start point moves every generation), cars are ghosts${rc.tyreWear ? ', tyres wear' : ''}. A car that makes no progress for ${rc.stuckTimeout} s is stopped where it is.`;
   ui.boardHint.textContent = stage === 'race' ? 'Click a driver to follow them. Scroll to zoom while following.'
     : `Faded, STOPPED: no progress for ${rc.stuckTimeout} s (standing still, too slow or going backwards); it keeps the distance it reached as its score. Untrained drivers often never get going. Click a driver to follow them.`;
 }

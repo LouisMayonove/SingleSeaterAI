@@ -9,7 +9,7 @@ const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN;
 
 export const STAGE_INFO = {
   drive: {n: 1, name: 'Learn to drive', short: 'drive',
-    what: 'Every car alone on track for 75 s (cars are ghosts, no tyre wear, walls only cost speed). Drivers learn to go fast and to brake for corners.',
+    what: 'Every car alone on track for 75 s, starting at a different point of the lap each generation (cars are ghosts, no tyre wear, walls only cost speed). Drivers learn to go fast and to brake for corners.',
     pass: c => `Moves on when the median team's best driver reaches ${pct(c.advancePace)} of the autopilot's pace, ${c.advancePatience} generations in a row.`},
   stint: {n: 2, name: 'Look after the tyres', short: 'stint',
     what: 'Longer 200 s runs, alone, with tyre wear and 25% damage. Drivers that slide too much lose grip as their tyres wear out.',
@@ -121,7 +121,7 @@ export function timeline(trainer, trackName, every = false) {
 
 export function genLine(r, trackName) {
   return r.paceBest !== undefined
-    ? `${r.stage} · ${trackName(r.track)} · team median ${pct(r.paceTeamMedian)}, best ${pct(r.paceBest)}, crashed ${pct(r.crashed)}, stopped ${pct(r.stuck)}${r.boosted ? `, boosted teams ${r.boosted}` : ''} · ${r.seconds}s`
+    ? `${r.stage} · ${trackName(r.track)}${r.startAt ? ` from ${(r.startAt / 1000).toFixed(1)} km` : ''} · team median ${pct(r.paceTeamMedian)}, best ${pct(r.paceBest)}, crashed ${pct(r.crashed)}, stopped ${pct(r.stuck)}${r.boosted ? `, boosted teams ${r.boosted}` : ''} · ${r.seconds}s`
     : `race · ${trackName(r.track)} · finished ${pct(r.finished)}, retired ${pct(r.dnf)}, penalties/race ${r.penalties.toFixed(1)}, damage ${pct(r.damage)}, best score ${r.best.toFixed(1)} · ${r.seconds}s`;
 }
 
@@ -134,6 +134,7 @@ export function diagnostics(trainer, trackName) {
   L.push(`now: generation ${trainer.gen}, stage ${trainer.stage}${trainer.stage === 'race' ? `, damage ${f2(trainer.damage)}` : `, pass streak ${trainer.goodStreak}/${c.advancePatience}`}`);
   L.push(`setup: ${c.teams} teams x ${c.perTeam} drivers (island model), elite ${c.elite}, tournament ${c.tournament}, crossover ${c.crossover}, migration every ${c.migrationEvery} gens p=${c.migrationProb}`);
   L.push(`stages: drive (${c.driveTime}s solo trial, no wear) -> stint (${c.stintTime}s solo, wear) -> race (${c.racesPerGen}x${c.raceLaps}-lap races, 2 per team per grid); pass = team-median pace >= ${c.advancePace} for ${c.advancePatience} gens; pace = distance / autopilot distance`);
+  L.push(`trials start at one of ${c.startPoints || 8} points round the lap, a different one each generation (races: real start line); pace compares with the autopilot from the same point`);
   L.push(`damage: drive 0 (walls only slow the car), stint ${c.stintDamage ?? 0.25}, race adaptive; mutation boost x2 (max x${c.boostMax}) per ${c.boostAfter} gens without a team improving on that track; weight sigma ${c.genetics?.weightSigma}`);
   L.push(`race score = 4*distance share + 2 if finished + (0.5*cars beaten + F1 points if classified at 90% of leader) - 1.5*penalties; damage starts ${c.damageStart}, +${c.damageStep} if finished>=${c.finishUp}, -${c.damageBackoff} if finished<${c.finishDown}`);
   L.push(`tracks: ${c.poolChoice || 'all'} (${trainer.pool.length} in rotation, one per generation)`);
