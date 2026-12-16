@@ -1,0 +1,325 @@
+// Top-down single-seater physics (port of the original Python model).
+//
+// * Dynamic bicycle model with a magic-formula lateral tyre curve and a friction circle.
+// * Front and rear downforce (from each car's wing genes) and drag grow with speed^2.
+// * Longitudinal load transfer; fronts can lock, rear braking is brake-by-wire limited,
+//   no traction control.
+// * Tyres: per-axle wear and temperature driven by sliding power; compound, wear cliff and
+//   temperature window set grip.
+// * Dirty air (downforce loss, hotter tyres) and slipstream (less drag) from cars ahead.
+// * Walls and car-to-car contact as rigid-body impulses; damage depends on where and how hard.
+
+import {G, RHO, CAR, COMPOUNDS, MEDIUM} from './config.js';
+import {KERB_WIDTH} from './track.js';
+import {SETUP, IDX, DEFAULT_GENES, decode} from './genetics.js';
+
+export const WEAR_K = 1.0e-7;     // wear per joule of sliding energy
+export const HEAT_K = 2.2e-4;     // deg C per joule of sliding energy
+export const COOL_K = 0.020;      // cooling rate (1/s), increased with speed
+export const T_AMBIENT = 30.0;
+export const T_BLANKET = 85.0;
+const CIRCLE_OFFS = [1.8, 0.0, -1.8];   // collision shape: 3 circles along the body
+const CIRCLE_R = 1.0, HALF_LEN = 2.8, HALF_WID = 1.0;
+const E_CAR = 0.25, E_WALL = 0.15, MU_CONTACT = 0.35;
+
+const F64 = ['x', 'y', 'yaw', 'vx', 'vy', 'r', 'delta', 'steer', 'pedal', 'axf',
+  'frontWing', 'rearWing', 'brakeBias', 'rearGrip', 'camber',
+  'wearF', 'wearR', 'tempF', 'tempR', 'slideF', 'slideR', 'fuel',
+  'dmgWing', 'dmgFloor', 'dmgSusp', 'dmgChassis', 'punctF', 'punctR', 'steerPull',
+  'ghost', 'wake', 'slip', 's', 'd', 'wallL', 'wallR'];
+const U8 = ['active', 'dnf', 'offtrack', 'compound'];
+
+export class Cars {
+  constructor(n) {
+    this.n = n;
+    for (const k of F64) this[k] = new Float64Array(n);
+    for (const k of U8) this[k] = new Uint8Array(n);
+    this.seg = new Int32Array(n);
+    this.active.fill(1); this.compound.fill(MEDIUM);
+    this.tempF.fill(T_BLANKET); this.tempR.fill(T_BLANKET);
+    this.wallL.fill(10); this.wallR.fill(10);
+    for (let i = 0; i < n; i++) this.setSetup(i, DEFAULT_GENES);
+  }
+  // Build car i from the setup chromosome of a genome (values 0..1).
+  setSetup(i, genes) {
+    this.frontWing[i] = genes[IDX.front_wing];
+    this.rearWing[i] = genes[IDX.rear_wing];
+    this.brakeBias[i] = decode(SETUP[IDX.brake_bias], genes[IDX.brake_bias]);
+    this.rearGrip[i] = 1 + CAR.rearGripRange * genes[IDX.mech_balance];
+    this.camber[i] = genes[IDX.camber];
+  }
+  speed(i) { return Math.hypot(this.vx[i], this.vy[i]); }
+  worldVel(i) { const c = Math.cos(this.yaw[i]), s = Math.sin(this.yaw[i]); return [this.vx[i] * c - this.vy[i] * s, this.vx[i] * s + this.vy[i] * c]; }
+  setWorldVel(i, wx, wy) { const c = Math.cos(this.yaw[i]), s = Math.sin(this.yaw[i]); this.vx[i] = wx * c + wy * s; this.vy[i] = -wx * s + wy * c; }
+}
+
+export function aero(c, i) {
+  const clf = CAR.clfBase + CAR.clfRange * c.frontWing[i];
+  const clr = CAR.clrBase + CAR.clrRange * c.rearWing[i];
+  const cda = CAR.cdaBase + CAR.cdaFront * c.frontWing[i] + CAR.cdaRear * c.rearWing[i];
+  return [clf, clr, cda];
+}
+
+// Tyre grip multiplier for one axle (compound x wear x temperature x damage x camber).
+export function gripFactor(c, i, axle) {
+  const cmp = COMPOUNDS[c.compound[i]];
+  const wear = axle ? c.wearR[i] : c.wearF[i], temp = axle ? c.tempR[i] : c.tempF[i];
+  const wearF = 1 - 0.12 * wear - 1.5 * Math.max(wear - 0.7, 0) ** 2;
+  const tempF = Math.min(1, Math.max(0.8, 1 - 7e-5 * (temp - cmp.tOpt) ** 2));
+  const punct = 1 - 0.6 * (axle ? c.punctR[i] : c.punctF[i]);
+  return cmp.grip * wearF * tempF * punct * (1 - 0.3 * c.dmgSusp[i]) * (1 + 0.03 * c.camber[i]);
+}
+
+// ---------------------------------------------------------------- dynamics
+export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
+  const sp = CAR, L = sp.wheelbase;
+  for (let i = 0; i < c.n; i++) {
+    c.ghost[i] = Math.max(c.ghost[i] - dt, 0);
+    if (!c.active[i]) continue;
+    const m = sp.mass + c.fuel[i];
+    const vx = c.vx[i], vy = c.vy[i], r = c.r[i];
+    const v = Math.hypot(vx, vy), q = 0.5 * RHO * v * v;
+
+    // aero
+    const [clf, clr, cda0] = aero(c, i);
+    const loss = (1 - 0.40 * c.wake[i]) * (1 - 0.45 * c.dmgFloor[i]);
+    const cda = cda0 * (1 - 0.35 * c.slip[i]) * (1 + 0.10 * c.dmgWing[i]);
+    const downF = q * clf * loss * (1 - 0.6 * c.dmgWing[i]), downR = q * clr * loss;
+    const drag = q * cda;
+
+    // normal loads with load transfer
+    const wt = m * sp.hCg / L * c.axf[i];
+    const fzF = Math.max(m * G * sp.b / L + downF - wt, 0.15 * m * G * sp.b / L);
+    const fzR = Math.max(m * G * sp.a / L + downR + wt, 0.15 * m * G * sp.a / L);
+
+    // grip
+    const off = Math.abs(c.d[i]) > track.halfWidth + KERB_WIDTH;
+    c.offtrack[i] = off ? 1 : 0;
+    const surf = off ? 0.55 : 1;
+    const capF = sp.mu * gripFactor(c, i, 0) * surf * fzF;
+    const capR = sp.mu * gripFactor(c, i, 1) * surf * fzR * c.rearGrip[i];
+
+    // steering actuator
+    const target = Math.max(-1, Math.min(1, c.steer[i])) * sp.maxSteer + c.steerPull[i];
+    const dmax = sp.steerRate * dt;
+    c.delta[i] += Math.max(-dmax, Math.min(dmax, target - c.delta[i]));
+    const delta = c.delta[i];
+
+    // longitudinal forces
+    const pedal = Math.max(-1, Math.min(1, c.pedal[i]));
+    const throttle = Math.max(pedal, 0), brake = Math.max(-pedal, 0);
+    const fwd = vx > 0.5, reversing = !fwd && pedal < -0.3;
+    const fDrive = throttle * Math.min(sp.power / Math.max(vx, 5), sp.maxDriveForce);
+    const fBrake = fwd ? brake * sp.maxBrakeForce : 0;
+    const fxF = -Math.min(fBrake * c.brakeBias[i], 0.98 * capF);
+    const rearBrake = Math.min(fBrake * (1 - c.brakeBias[i]), 0.75 * capR);
+    let fxR = fDrive - rearBrake - (reversing ? 3500 * brake : 0);
+    fxR = Math.max(-0.98 * capR, Math.min(0.98 * capR, fxR));
+
+    // lateral forces
+    const vxs = Math.max(Math.abs(vx), 1);
+    const alphaF = Math.atan2(vy + sp.a * r, vxs) - delta;
+    const alphaR = Math.atan2(vy - sp.b * r, vxs);
+    const dyF = Math.sqrt(Math.max(capF * capF - fxF * fxF, 0));
+    const dyR = Math.sqrt(Math.max(capR * capR - fxR * fxR, 0));
+    const w = Math.min(1, Math.max(0, (v - 2) / 3));     // kinematic model below walking pace
+    const fyF = -dyF * Math.sin(sp.mfC * Math.atan(sp.mfB * alphaF)) * w;
+    const fyR = -dyR * Math.sin(sp.mfC * Math.atan(sp.mfBRear * alphaR)) * w;
+
+    // resistances (gravel slows the car hard)
+    let resist = drag + sp.rollingResist * m * G + (off ? 0.45 * m * G * Math.min(v / 3, 1) : 0);
+    resist *= Math.sign(vx);
+
+    const cd = Math.cos(delta), sd = Math.sin(delta);
+    const fx = fxR + fxF * cd - fyF * sd - resist;
+    const fy = fyR + fyF * cd + fxF * sd;
+    const mz = sp.a * (fyF * cd + fxF * sd) - sp.b * fyR;
+    const ax = fx / m, ay = fy / m;
+    let vxN = vx + (ax + vy * r) * dt;
+    let vyN = vy + (ay - vx * r) * dt;
+    let rN = r + mz / sp.iz * dt;
+    const slow = v < 3;
+    if (slow && ((vx >= 0 && vxN < 0 && !reversing) || (vx <= 0 && vxN > 0 && throttle <= 0))) vxN = 0;
+    vxN = Math.max(vxN, -5);
+    const rKin = vxN * Math.tan(delta) / L;
+    vyN = w * vyN + (1 - w) * rKin * sp.b;
+    rN = w * rN + (1 - w) * rKin;
+
+    // tyre sliding power -> wear and temperature
+    const uxF = Math.abs(fxF) / Math.max(capF, 1), uxR = Math.abs(fxR) / Math.max(capR, 1);
+    const pF = Math.abs(fyF) * vxs * Math.abs(Math.sin(alphaF)) + Math.abs(fxF) * v * 0.06 * uxF * uxF;
+    const pR = Math.abs(fyR) * vxs * Math.abs(Math.sin(alphaR)) + Math.abs(fxR) * v * 0.06 * uxR * uxR;
+    c.slideF[i] = pF; c.slideR[i] = pR;
+    const wm = tyreWear * WEAR_K * COMPOUNDS[c.compound[i]].wearRate * (1 + 0.5 * c.camber[i]) * dt;
+    c.wearF[i] = Math.min(c.wearF[i] + wm * pF, 1);
+    c.wearR[i] = Math.min(c.wearR[i] + wm * pR, 1);
+    const hm = HEAT_K * (1 + 0.6 * c.wake[i]) * (1 + 0.3 * c.camber[i]), cool = COOL_K * (1 + v / 40);
+    c.tempF[i] += (hm * pF - cool * (c.tempF[i] - T_AMBIENT)) * dt;
+    c.tempR[i] += (hm * pR - cool * (c.tempR[i] - T_AMBIENT)) * dt;
+    if (fuelBurn > 0) c.fuel[i] = Math.max(c.fuel[i] - fuelBurn * throttle * dt, 0);
+
+    // commit
+    const cy = Math.cos(c.yaw[i]), sy = Math.sin(c.yaw[i]);
+    c.vx[i] = vxN; c.vy[i] = vyN; c.r[i] = rN;
+    c.x[i] += (vxN * cy - vyN * sy) * dt;
+    c.y[i] += (vxN * sy + vyN * cy) * dt;
+    c.yaw[i] += rN * dt;
+    c.axf[i] += (ax - c.axf[i]) * Math.min(1, dt * 12);
+  }
+}
+
+// ---------------------------------------------------------------- damage
+// Damage car i hit with closing speed sev (m/s) at local point (lx, ly). Returns true if the hit
+// caused meaningful damage (used by the stewards to size penalties).
+export function applyDamage(c, i, sev, lx, ly, scale, rng, punctures = true) {
+  if (scale <= 0) return false;
+  const eff = Math.max(sev - 2.5, 0) * scale;
+  const side = Math.abs(ly) > 0.5, nose = lx >= 2.3;
+  const frontWheel = lx > 0.8 && lx < 2.3 && side, rearWheel = lx < -1.0 && side;
+  const body = !(nose || frontWheel || rearWheel);
+  const before = [c.dmgWing[i], c.punctF[i] + c.punctR[i], c.dmgSusp[i], c.dnf[i]];
+  if (nose || (frontWheel && sev > 6)) c.dmgWing[i] = Math.min(1, c.dmgWing[i] + eff / 9);
+  if (body) c.dmgFloor[i] = Math.min(1, c.dmgFloor[i] + eff / 16);
+  if (frontWheel || rearWheel) {
+    const s = Math.max(sev - 6, 0) * scale / 12;
+    c.dmgSusp[i] = Math.min(1, c.dmgSusp[i] + s);
+    if (frontWheel) c.steerPull[i] = Math.max(-0.06, Math.min(0.06, c.steerPull[i] + s * (rng.random() < 0.5 ? -0.03 : 0.03)));
+    if (punctures && rng.random() < Math.min(0.85, Math.max(0, (sev - 2) / 7)) * scale) {
+      if (frontWheel) c.punctF[i] = 1; else c.punctR[i] = 1;
+    }
+  }
+  c.dmgChassis[i] += (Math.max(sev - 3, 0) / 20) ** 2 * scale;
+  if (c.dmgSusp[i] >= 1 || c.dmgChassis[i] >= 1) { c.dnf[i] = 1; c.active[i] = 0; }
+  return (c.dmgWing[i] - before[0] > 0.15) || (c.punctF[i] + c.punctR[i] > before[1])
+    || (c.dmgSusp[i] - before[2] > 0.15) || (c.dnf[i] && !before[3]);
+}
+
+const cross = (ax, ay, bx, by) => ax * by - ay * bx;
+
+// ---------------------------------------------------------------- walls
+const proj = {};
+export function walls(c, track, damageScale, rng) {
+  for (let i = 0; i < c.n; i++) {
+    track.project(c.x[i], c.y[i], c.seg[i], proj);
+    c.seg[i] = proj.seg; c.s[i] = proj.s; c.d[i] = proj.d; c.wallL[i] = proj.wl; c.wallR[i] = proj.wr;
+    if (!c.active[i]) continue;
+    const rel = c.yaw[i] - track.heading[proj.seg];
+    const ext = HALF_WID * Math.abs(Math.cos(rel)) + HALF_LEN * Math.abs(Math.sin(rel));
+    const penL = proj.d + ext - proj.wl, penR = -proj.d + ext - proj.wr;
+    if (penL <= 0 && penR <= 0) continue;
+    const left = penL > penR, pen = left ? penL : penR, sgn = left ? 1 : -1;
+    const nx = track.nx[proj.seg] * sgn, ny = track.ny[proj.seg] * sgn;    // outward wall normal
+    c.x[i] -= nx * pen; c.y[i] -= ny * pen;
+    // contact point: the car corner furthest into the wall
+    const hx = Math.cos(c.yaw[i]), hy = Math.sin(c.yaw[i]);
+    let best = -Infinity, rx = 0, ry = 0, lx = 0, ly = 0;
+    for (const fl of [HALF_LEN, -HALF_LEN]) for (const fw of [HALF_WID, -HALF_WID]) {
+      const px = hx * fl - hy * fw, py = hy * fl + hx * fw, pr = px * nx + py * ny;
+      if (pr > best) { best = pr; rx = px; ry = py; lx = fl; ly = fw; }
+    }
+    let [wx, wy] = c.worldVel(i);
+    const om = c.r[i];
+    const vpx = wx - om * ry, vpy = wy + om * rx, vn = vpx * nx + vpy * ny;
+    const m = CAR.mass + c.fuel[i];
+    const rn = cross(rx, ry, nx, ny);
+    const jn = vn > 0 ? (1 + E_WALL) * vn / (1 / m + rn * rn / CAR.iz) : 0;
+    const tx = -ny, ty = nx, vt = vpx * tx + vpy * ty, rt = cross(rx, ry, tx, ty);
+    const jt = Math.max(-MU_CONTACT * jn, Math.min(MU_CONTACT * jn, vt / (1 / m + rt * rt / CAR.iz)));
+    const Px = -(jn * nx + jt * tx), Py = -(jn * ny + jt * ty);
+    wx += Px / m; wy += Py / m;
+    c.r[i] = Math.max(-6, Math.min(6, om + cross(rx, ry, Px, Py) / CAR.iz));
+    c.setWorldVel(i, wx, wy);
+    if (vn > 2.5) applyDamage(c, i, vn, lx, ly, damageScale, rng, false);
+  }
+}
+
+// ---------------------------------------------------------------- car contact
+// Resolve contacts within groups of K consecutive cars. Returns contact events for the stewards.
+export function collide(c, K, damageScale, rng) {
+  const events = [];
+  if (K < 2) return events;
+  const reach = (2 * HALF_LEN + 0.6) ** 2;
+  for (let g0 = 0; g0 < c.n; g0 += K) {
+    for (let i = g0; i < g0 + K; i++) {
+      if (!c.active[i] || c.ghost[i] > 0) continue;
+      for (let j = i + 1; j < g0 + K; j++) {
+        if (!c.active[j] || c.ghost[j] > 0) continue;
+        const dx = c.x[j] - c.x[i], dy = c.y[j] - c.y[i];
+        if (dx * dx + dy * dy > reach) continue;
+        const hix = Math.cos(c.yaw[i]), hiy = Math.sin(c.yaw[i]), hjx = Math.cos(c.yaw[j]), hjy = Math.sin(c.yaw[j]);
+        let dmin = Infinity, ca = 0, cb = 0;
+        for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+          const ex = c.x[j] + hjx * CIRCLE_OFFS[b] - (c.x[i] + hix * CIRCLE_OFFS[a]);
+          const ey = c.y[j] + hjy * CIRCLE_OFFS[b] - (c.y[i] + hiy * CIRCLE_OFFS[a]);
+          const dd = Math.hypot(ex, ey);
+          if (dd < dmin) { dmin = dd; ca = a; cb = b; }
+        }
+        if (dmin >= 2 * CIRCLE_R) continue;
+        const ax = c.x[i] + hix * CIRCLE_OFFS[ca], ay = c.y[i] + hiy * CIRCLE_OFFS[ca];
+        const bx = c.x[j] + hjx * CIRCLE_OFFS[cb], by = c.y[j] + hjy * CIRCLE_OFFS[cb];
+        dmin = Math.max(dmin, 1e-6);
+        const nx = (bx - ax) / dmin, ny = (by - ay) / dmin, pen = 2 * CIRCLE_R - dmin;
+        const cpx = ax + nx * (CIRCLE_R - pen / 2), cpy = ay + ny * (CIRCLE_R - pen / 2);
+        const rix = cpx - c.x[i], riy = cpy - c.y[i], rjx = cpx - c.x[j], rjy = cpy - c.y[j];
+        let [wix, wiy] = c.worldVel(i), [wjx, wjy] = c.worldVel(j);
+        const oi = c.r[i], oj = c.r[j];
+        const rvx = (wjx - oj * rjy) - (wix - oi * riy), rvy = (wjy + oj * rjx) - (wiy + oi * rix);
+        const vn = rvx * nx + rvy * ny;
+        const mi = CAR.mass + c.fuel[i], mj = CAR.mass + c.fuel[j], I = CAR.iz;
+        const rin = cross(rix, riy, nx, ny), rjn = cross(rjx, rjy, nx, ny);
+        const jn = vn < 0 ? -(1 + E_CAR) * vn / (1 / mi + 1 / mj + rin * rin / I + rjn * rjn / I) : 0;
+        const tx = -ny, ty = nx, vt = rvx * tx + rvy * ty;
+        const rit = cross(rix, riy, tx, ty), rjt = cross(rjx, rjy, tx, ty);
+        const jt = Math.max(-MU_CONTACT * jn, Math.min(MU_CONTACT * jn, -vt / (1 / mi + 1 / mj + rit * rit / I + rjt * rjt / I)));
+        const Px = jn * nx + jt * tx, Py = jn * ny + jt * ty;
+        c.setWorldVel(i, wix - Px / mi, wiy - Py / mi);
+        c.setWorldVel(j, wjx + Px / mj, wjy + Py / mj);
+        c.r[i] = Math.max(-6, Math.min(6, oi - cross(rix, riy, Px, Py) / I));
+        c.r[j] = Math.max(-6, Math.min(6, oj + cross(rjx, rjy, Px, Py) / I));
+        c.x[i] -= nx * pen / 2; c.y[i] -= ny * pen / 2; c.x[j] += nx * pen / 2; c.y[j] += ny * pen / 2;
+
+        const sev = Math.max(-vn, 0);
+        const lxi = rix * hix + riy * hiy, lyi = -rix * hiy + riy * hix;
+        const lxj = rjx * hjx + rjy * hjy, lyj = -rjx * hjy + rjy * hjx;
+        const sigI = applyDamage(c, i, sev, lxi, lyi, damageScale, rng);
+        const sigJ = applyDamage(c, j, sev, lxj, lyj, damageScale, rng);
+        // stewards' view: who caused it?
+        const iFront = lxi > 1.6, jFront = lxj > 1.6;
+        const ui = wix * nx + wiy * ny, uj = -(wjx * nx + wjy * ny);
+        let fault = -1;
+        if (iFront && !jFront) fault = i;
+        else if (jFront && !iFront) fault = j;
+        else if (ui - uj > 1.5) fault = i;
+        else if (uj - ui > 1.5) fault = j;
+        events.push({i, j, sev, fault, sigI, sigJ});
+      }
+    }
+  }
+  return events;
+}
+
+// ---------------------------------------------------------------- dirty air
+export function wake(c, K) {
+  if (K < 2) { c.wake.fill(0); c.slip.fill(0); return; }
+  for (let g0 = 0; g0 < c.n; g0 += K) {
+    for (let f = g0; f < g0 + K; f++) {
+      let pw = 1, ps = 1;
+      if (c.active[f]) {
+        const hfx = Math.cos(c.yaw[f]), hfy = Math.sin(c.yaw[f]);
+        for (let l = g0; l < g0 + K; l++) {
+          if (l === f || !c.active[l]) continue;
+          const hx = Math.cos(c.yaw[l]), hy = Math.sin(c.yaw[l]);
+          if (hx * hfx + hy * hfy <= 0.5) continue;
+          const dx = c.x[f] - c.x[l], dy = c.y[f] - c.y[l];
+          const dist = -(dx * hx + dy * hy) - HALF_LEN;
+          if (dist <= 0 || dist >= 160) continue;
+          const lat = -dx * hy + dy * hx, width = 1.8 + 0.03 * dist;
+          const latf = Math.exp(-((lat / width) ** 2));
+          pw *= 1 - latf * Math.exp(-dist / 45);
+          ps *= 1 - latf * Math.exp(-dist / 22);
+        }
+      }
+      c.wake[f] = 1 - pw; c.slip[f] = 1 - ps;
+    }
+  }
+}

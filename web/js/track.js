@@ -184,7 +184,13 @@ export class Track {
 
   // Real circuit from data: {name, country, pts: [[x,y],...] metres, halfWidth, runoff: {left, right} or arrays}
   static fromData(d) {
-    const pts = resampleClosed(d.pts, SPACING);
+    // OSM centrelines are polylines: smooth out the kinks where segments meet, then resample
+    let pts = resampleClosed(d.pts, 2);
+    for (let pass = 0; pass < (d.smooth ?? 3); pass++) {
+      const xs = smoothCircular(Float64Array.from(pts, p => p[0]), 4), ys = smoothCircular(Float64Array.from(pts, p => p[1]), 4);
+      pts = pts.map((_, i) => [xs[i], ys[i]]);
+    }
+    pts = resampleClosed(pts, SPACING);
     const n = pts.length, hw = d.halfWidth || HALF_WIDTH;
     const clr = clearance(pts);
     const k = curvature(pts);
