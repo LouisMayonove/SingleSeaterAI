@@ -25,8 +25,8 @@ COMP_GRIP = np.array([c.grip for c in COMPOUNDS])
 COMP_WEAR = np.array([c.wear_rate for c in COMPOUNDS])
 COMP_TOPT = np.array([c.t_opt for c in COMPOUNDS])
 
-WEAR_K = 1.3e-8          # wear per joule of sliding energy (before compound / race multipliers)
-HEAT_K = 1.0e-4          # deg C per joule of sliding energy
+WEAR_K = 1.0e-7          # wear per joule of sliding energy (before compound / race multipliers)
+HEAT_K = 2.2e-4          # deg C per joule of sliding energy
 COOL_K = 0.020           # cooling rate (1/s), increased with speed
 T_AMBIENT = 30.0
 T_BLANKET = 85.0
@@ -88,7 +88,7 @@ class Cars:
         """Tyre grip multiplier per axle (compound x wear x temperature x damage)."""
         topt = COMP_TOPT[self.compound][:, None]
         wear_f = 1.0 - 0.12 * self.wear - 1.5 * np.maximum(self.wear - 0.7, 0.0) ** 2
-        temp_f = np.clip(1.0 - 1.2e-4 * (self.temp - topt) ** 2, 0.72, 1.0)
+        temp_f = np.clip(1.0 - 7e-5 * (self.temp - topt) ** 2, 0.8, 1.0)
         punct = 1.0 - 0.6 * self.puncture
         susp = (1.0 - 0.3 * self.dmg_susp)[:, None]
         return COMP_GRIP[self.compound][:, None] * wear_f * temp_f * punct * susp
@@ -120,7 +120,7 @@ def integrate(c: Cars, track, dt, tyre_wear=1.0, fuel_burn=0.0):
     surf = np.where(c.offtrack, 0.55, 1.0)
     mu = sp.mu * c.grip_factor() * surf[:, None]
     cap_f = mu[:, 0] * fz_f
-    cap_r = mu[:, 1] * fz_r
+    cap_r = mu[:, 1] * fz_r * sp.rear_grip
 
     # --- steering actuator (rate limited)
     target = np.clip(c.steer_cmd, -1, 1) * sp.max_steer + c.steer_pull
@@ -135,9 +135,11 @@ def integrate(c: Cars, track, dt, tyre_wear=1.0, fuel_burn=0.0):
     reversing = (~moving_fwd) & (pedal < -0.3)
     f_drive = throttle * np.minimum(sp.power / np.maximum(c.vx, 5.0), sp.max_drive_force)
     f_brake = np.where(moving_fwd, brake * sp.max_brake_force, 0.0)
-    fx_f = -f_brake * sp.brake_bias
-    fx_r = f_drive - f_brake * (1 - sp.brake_bias) - np.where(reversing, 3500.0 * brake, 0.0)
-    fx_f = np.clip(fx_f, -0.98 * cap_f, 0.98 * cap_f)
+    # Fronts can lock (understeer). Rear braking is brake-by-wire limited so the rears never
+    # lock, as on a real F1 car. Traction is NOT managed: too much throttle spins the rears.
+    fx_f = -np.minimum(f_brake * sp.brake_bias, 0.98 * cap_f)
+    rear_brake = np.minimum(f_brake * (1 - sp.brake_bias), 0.75 * cap_r)
+    fx_r = f_drive - rear_brake - np.where(reversing, 3500.0 * brake, 0.0)
     fx_r = np.clip(fx_r, -0.98 * cap_r, 0.98 * cap_r)
 
     # --- lateral forces (magic formula, limited by what traction/braking leaves)
@@ -147,7 +149,10 @@ def integrate(c: Cars, track, dt, tyre_wear=1.0, fuel_burn=0.0):
     dy_f = np.sqrt(np.maximum(cap_f ** 2 - fx_f ** 2, 0.0))
     dy_r = np.sqrt(np.maximum(cap_r ** 2 - fx_r ** 2, 0.0))
     fy_f = -dy_f * np.sin(sp.mf_c * np.arctan(sp.mf_b * alpha_f))
-    fy_r = -dy_r * np.sin(sp.mf_c * np.arctan(sp.mf_b * alpha_r))
+    fy_r = -dy_r * np.sin(sp.mf_c * np.arctan(sp.mf_b_rear * alpha_r))
+    w = np.clip((v - 2.0) / 3.0, 0.0, 1.0)      # 0 at walking pace: kinematic model takes over
+    fy_f *= w
+    fy_r *= w
 
     # --- resistances (gravel traps slow the car hard)
     resist = drag + sp.rolling_resist * m * G + np.where(c.offtrack, 0.45 * m * G * np.minimum(v / 3.0, 1.0), 0.0)
@@ -165,13 +170,13 @@ def integrate(c: Cars, track, dt, tyre_wear=1.0, fuel_burn=0.0):
     r_new = c.r + mz / sp.iz * dt
 
     # resistances/brakes must not push the car backwards (or forwards when reversing)
-    stop_fwd = (c.vx >= 0) & (vx_new < 0) & ~reversing
-    stop_rev = (c.vx <= 0) & (vx_new > 0) & (throttle <= 0)
+    slow = v < 3.0
+    stop_fwd = slow & (c.vx >= 0) & (vx_new < 0) & ~reversing
+    stop_rev = slow & (c.vx <= 0) & (vx_new > 0) & (throttle <= 0)
     vx_new = np.where(stop_fwd | stop_rev, 0.0, vx_new)
     vx_new = np.maximum(vx_new, -5.0)
 
     # blend into a kinematic model at very low speed (tyre model is stiff/unstable there)
-    w = np.clip((v - 2.0) / 3.0, 0.0, 1.0)
     r_kin = vx_new * np.tan(delta) / L
     vy_new = w * vy_new + (1 - w) * r_kin * sp.b
     r_new = w * r_new + (1 - w) * r_kin
@@ -205,7 +210,7 @@ def integrate(c: Cars, track, dt, tyre_wear=1.0, fuel_burn=0.0):
 
 
 # ---------------------------------------------------------------------------- damage
-def apply_damage(c: Cars, idx, sev, lx, ly, scale, rng):
+def apply_damage(c: Cars, idx, sev, lx, ly, scale, rng, punctures=True):
     """Damage cars `idx` hit with closing speed `sev` (m/s) at local point (lx, ly).
 
     Returns a bool array: True where the hit caused meaningful damage (wing, puncture,
@@ -234,11 +239,12 @@ def apply_damage(c: Cars, idx, sev, lx, ly, scale, rng):
     p_punct = np.clip((sev - 2.0) / 7.0, 0.0, 0.85) * scale
     roll = rng.random(len(idx)) < p_punct
     axle = np.where(front_wheel, 0, 1)
-    hit_wheel = roll & (front_wheel | rear_wheel)
+    hit_wheel = roll & (front_wheel | rear_wheel) & punctures
     c.puncture[idx[hit_wheel], axle[hit_wheel]] = 1.0
 
     np.clip(c.dmg_wing, 0, 1, out=c.dmg_wing)
     np.clip(c.dmg_floor, 0, 1, out=c.dmg_floor)
+    np.clip(c.dmg_susp, 0, 1, out=c.dmg_susp)
     np.clip(c.steer_pull, -0.06, 0.06, out=c.steer_pull)
     out = (c.dmg_susp >= 1.0) | (c.dmg_chassis >= 1.0)
     newly_out = out & ~c.dnf
@@ -304,13 +310,13 @@ def walls(c: Cars, track, damage_scale, rng):
     px_, py_ = -(jn * nx + jt * tx), -(jn * ny + jt * ty)
     wx += px_ / m
     wy += py_ / m
-    c.r[i] = w + _cross(rx, ry, px_, py_) / sp.iz
+    c.r[i] = np.clip(w + _cross(rx, ry, px_, py_) / sp.iz, -6.0, 6.0)
     c.set_world_velocity(i, wx, wy)
 
     sev = np.maximum(vn, 0.0)
     hard = sev > 2.5
     if hard.any():
-        apply_damage(c, i[hard], sev[hard], lx[hard], ly[hard], damage_scale, rng)
+        apply_damage(c, i[hard], sev[hard], lx[hard], ly[hard], damage_scale, rng, punctures=False)
     return i[hard]
 
 
@@ -404,7 +410,7 @@ def collide(c: Cars, group_size, damage_scale, rng):
     touched = np.unique(np.concatenate([i, j]))
     wx, wy = c.world_velocity(touched)
     c.set_world_velocity(touched, wx + dvx[touched], wy + dvy[touched])
-    c.r[touched] += dw[touched]
+    c.r[touched] = np.clip(c.r[touched] + dw[touched], -6.0, 6.0)
     c.x[touched] += dpx[touched]
     c.y[touched] += dpy[touched]
 

@@ -36,7 +36,9 @@ class CarSpec:
     rolling_resist: float = 0.012
 
     # Magic-formula lateral tyre curve: peak near ~6 deg slip, ~75% grip when fully sliding
-    mf_b: float = 15.0
+    mf_b: float = 14.0
+    mf_b_rear: float = 17.0        # stiffer, wider rear tyres -> stable, slightly understeering car
+    rear_grip: float = 1.08
     mf_c: float = 1.45
 
     @property
