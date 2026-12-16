@@ -174,7 +174,9 @@ function newShow() {
   ui.showTitle.textContent = trainer.gen === 0 ? `${trackName(key)} · untrained drivers, one per team`
     : `${trackName(key)} · best driver of each team after generation ${trainer.gen - 1}`;
   ui.showSub.textContent = stage === 'race' ? `${rc.nLaps}-lap race, damage ${pct(rc.damageScale)}`
-    : `${rc.timeLimit} s time trial, cars are ghosts${rc.tyreWear ? ', tyres wear' : ''}`;
+    : `${rc.timeLimit} s time trial, cars are ghosts${rc.tyreWear ? ', tyres wear' : ''}. A car that makes no progress for ${rc.stuckTimeout} s is stopped where it is.`;
+  ui.boardHint.textContent = stage === 'race' ? 'Click a driver to follow them. Scroll to zoom while following.'
+    : `Faded, STOPPED: no progress for ${rc.stuckTimeout} s (standing still, too slow or going backwards); it keeps the distance it reached as its score. Untrained drivers often never get going. Click a driver to follow them.`;
 }
 
 function stepShow() {
@@ -243,9 +245,12 @@ function drawBoard(order) {
     })();
     else info = `${(Math.max(0, r.progress[i]) / 1000).toFixed(2)} km`;
     if (r.finished[i]) info = race ? (k === 0 ? fmtTime(r.finishTime[i]) : `+${(r.finishTime[i] - r.finishTime[leader]).toFixed(1)}s`) : 'done';
+    // time trial: stopped before the time is up = no progress for a while (standing, crawling or going backwards)
+    const halted = !race && r.stopped[i] && r.t < r.cfg.timeLimit - 0.05;
+    if (halted) info = `<span title="No progress for ${r.cfg.stuckTimeout} s: standing still, too slow or going backwards. It keeps the distance it reached (${(Math.max(0, r.progress[i]) / 1000).toFixed(2)} km) as its score.">STOPPED</span>`;
     const pen = r.penalty[i] ? ` <span class="pen">+${r.penalty[i]}s</span>` : '';
     const best = Number.isFinite(r.bestLap[i]) ? fmtTime(r.bestLap[i]) : '';
-    return `<tr data-i="${i}" class="${i === show.focus ? 'focus' : ''}${c.dnf[i] ? ' out' : ''}">
+    return `<tr data-i="${i}" class="${i === show.focus ? 'focus' : ''}${c.dnf[i] || halted ? ' out' : ''}">
       <td class="pos">${k + 1}</td><td class="team"><i style="background:${team.color}"></i>${team.name}</td>
       <td>${r.names[i]}</td><td class="num">${info}${pen}</td><td class="num muted">${best}</td>
       <td class="tyre" title="${cmp.name} tyres, ${pct(Math.max(c.wearF[i], c.wearR[i]))} worn"><i style="background:${cmp.color}"></i>${cmp.letter}</td></tr>`;
@@ -255,7 +260,7 @@ function drawBoard(order) {
 // ---------------------------------------------------------------- boot
 async function boot() {
   for (const id of ['log', 'progressText', 'progressBar', 'headline', 'trendBadge', 'trendText', 'stepper', 'meter', 'warnings', 'tiles',
-    'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'showTitle', 'showSub']) ui[id] = $(id);
+    'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'boardHint', 'clock', 'showTitle', 'showSub']) ui[id] = $(id);
   circuits = await (await fetch('tracks/circuits.json')).json();
   setCircuits(circuits);
   $('attribution').textContent = circuits.attribution;
