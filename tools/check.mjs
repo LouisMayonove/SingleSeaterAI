@@ -108,5 +108,28 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   check('classification: 90% of the leader\'s distance, retired cars can be classified', summary === '0:C25 3:-0 2:-0 1:C18', summary);
 }
 
+// 8. the plain-language progress readout: status, timeline and a bounded diagnostics summary
+{
+  const P = await load('progress.js');
+  const tr = new E.Trainer(E.trainConfig({teams: 2, perTeam: 4, elite: 1}), T.defaultPool());
+  const fresh = P.status(tr);
+  // a long fake history: 200 drive generations, 120 stint, 80 race
+  const rec = (gen, stage, k) => stage === 'race'
+    ? {gen, stage, track: 'gen:1000', best: 20, median: 5, seconds: 9, finished: 0.2 + 0.005 * k, dnf: 0.7, penalties: 6, stops: 1, damage: 0.5, setup: {wing_front: {mean: 0.5}}}
+    : {gen, stage, track: 'real:monza', best: 0.8, median: 0.5, seconds: 2, paceBest: 0.5 + k / 400, paceTeamMedian: 0.3 + k / 500, crashed: 0.4, setup: {wing_front: {mean: 0.5}}};
+  for (let g = 0; g < 400; g++) {
+    const stage = g < 200 ? 'drive' : g < 320 ? 'stint' : 'race', r = rec(g, stage, g < 200 ? g : g < 320 ? g - 200 : g - 320);
+    if (g === 199) r.advanced = 'stint'; if (g === 319) r.advanced = 'race'; if (g === 99) r.stalled = 100;
+    tr.history.push(r);
+  }
+  tr.gen = 400; tr.stage = 'race'; tr.damage = 0.5;
+  const st = P.status(tr), tl = P.timeline(tr, k => k), text = P.diagnostics(tr, k => k);
+  const tokens = Math.round(text.length / 4);
+  check('progress readout: status, stepper, timeline, bounded diagnostics',
+    /new run/i.test(fresh.headline) && st.steps.map(s => s.state).join() === 'done,done,current' && /passed at generation 199/.test(st.steps[0].note)
+      && tl.some(e => /stage 3/.test(e.text)) && tl.some(e => /Still learning/.test(e.text)) && tokens < 3500 && /stage history: drive 0-199, stint 200-319, race 320-399/.test(text),
+    `${st.trend.label}; diagnostics ${text.split('\n').length} lines, ~${tokens} tokens for 400 generations`);
+}
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
 process.exit(failed ? 1 : 0);

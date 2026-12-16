@@ -15,6 +15,7 @@ import {Race} from './race.js';
 import {observe, act, OBS_SIZE} from './brain.js';
 import {TEAMS, COMPOUNDS} from './config.js';
 import {IDX} from './genetics.js';
+import {status as runStatus, tiles as runTiles, timeline, diagnostics} from './progress.js';
 import * as tracksTab from './tabs/tracks.js';
 import * as physicsTab from './tabs/physics.js';
 import * as brainTab from './tabs/brain.js';
@@ -22,11 +23,6 @@ import * as geneticsTab from './tabs/genetics.js';
 
 const $ = id => document.getElementById(id);
 const SERIES = {a: '#338ced', b: '#e76624'};      // validated pair (dark surface)
-const STAGE_TEXT = {
-  drive: 'Time trials alone on track, no tyre wear: learning to drive',
-  stint: 'Longer time trials with tyre wear: looking after the tyres',
-  race: 'Races with every team: collisions, damage, dirty air, pit stops',
-};
 const STEP = 0.05;                                 // simulated seconds per control step
 
 let circuits, trainer, pool = null;
@@ -52,11 +48,19 @@ function poolFor(choice) {
   if (choice === 'gen') return defaultPool().filter(k => k.startsWith('gen:'));
   return [choice];
 }
-function log(text, cls = '') {
-  const li = document.createElement('li');
-  li.className = cls; li.textContent = text;
-  ui.log.prepend(li);
-  while (ui.log.children.length > 200) ui.log.lastChild.remove();
+// The timeline: milestones read from the run's history (so they survive a reload), plus this
+// session's messages (started, paused, errors).
+const session = [];
+function log(text, cls = 'session') {
+  session.push({gen: trainer ? trainer.gen : 0, text, cls, session: true, t: new Date()});
+  if (session.length > 50) session.shift();
+  if (ui.log && trainer) renderTimeline();
+}
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
+function renderTimeline() {
+  const events = [...timeline(trainer, trackName, ui.everyGen.checked), ...session.map(e => ({...e}))]
+    .map((e, k) => ({...e, k})).sort((a, b) => b.gen - a.gen || !!b.session - !!a.session || (a.session ? b.t - a.t : a.k - b.k)).slice(0, 300);
+  ui.log.innerHTML = events.map(e => `<li class="${e.cls}"><span class="g">${e.session ? e.t.toTimeString().slice(0, 5) : 'gen ' + e.gen}</span>${esc(e.text)}</li>`).join('');
 }
 
 function newTrainer(choice) {
@@ -89,6 +93,7 @@ async function trainLoop() {
     try { await saveRun(trainer.state()); } catch (err) { log('Could not save the run in this browser: ' + err.message, 'error'); }
     onGeneration(rec);
   }
+  log(`Paused after generation ${trainer.gen - 1}. The run is saved in this browser.`);
   setProgress(0, 0, '');
   updateControls();
 }
@@ -98,41 +103,49 @@ function setProgress(done, total, text) {
   ui.progressBar.style.width = total ? `${100 * done / total}%` : '0%';
 }
 
-function onGeneration(rec) {
-  let line = `Gen ${rec.gen} [${rec.stage}] ${trackName(rec.track)} · `;
-  line += rec.paceBest !== undefined
-    ? `best pace ${pct(rec.paceBest)}, team median ${pct(rec.paceTeamMedian)}, crashed ${pct(rec.crashed)}`
-    : `best score ${rec.best.toFixed(1)}, finished ${pct(rec.finished)}, retired ${pct(rec.dnf)}, penalties/race ${rec.penalties.toFixed(1)}, damage ${pct(rec.damage)}`;
-  log(line + ` · ${rec.seconds}s`);
-  if (rec.advanced) log(`Moving on to the ${rec.advanced} stage: ${STAGE_TEXT[rec.advanced]}.`, 'stage');
-  if (rec.stalled) log(`Still in the ${rec.stage} stage after ${rec.stalled} generations: the team median is not yet at ${pct(trainer.cfg.advancePace)} of autopilot pace for ${trainer.cfg.advancePatience} generations in a row. Training carries on; the pace chart shows whether it is still improving.`, 'stage');
-  if (rec.damageNext !== undefined) log(rec.damageNext > rec.damage
-    ? `${pct(rec.finished)} of cars finished: damage up to ${pct(rec.damageNext)}.`
-    : `Only ${pct(rec.finished)} of cars finished: damage down to ${pct(rec.damageNext)} so the drivers can learn to race.`, 'stage');
+function onGeneration() {
   refreshStats();
   tabs.genetics?.refresh();
 }
 
 // ---------------------------------------------------------------- stats & charts
+function refreshStatus() {
+  const s = runStatus(trainer);
+  ui.headline.textContent = s.headline;
+  ui.trendBadge.textContent = trainer.history.length ? s.trend.label : 'Not started';
+  ui.trendBadge.className = 'badge ' + (trainer.history.length ? s.trend.cls : 'neutral');
+  ui.trendText.textContent = trainer.history.length ? s.trend.text : '';
+  ui.stepper.innerHTML = s.steps.map(st => `<li class="${st.state}"><b>${st.n}. ${esc(st.name)}</b>
+    <span>${esc(st.what)}</span><small>${esc(st.pass(trainer.cfg))}${st.note ? ' · ' + esc(st.note) : ''}</small></li>`).join('');
+  const m = s.meter;
+  if (!m) ui.meter.innerHTML = '';
+  else {
+    const x = v => `${(100 * Math.min(v, m.max) / m.max).toFixed(1)}%`;
+    ui.meter.innerHTML = `<div class="meter-label"><span>${esc(m.label)}</span><b>${pct(m.value)}</b>
+      <small>${m.streak !== undefined ? `target ${pct(m.target)} · ${m.streak} of ${m.patience} generations in a row`
+        : `target ${pct(m.target)} for damage to rise · damage now ${pct(m.damage)}`}</small></div>
+      <div class="meter-bar"><i style="width:${x(m.value)}" class="${m.value >= m.target ? 'ok' : ''}"></i><em style="left:${x(m.target)}" title="target"></em></div>
+      ${m.streak !== undefined ? `<div class="pips">${Array.from({length: m.patience}, (_, k) => `<i class="${k < m.streak ? 'on' : ''}"></i>`).join('')}</div>` : ''}`;
+  }
+  ui.warnings.innerHTML = s.warnings.map(w => `<p class="warning">${esc(w)}</p>`).join('');
+  ui.tiles.innerHTML = runTiles(trainer).map(t => `<div class="${t.key ? 'key' : ''}"><span class="k">${esc(t.k)}</span><b>${esc(t.v)}</b><small>${esc(t.d)}</small></div>`).join('');
+}
+
 function refreshStats() {
-  const h = trainer.history, last = h[h.length - 1];
-  ui.gen.textContent = trainer.gen;
-  ui.stage.textContent = trainer.stage;
-  ui.stageText.textContent = STAGE_TEXT[trainer.stage];
-  ui.best.textContent = !last ? '–' : last.paceBest !== undefined ? pct(last.paceBest) : last.best.toFixed(1);
-  ui.bestLabel.textContent = !last || last.paceBest !== undefined ? 'Best pace vs autopilot' : 'Best race score';
-  ui.genTime.textContent = last ? fmtTime(last.seconds) : '–';
-  ui.born.textContent = trainer.nextId.toLocaleString();
+  const h = trainer.history;
   ui.trackChoice.value = trainer.cfg.poolChoice || 'all';
+  refreshStatus();
+  renderTimeline();
 
   const bands = [];
   for (const r of h) {
     const b = bands[bands.length - 1];
     if (b && b.label === r.stage) b.to = r.gen; else bands.push({from: r.gen, to: r.gen, label: r.stage, alt: bands.length % 2 === 1});
   }
-  ui.paceChart.update(h.filter(r => r.paceBest !== undefined).map(r => ({x: r.gen, a: r.paceBest, b: r.paceTeamMedian, note: trackName(r.track)})), bands);
-  ui.raceChart.update(h.filter(r => r.stage === 'race').map(r => ({x: r.gen, a: r.best, b: r.median, note: trackName(r.track)})), bands);
-  ui.outcomeChart.update(h.filter(r => r.stage === 'race').map(r => ({x: r.gen, a: r.finished, b: r.dnf, note: `damage ${pct(r.damage)}`})), bands);
+  const target = trainer.cfg.advancePace;
+  ui.paceChart.update(h.filter(r => r.paceBest !== undefined).map(r => ({x: r.gen, a: r.paceBest, b: r.paceTeamMedian, t: target, note: trackName(r.track)})), bands);
+  ui.outcomeChart.update(h.filter(r => r.stage === 'race').map(r => ({x: r.gen, a: r.finished, b: r.dnf, d: r.damage, note: trackName(r.track)})), []);
+  ui.raceChart.update(h.filter(r => r.stage === 'race').map(r => ({x: r.gen, a: r.best, b: r.median, note: trackName(r.track)})), []);
 }
 
 function updateControls() {
@@ -241,8 +254,8 @@ function drawBoard(order) {
 
 // ---------------------------------------------------------------- boot
 async function boot() {
-  for (const id of ['log', 'progressText', 'progressBar', 'gen', 'stage', 'stageText', 'best', 'bestLabel', 'genTime', 'born',
-    'start', 'reset', 'exportBtn', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'showTitle', 'showSub']) ui[id] = $(id);
+  for (const id of ['log', 'progressText', 'progressBar', 'headline', 'trendBadge', 'trendText', 'stepper', 'meter', 'warnings', 'tiles',
+    'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'showTitle', 'showSub']) ui[id] = $(id);
   circuits = await (await fetch('tracks/circuits.json')).json();
   setCircuits(circuits);
   $('attribution').textContent = circuits.attribution;
@@ -258,15 +271,28 @@ async function boot() {
   ui.trackChoice.add(grp);
 
   ui.view = new TrackView($('race'));
-  ui.paceChart = new LineChart($('paceChart'), {title: 'Pace vs autopilot (time-trial stages)', fmt: pct,
-    series: [{key: 'a', name: 'Best driver', color: SERIES.a}, {key: 'b', name: 'Median team', color: SERIES.b}],
+  ui.paceChart = new LineChart($('paceChart'), {title: 'Stages 1-2: pace compared with the autopilot', fmt: pct,
+    note: 'How far drivers get in the time trial, as a share of the autopilot\'s distance on the same track. Each generation runs on a different track, so the lines are jumpy; look at the trend. "Median team": take each team\'s best driver, then the middle one of the ten. The stage passes when the orange line stays above the dashed target.',
+    series: [{key: 'a', name: 'Best driver', color: SERIES.a}, {key: 'b', name: 'Median team', color: SERIES.b},
+      {key: 't', name: 'Target', color: '#8b8f96', dash: true}],
     empty: 'Appears after the first generation'});
-  ui.raceChart = new LineChart($('raceChart'), {title: 'Race score (race stage)', fmt: v => v.toFixed(1),
+  ui.outcomeChart = new LineChart($('outcomeChart'), {title: 'Stage 3: how races end', fmt: pct, yMin: 0, yMax: 1,
+    note: 'Share of cars that finished and that retired, and the damage level. Healthy racing: finishing high, retiring low, damage climbing to 100%.',
+    series: [{key: 'a', name: 'Finished', color: SERIES.a}, {key: 'b', name: 'Retired', color: SERIES.b}, {key: 'd', name: 'Damage', color: '#8b8f96', dash: true}],
+    empty: 'Appears once the drivers reach the race stage'});
+  ui.raceChart = new LineChart($('raceChart'), {title: 'Stage 3: race score', fmt: v => v.toFixed(1),
+    note: 'What evolution maximises in races: 4 × share of the distance covered, +2 for finishing, then places and F1 points for classified cars, minus 1.5 per penalty. A race win with no penalties scores about 40.',
     series: [{key: 'a', name: 'Best driver', color: SERIES.a}, {key: 'b', name: 'Median driver', color: SERIES.b}],
     empty: 'Appears once the drivers reach the race stage'});
-  ui.outcomeChart = new LineChart($('outcomeChart'), {title: 'Share of cars finishing vs retiring (race stage)', fmt: pct,
-    series: [{key: 'a', name: 'Finished', color: SERIES.a}, {key: 'b', name: 'Retired', color: SERIES.b}],
-    empty: 'Appears once the drivers reach the race stage'});
+  ui.everyGen.onchange = renderTimeline;
+  ui.copyDiag.onclick = async () => {
+    const text = diagnostics(trainer, trackName);
+    const size = `${text.split('\n').length} lines, about ${Math.round(text.length / 4).toLocaleString()} tokens`;
+    try {
+      await Promise.race([navigator.clipboard.writeText(text), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 1500))]); ui.copyNote.textContent = `Copied (${size}). Paste it into your AI assistant.`; ui.diagText.hidden = true; }
+    catch { ui.diagText.value = text; ui.diagText.hidden = false; ui.diagText.select(); ui.copyNote.textContent = `Could not copy automatically: select the text below and copy it (${size}).`; }
+    setTimeout(() => { ui.copyNote.textContent = ''; }, 8000);
+  };
 
   let state = null;
   try { state = await loadRun(); } catch (err) { log('Saved runs are unavailable in this browser: ' + err.message, 'error'); }
@@ -301,7 +327,7 @@ async function boot() {
     armed = 0; ui.reset.textContent = 'New run';
     trainer = newTrainer(ui.trackChoice.value);
     await saveRun(trainer.state());
-    ui.log.replaceChildren(); log('New run: 10 teams of 20 drivers with random brains and random car setups.');
+    session.length = 0; log('New run: 10 teams of 20 drivers with random brains and random car setups.');
     refreshStats(); updateControls(); newShow();
   };
   ui.trackChoice.onchange = async () => {

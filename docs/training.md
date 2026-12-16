@@ -107,6 +107,17 @@ jobs (time trials of up to 50 cars, or one race per grid) and runs them on Web W
 ([`web/js/worker.js`](../web/js/worker.js), [`web/js/pool.js`](../web/js/pool.js)). Meanwhile the
 page replays the best driver of every team on the current training track.
 
+At the top of the Train tab, **What is happening** says in plain words which stage the run is in,
+how close it is to the next one (a bar against the target, and how many of the required generations
+in a row it has managed), and whether it is improving: the average of the key number over the last
+full track rotation compared with the rotation before. The tiles below explain every number. The
+**Timeline** lists milestones (stage passed, new records, damage turning up or down, a stage running
+long), read from the saved history so it survives a reload; tick *Show every generation* for one
+line per generation. **Copy diagnostics for an AI** copies a short text summary of the run
+(settings, stage history, sampled key numbers, the last 8 generations, milestones; about 1-2k
+tokens however long the run) to paste into an AI assistant. It is built by
+[`web/js/progress.js`](../web/js/progress.js).
+
 After every generation the run is saved in the browser's IndexedDB
 ([`web/js/store.js`](../web/js/store.js)); reopening the page resumes it. **Export run** saves it as
 a gzipped JSON file that **Import run** (on any browser) loads back. A run file committed as

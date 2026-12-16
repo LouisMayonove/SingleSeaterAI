@@ -26,13 +26,16 @@
     <button id="reset" class="danger">New run</button>
   </section>
 
-  <section class="tiles">
-    <div><span class="k">Generation</span><b id="gen">0</b></div>
-    <div><span class="k">Stage</span><b id="stage">drive</b><small id="stageText"></small></div>
-    <div><span class="k" id="bestLabel">Best pace vs autopilot</span><b id="best">–</b></div>
-    <div><span class="k">Last generation took</span><b id="genTime">–</b></div>
-    <div><span class="k">Drivers born</span><b id="born">0</b></div>
+  <section class="status panel" aria-live="polite">
+    <div class="status-top"><h2>What is happening</h2><span id="trendBadge" class="badge"></span></div>
+    <p id="headline" class="headline"></p>
+    <ol id="stepper" class="stepper"></ol>
+    <div id="meter" class="meter"></div>
+    <p id="trendText" class="muted small"></p>
+    <div id="warnings"></div>
   </section>
+
+  <section id="tiles" class="tiles"></section>
 
   <section class="live">
     <div class="stage-wrap">
@@ -57,13 +60,20 @@
 
   <section class="charts">
     <div id="paceChart"></div>
-    <div id="raceChart"></div>
     <div id="outcomeChart"></div>
+    <div id="raceChart"></div>
   </section>
 
   <section class="log-wrap">
-    <h2>Log</h2>
+    <div class="log-head">
+      <h2>Timeline</h2>
+      <label class="muted small"><input type="checkbox" id="everyGen"> Show every generation</label>
+      <span class="grow"></span>
+      <span id="copyNote" class="muted small"></span>
+      <button id="copyDiag" title="Copies a short text summary of this run (settings, stage history, key numbers, milestones) to paste into an AI assistant">Copy diagnostics for an AI</button>
+    </div>
     <ul id="log"></ul>
+    <textarea id="diagText" class="diag" readonly hidden></textarea>
   </section>
 
   <section class="how">
