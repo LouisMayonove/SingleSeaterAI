@@ -74,7 +74,8 @@ export class Breeder {
   }
 
   // Returns {brain, genes, info}. info.source per gene: 0 = parent A, 1 = parent B, 2 = blend.
-  child(brainA, genesA, brainB = null, genesB = null) {
+  // scale multiplies the brain mutation size (teams that have stopped improving search further).
+  child(brainA, genesA, brainB = null, genesB = null, scale = 1) {
     const c = this.cfg, rng = this.rng;
     const genes = Float32Array.from(genesA), source = new Uint8Array(N_GENES), mutated = new Uint8Array(N_GENES);
     let brain;
@@ -96,7 +97,7 @@ export class Breeder {
       if (rng.random() < c.macroProb) { genes[i] = rng.random(); mutated[i] = 2; }
       genes[i] = Math.min(1, Math.max(0, genes[i]));
     }
-    const sigma = rng.random() < c.bigProb ? c.weightSigmaBig : c.weightSigma;
+    const sigma = scale * (rng.random() < c.bigProb ? c.weightSigmaBig : c.weightSigma);
     for (let p = 0; p < brain.length; p++) brain[p] += rng.normal(0, sigma);
     return {brain, genes, info: {source, mutated, sigma}};
   }

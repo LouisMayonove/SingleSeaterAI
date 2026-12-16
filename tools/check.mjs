@@ -108,6 +108,27 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   check('classification: 90% of the leader\'s distance, retired cars can be classified', summary === '0:C25 3:-0 2:-0 1:C18', summary);
 }
 
+// 9. stage 1 has no damage (a wall hit only slows the car); stagnant teams get larger mutations
+{
+  const tr = T.getTrack('real:monza'), cfg = E.trainConfig();
+  const flatOut = rc => {
+    const race = new Race(tr, 1, 1, rc, {seed: 1});
+    const out = Float32Array.from([0, 1]);                 // no steering, full throttle: into the first chicane's wall
+    let maxSpeed = 0;
+    while (!race.step(out)) maxSpeed = Math.max(maxSpeed, race.c.speed(0));
+    return {dnf: race.c.dnf[0], maxSpeed: maxSpeed * 3.6};
+  };
+  const drive = flatOut(E.stageRaceConfig('drive', cfg)), full = flatOut(raceConfig({mode: 'time', timeLimit: 75, collisions: false}));
+  const tt = new E.Trainer(E.trainConfig({teams: 2, perTeam: 4, elite: 1, boostAfter: 2}), ['gen:1000']);
+  const scales = [];
+  for (let g = 0; g < 6; g++) { tt.trackStagnation([g === 5 ? 1 : 0.5, 0.5], 'gen:1000', {}); scales.push(tt.boost(0)); }
+  const br = new Breeder(B.LAYERS, new Rng(4)), p0 = B.initParams(new Rng(5)), g0 = randomGenes(new Rng(6));
+  const spread = sc => { const ch = br.child(p0, g0, null, null, sc).brain; return Math.sqrt(ch.reduce((s, v, k) => s + (v - p0[k]) ** 2, 0) / ch.length); };
+  check('stage 1: wall hits do not retire the car; full damage does', !drive.dnf && full.dnf === 1, `hit at up to ${drive.maxSpeed.toFixed(0)} km/h`);
+  check('stagnant team: mutation x2 after 2 gens without improving, x4 after 4, x1 again on improving', scales.join() === '1,1,2,2,4,1' && spread(4) > 3 * spread(1),
+    `scales ${scales.join(' ')}`);
+}
+
 // 8. the plain-language progress readout: status, timeline and a bounded diagnostics summary
 {
   const P = await load('progress.js');

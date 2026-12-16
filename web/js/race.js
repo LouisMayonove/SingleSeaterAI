@@ -68,6 +68,7 @@ export class Race {
     this.laps = new Int32Array(nCars); this.lapStart = z();
     this.lastLap = z().fill(NaN); this.bestLap = z().fill(NaN);
     this.finished = new Uint8Array(nCars); this.stopped = new Uint8Array(nCars);
+    this.stuck = new Uint8Array(nCars);    // time trial: stopped early for making no progress
     this.finishTime = z().fill(NaN); this.penalty = z(); this.nPenalties = new Int32Array(nCars);
     this.inPit = new Uint8Array(nCars); this.pitTimer = z(); this.nStops = new Int32Array(nCars);
     this.stint = new Int32Array(nCars); this.used = new Int32Array(nCars);
@@ -160,7 +161,7 @@ export class Race {
       const timeout = this.K === 1 ? cfg.stuckTimeout : 3 * cfg.stuckTimeout;
       if (c.active[i] && !this.inPit[i] && t - this.bestProgressT[i] > timeout) {
         c.active[i] = 0;
-        if (this.K === 1) this.stopped[i] = 1;
+        if (this.K === 1) { this.stopped[i] = 1; this.stuck[i] = 1; }
         else { c.dnf[i] = 1; this.dnfPrev[i] = 1; this.log(`${this.names[i]} retires - stuck`, g); }
       }
       if (this.timing && c.active[i]) {

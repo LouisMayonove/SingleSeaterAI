@@ -80,9 +80,19 @@ Implemented in [`web/js/evolution.js`](../web/js/evolution.js).
 
 | Stage | What runs | Fitness | Moves on when |
 |---|---|---|---|
-| 1 · Drive | every car alone on track for 75 s, cars are ghosts, no tyre wear | distance covered ÷ the autopilot's distance (−0.1 for crashing) | the median team's best reaches 85% of autopilot pace 3 generations running |
-| 2 · Stint | 200 s alone with tyre wear | same | same |
+| 1 · Drive | every car alone on track for 75 s, cars are ghosts, no tyre wear, **no damage** (a wall hit only costs speed) | distance covered ÷ the autopilot's distance (−0.1 for crashing) | the median team's best reaches 85% of autopilot pace 3 generations running |
+| 2 · Stint | 200 s alone with tyre wear and 25% damage | same | same |
 | 3 · Race | two 3-lap races per generation, every grid holds 2 drivers of every team | 4 × share of the race distance covered, +2 for finishing, and for classified cars ½ per car beaten + points; −1.5 per penalty | – |
+
+**Why no damage in stage 1:** with full damage, one touch of the wall ends the run. A driver that
+goes fast but brakes too late then scores *less* than one that crawls round at 50 km/h, so a
+population can settle on crawling and never learn to brake (a run on Monza sat at 28% of autopilot
+pace for 400 generations this way). Without damage, fast-but-messy driving scores more than crawling
+and can be refined.
+
+**Stagnation boost.** If a team's best driver has not beaten the team's record on the current track
+for 20 generations, its children get brain mutations twice as large, four times after 40. It goes
+back to normal as soon as the team improves. The status panel and the timeline say when this is on.
 
 There is **no time limit** on the first two stages: drivers only start racing once they can drive.
 If a stage runs for 100 generations without passing, the log says so (and again every 100), so a
