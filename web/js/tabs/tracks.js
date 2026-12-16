@@ -46,7 +46,9 @@ export function init(root, ctx) {
       ['Track width', s.wMin === s.wMax ? `${s.wMin.toFixed(1)} m` : `${s.wMin.toFixed(1)} – ${s.wMax.toFixed(1)} m`], ['Narrowest run-off', `${s.runoffMin.toFixed(1)} m`],
       ['Training rotation', ctx.trainer.pool.includes(key) ? 'Yes' : 'No']];
     if (meta?.widthSources) kv.push(['Width data', Object.entries(meta.widthSources).map(([k, v]) => `${v} ${k}`).join(', ')]);
-    detail.querySelector('.kv').innerHTML = kv.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+    if (meta?.startSource) kv.push(['Start line', meta.startSource === 'pit straight' ? 'estimated: beside the pits' : meta.startSource]);
+    const esc = v => String(v).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
+    detail.querySelector('.kv').innerHTML = kv.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
     const step = Math.max(1, Math.round(tr.n / 400));
     const rows = [];
     for (let i = 0; i < tr.n; i += step) rows.push({x: tr.cum[i] / 1000, v: s.prof[i] * 3.6, w: 2 * tr.hw[i]});

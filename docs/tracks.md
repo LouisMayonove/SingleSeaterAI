@@ -37,8 +37,13 @@ City, Spa-Francorchamps, Interlagos, Zandvoort and Montreal. They are stored in
 3. Chain the relation's ways into a loop; if that fails, split the ways into a graph at junctions
    and search for the closed loop whose length is closest to the official lap. Holes in a relation
    (Monaco has some) are filled with the shortest path along the real street network.
-4. Orient the loop in the racing direction, convert latitude/longitude to metres, and record a width
-   at every point (below).
+4. Orient the loop in the racing direction and convert latitude/longitude to metres.
+5. Start the lap at the **start/finish line**: a node that OSM marks as the line (the circuit
+   relation's `finish` or `start-finish` member, or a node tagged `raceway=start-finish` or named
+   "Finish Line"), else a starter's tower within 80 m of the track. Where OSM has neither (Monza and
+   Montreal today), the line is estimated: the middle of the stretch where the pit lane runs parallel
+   to the track, 8–60 m away. The Tracks tab says which.
+6. Record a width at every point (below).
 
 Every imported lap is within 1% of the official length. When the track is built, the polyline is
 smoothed to remove kinks where OSM segments meet, which shortens tight street circuits slightly

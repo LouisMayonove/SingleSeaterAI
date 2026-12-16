@@ -33,28 +33,88 @@ export const CIRCUITS = [
 const PIT = /pit[ _-]?(lane|road|exit|entry|entrance|in|out|straat)\b|^pit$|stands|boxen|garage|paddock|kart/i;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function overpass(c, roads = false) {
+// kind: '' = the circuit (relation ways, or raceway ways in the bbox); 'raceways' = raceway ways in the
+// bbox, pit lanes included; 'roads' = the street network, used to fill holes in a circuit relation;
+// 'line' = start/finish nodes (the relation's member nodes, and nodes in the bbox tagged as a finish line)
+async function overpass(c, kind = '') {
   fs.mkdirSync(CACHE, {recursive: true});
-  const file = path.join(CACHE, `${c.id}${roads ? '-roads' : c.relation ? '-rel' : ''}.json`);
+  if (kind === 'raceways' && !c.relation) kind = '';
+  const file = path.join(CACHE, `${c.id}${kind ? '-' + kind : c.relation ? '-rel' : ''}.json`);
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
-  const [s, w, n, e] = c.bbox;
-  // street circuits: the ways of the OSM circuit relation; permanent circuits: raceway ways in the bbox;
-  // roads: the street network, used to fill holes in a circuit relation
-  const q = roads ? `[out:json][timeout:90];way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|raceway)(_link)?$"](${s},${w},${n},${e});out geom;`
-    : c.relation ? `[out:json][timeout:60];relation(${c.relation});out body;way(r);out geom;`
-    : `[out:json][timeout:60];way["highway"="raceway"](${s},${w},${n},${e});out geom;`;
+  const [s, w, n, e] = c.bbox, bb = `${s},${w},${n},${e}`;
+  const q = kind === 'roads' ? `[out:json][timeout:90];way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|raceway)(_link)?$"](${bb});out geom;`
+    : kind === 'line' ? `[out:json][timeout:90];(${c.relation ? `relation(${c.relation});node(r);` : ''}node[~"."~"finish|start.?line|ziel|traguardo|arriv|d.part",i](${bb}););out;`
+    : c.relation && !kind ? `[out:json][timeout:60];relation(${c.relation});out body;way(r);out geom;`
+    : `[out:json][timeout:60];way["highway"="raceway"](${bb});out geom;`;
   for (let attempt = 0, wait = 10; attempt < 6; attempt++, wait *= 2) {
     const res = await fetch(ENDPOINT, {method: 'POST', body: new URLSearchParams({data: q}),
       headers: {'User-Agent': 'SingleSeaterAI-track-import/0.1'}});
     const text = await res.text();
     if (res.ok && text.trimStart().startsWith('{')) {
       fs.writeFileSync(file, text);
+      await sleep(5000);                              // be polite to the public server
       return JSON.parse(text);
     }
     console.log(`  ${c.name}: server busy (${res.status}), retrying in ${wait}s`);
     await sleep(wait * 1000);
   }
   throw new Error(`${c.name}: Overpass unavailable`);
+}
+
+// The start/finish line, as an index into the loop `pts` (local metres), and where it came from:
+//   1. the circuit relation's finish (or start-finish) node, or a node tagged as a finish line
+//      (raceway=start-finish, name=Finish Line, ...); then a start node or the starter's tower;
+//   2. else the middle of the stretch where the pit lane runs beside the track (F1 lines are by the pits).
+const PIT_LANE = /pit ?lane|pitstraat|boxenstra|voie des stands|puits/i, NOT_MAIN_PIT = /support|\bnational|exit|sortie|entry|entr[ée]e/i;
+async function startLine(c, pts, data, lat0, lon0) {
+  const nearest = (x, y) => {
+    let bi = -1, bd = Infinity;
+    pts.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; bi = i; } });
+    return [bi, bd];
+  };
+  const line = await overpass(c, 'line');
+  const rel = data.elements.find(e => e.type === 'relation');
+  const roleOf = new Map((rel?.members || []).filter(m => m.type === 'node').map(m => [m.ref, m.role]));
+  const marks = line.elements.filter(e => e.type === 'node').map(e => {
+    const role = roleOf.get(e.id) || '', name = Object.values(e.tags || {}).join(' ');
+    const rank = /finish/.test(role) ? 0 : /finish|ziel|traguardo|arriv[ée]e/i.test(name) ? 1 : /start/.test(role) ? 2
+      : /start.?line/i.test(name) ? 3 : /tower/.test(e.tags?.man_made) && /\bd[ée]part\b|\bstart/i.test(name) ? 4 : 9;
+    return {e, rank, role: role || (rank === 4 ? `"${e.tags.name}" (starter's tower)` : name)};
+  }).filter(m => m.rank < 9).sort((a, b) => a.rank - b.rank);
+  for (const m of marks) {
+    const [i, d] = nearest(...toLocal(m.e.lat, m.e.lon, lat0, lon0));
+    if (d < (m.rank === 4 ? 80 : 30)) return {i, source: `OSM ${m.role}${m.rank === 4 ? '' : ' node'}`};
+  }
+  // pit lane: ways of the relation if it has them, else the raceways in the bbox
+  const isPit = w => w.type === 'way' && w.geometry && (w.tags?.raceway === 'pit_lane' || PIT_LANE.test([w.tags?.name, w.tags?.['name:en'], w.tags?.['name:fr']].join(' ')))
+    && !NOT_MAIN_PIT.test(w.tags?.name || '');
+  let pit = data.elements.filter(isPit);
+  if (!pit.length) pit = (await overpass(c, 'raceways')).elements.filter(isPit);
+  // sample the pit lane every 2 m; a track point is "beside the pits" when a stretch of pit lane runs
+  // parallel to it 8-60 m away (closer is an entry or exit lane merging); the line is put in the middle
+  // of the longest run of such points
+  const n = pts.length, samples = [];
+  for (const w of pit) {
+    const g = w.geometry.map(q => toLocal(q.lat, q.lon, lat0, lon0));
+    for (let k = 1; k < g.length; k++) {
+      const dx = g[k][0] - g[k - 1][0], dy = g[k][1] - g[k - 1][1], len = Math.hypot(dx, dy);
+      if (len < 0.1) continue;
+      for (let t = 0; t < len; t += 2) samples.push([g[k - 1][0] + dx * t / len, g[k - 1][1] + dy * t / len, dx / len, dy / len]);
+    }
+  }
+  const beside = pts.map((p, i) => {
+    const q = pts[(i + 1) % n], tx = q[0] - p[0], ty = q[1] - p[1], tl = Math.hypot(tx, ty) || 1;
+    return samples.some(([x, y, ux, uy]) => {
+      const d = Math.hypot(x - p[0], y - p[1]);
+      return d >= 8 && d <= 60 && Math.abs((ux * tx + uy * ty) / tl) > 0.94;
+    });
+  });
+  let best = 0, bestEnd = -1, run = 0;
+  for (let i = 0; i < 2 * n; i++) {
+    if (beside[i % n]) { run++; if (run > best && run <= n) { best = run; bestEnd = i; } } else run = 0;
+  }
+  if (best >= 3) return {i: ((bestEnd - Math.floor(best / 2)) % n + n) % n, source: 'pit straight'};
+  return {i: 0, source: 'unknown'};
 }
 
 function toLocal(lat, lon, lat0, lon0) {
@@ -266,7 +326,6 @@ async function main() {
   const out = [];
   for (const c of CIRCUITS) {
     if (only.length && !only.includes(c.id)) continue;
-    const cached = fs.existsSync(path.join(CACHE, `${c.id}${c.relation ? '-rel' : ''}.json`));
     const data = await overpass(c);
     const ways = data.elements.filter(e => e.type === 'way' && e.geometry && !PIT.test(e.tags?.name || '')
       && !PIT.test(e.tags?.raceway || '') && !PIT.test(e.tags?.service || ''));
@@ -283,7 +342,7 @@ async function main() {
     loop = loop || bestLoop(ways, c.length, lat0, lon0);
     if (!loop && c.relation) {
       // fill holes in the relation along the real street network, then search again
-      const roads = await overpass(c, true);
+      const roads = await overpass(c, 'roads');
       const bridges = bridgeGaps(ways, roads.elements.filter(e => e.type === 'way' && e.geometry), 400);
       console.log(`  ${c.name}: filled ${bridges.length} gap(s) along the street network`);
       loop = bestLoop([...ways, ...bridges], c.length, lat0, lon0);
@@ -292,20 +351,22 @@ async function main() {
     let pts = loop.pts;
     const ccw = signedArea(pts) > 0;
     if (ccw === c.cw) pts = pts.reverse();          // orient in the racing direction
+    const start = await startLine(c, pts, data, lat0, lon0);
+    pts = [...pts.slice(start.i), ...pts.slice(0, start.i)];   // the lap starts at the start/finish line
     const err = (loop.length - c.length) / c.length;
     console.log(`${c.name.padEnd(18)} ${ways.length} ways -> loop ${(loop.length / 1000).toFixed(3)} km (official ${(c.length / 1000).toFixed(3)}, ${(err * 100).toFixed(1)}%)`);
     const widths = widthsAlong(pts, ways, c, lat0, lon0);
+    console.log(`  start/finish line: ${start.source}`);
     console.log(`  width ${Math.min(...widths.w).toFixed(1)}-${Math.max(...widths.w).toFixed(1)} m, from ${JSON.stringify(widths.sources)}`);
     out.push({id: c.id, name: c.name, country: c.country, halfWidth: c.halfWidth, runoff: c.runoff,
-      officialLength: c.length, cw: c.cw, widthSources: widths.sources,
+      officialLength: c.length, cw: c.cw, widthSources: widths.sources, startSource: start.source,
       pts: pts.map((p, i) => [+p[0].toFixed(1), +p[1].toFixed(1), +widths.w[i].toFixed(1)])});
-    if (!cached) await sleep(4000);                   // be polite to the public server
   }
   fs.mkdirSync(path.dirname(OUT), {recursive: true});
   const prev = fs.existsSync(OUT) && !only.length ? null : (fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')).circuits : []);
   const merged = prev ? [...prev.filter(p => !out.some(o => o.id === p.id)), ...out] : out;
   fs.writeFileSync(OUT, JSON.stringify({attribution: 'Circuit layouts (c) OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright)',
-    note: 'Centrelines from OSM highway=raceway ways; widths, run-off and start line are approximations.', circuits: merged}));
+    note: 'Centrelines from OSM highway=raceway ways; widths, run-off and some start lines are approximations.', circuits: merged}));
   console.log(`wrote ${OUT} (${merged.length} circuits)`);
 }
 
