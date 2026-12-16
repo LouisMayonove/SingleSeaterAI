@@ -217,6 +217,48 @@ function snapEnds(ways) {
   }
 }
 
+// Track width (m) at every loop point, from the OSM way it lies on:
+//   width=* tag (trusted if >= 9 m on a raceway, >= 6 m on a street), else
+//   lanes=* on street circuits (3.5 m a lane, at least 7.5 m), else the circuit's default.
+function wayWidth(w, c) {
+  const t = w.tags || {}, raceway = t.highway === 'raceway';
+  const tagged = parseFloat(t.width ?? t.est_width);
+  if (Number.isFinite(tagged) && tagged >= (raceway ? 9 : 6) && tagged <= 30) return [tagged, 'width tag'];
+  const lanes = parseInt(t.lanes);
+  if (!raceway && Number.isFinite(lanes) && lanes > 0) return [Math.min(Math.max(lanes * 3.5, 7.5), 22), 'lanes'];
+  return [2 * c.halfWidth, 'default'];
+}
+
+function widthsAlong(pts, ways, c, lat0, lon0) {
+  const nodes = [];
+  for (const w of ways) {
+    const [width, src] = wayWidth(w, c);
+    for (const g of w.geometry) nodes.push([...toLocal(g.lat, g.lon, lat0, lon0), width, src]);
+  }
+  const w = new Float64Array(pts.length), count = {};
+  pts.forEach((p, i) => {
+    let best = null, bd = 6;                       // nearest way node within 6 m
+    for (const q of nodes) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; best = q; } }
+    const [width, src] = best ? [best[2], best[3]] : [2 * c.halfWidth, 'default'];
+    w[i] = width; count[src] = (count[src] || 0) + 1;
+  });
+  // carry each value along the polyline to points between distant nodes, then blend over ~60 m
+  const n = pts.length, out = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let sum = 0, wsum = 0;
+    for (let k = -Math.min(60, n >> 1); k <= Math.min(60, n >> 1); k++) {
+      const j = ((i + k) % n + n) % n;
+      const d = Math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]);
+      if (d > 60) continue;
+      const wt = 1 - d / 60; sum += wt * w[j]; wsum += wt;
+    }
+    out[i] = wsum ? sum / wsum : w[i];
+  }
+  const total = Object.values(count).reduce((a, b) => a + b, 0);
+  const sources = Object.fromEntries(Object.entries(count).map(([k, v]) => [k, Math.round(100 * v / total) + '%']));
+  return {w: out, sources};
+}
+
 const signedArea = pts => pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
 
 async function main() {
@@ -252,8 +294,11 @@ async function main() {
     if (ccw === c.cw) pts = pts.reverse();          // orient in the racing direction
     const err = (loop.length - c.length) / c.length;
     console.log(`${c.name.padEnd(18)} ${ways.length} ways -> loop ${(loop.length / 1000).toFixed(3)} km (official ${(c.length / 1000).toFixed(3)}, ${(err * 100).toFixed(1)}%)`);
+    const widths = widthsAlong(pts, ways, c, lat0, lon0);
+    console.log(`  width ${Math.min(...widths.w).toFixed(1)}-${Math.max(...widths.w).toFixed(1)} m, from ${JSON.stringify(widths.sources)}`);
     out.push({id: c.id, name: c.name, country: c.country, halfWidth: c.halfWidth, runoff: c.runoff,
-      officialLength: c.length, cw: c.cw, pts: pts.map(p => [+p[0].toFixed(1), +p[1].toFixed(1)])});
+      officialLength: c.length, cw: c.cw, widthSources: widths.sources,
+      pts: pts.map((p, i) => [+p[0].toFixed(1), +p[1].toFixed(1), +widths.w[i].toFixed(1)])});
     if (!cached) await sleep(4000);                   // be polite to the public server
   }
   fs.mkdirSync(path.dirname(OUT), {recursive: true});

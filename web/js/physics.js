@@ -22,7 +22,7 @@ const CIRCLE_OFFS = [1.8, 0.0, -1.8];   // collision shape: 3 circles along the 
 const CIRCLE_R = 1.0, HALF_LEN = 2.8, HALF_WID = 1.0;
 const E_CAR = 0.25, E_WALL = 0.15, MU_CONTACT = 0.35;
 
-const F64 = ['x', 'y', 'yaw', 'vx', 'vy', 'r', 'delta', 'steer', 'pedal', 'axf',
+const F64 = ['hw', 'x', 'y', 'yaw', 'vx', 'vy', 'r', 'delta', 'steer', 'pedal', 'axf',
   'frontWing', 'rearWing', 'brakeBias', 'rearGrip', 'camber',
   'wearF', 'wearR', 'tempF', 'tempR', 'slideF', 'slideR', 'fuel',
   'dmgWing', 'dmgFloor', 'dmgSusp', 'dmgChassis', 'punctF', 'punctR', 'steerPull',
@@ -93,7 +93,7 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     const fzR = Math.max(m * G * sp.a / L + downR + wt, 0.15 * m * G * sp.a / L);
 
     // grip
-    const off = Math.abs(c.d[i]) > track.halfWidth + KERB_WIDTH;
+    const off = Math.abs(c.d[i]) > c.hw[i] + KERB_WIDTH;
     c.offtrack[i] = off ? 1 : 0;
     const surf = off ? 0.55 : 1;
     const capF = sp.mu * gripFactor(c, i, 0) * surf * fzF;
@@ -201,7 +201,7 @@ const proj = {};
 export function walls(c, track, damageScale, rng) {
   for (let i = 0; i < c.n; i++) {
     track.project(c.x[i], c.y[i], c.seg[i], proj);
-    c.seg[i] = proj.seg; c.s[i] = proj.s; c.d[i] = proj.d; c.wallL[i] = proj.wl; c.wallR[i] = proj.wr;
+    c.seg[i] = proj.seg; c.s[i] = proj.s; c.d[i] = proj.d; c.wallL[i] = proj.wl; c.wallR[i] = proj.wr; c.hw[i] = proj.hw;
     if (!c.active[i]) continue;
     const rel = c.yaw[i] - track.heading[proj.seg];
     const ext = HALF_WID * Math.abs(Math.cos(rel)) + HALF_LEN * Math.abs(Math.sin(rel));

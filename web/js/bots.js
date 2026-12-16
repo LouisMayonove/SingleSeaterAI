@@ -32,8 +32,9 @@ export class Autopilot {
   }
 
   act(race) {
-    const c = race.c, tr = this.track, n = c.n, K = race.K, hw = tr.halfWidth - 1.5;
+    const c = race.c, tr = this.track, n = c.n, K = race.K;
     for (let i = 0; i < n; i++) {
+      const hw = Math.max(c.hw[i] - 1.5, 0.5);
       const v = c.speed(i);
       let vt = Infinity;
       for (let k = 1; k <= 3; k++) vt = Math.min(vt, this.profile[(c.seg[i] + k) % tr.n]);

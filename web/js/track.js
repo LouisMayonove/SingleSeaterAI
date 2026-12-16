@@ -1,6 +1,6 @@
 // Closed race tracks: procedurally generated, or real circuits loaded from data.
 //
-// A track is a closed centreline sampled every ~4 m, a racing width, and per-point wall offsets
+// A track is a closed centreline sampled every ~4 m, a half-width per point (hw), and per-point wall offsets
 // on each side (run-off between the track edge and the barrier). Cars are located with a local
 // projection onto the centreline: distance along the lap (s) and lateral offset (d, left +).
 
@@ -36,7 +36,7 @@ export function resampleClosed(pts, spacing) {
     const s = total * k / m;
     while (cum[j + 1] < s) j++;
     const a = pts[j], b = pts[(j + 1) % n], u = (s - cum[j]) / Math.max(cum[j + 1] - cum[j], 1e-12);
-    out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]);
+    out.push(a.map((v, d) => v + (b[d] - v) * u));
   }
   return out;
 }
@@ -86,7 +86,9 @@ export class Track {
     this.seed = meta.seed ?? null;
     this.real = !!meta.real;
     this.meta = meta;
-    this.halfWidth = meta.halfWidth || HALF_WIDTH;
+    // half-width per point (real circuits vary along the lap); halfWidth is the lap average
+    this.hw = meta.widths ? Float64Array.from(meta.widths) : new Float64Array(n).fill(meta.halfWidth || HALF_WIDTH);
+    this.halfWidth = this.hw.reduce((a, b) => a + b, 0) / n;
     this.px = new Float64Array(n); this.py = new Float64Array(n);
     pts.forEach((p, i) => { this.px[i] = p[0]; this.py[i] = p[1]; });
     this.segLen = new Float64Array(n); this.tx = new Float64Array(n); this.ty = new Float64Array(n);
@@ -182,16 +184,20 @@ export class Track {
     return out;
   }
 
-  // Real circuit from data: {name, country, pts: [[x,y],...] metres, halfWidth, runoff: {left, right} or arrays}
+  // Real circuit from data: {name, country, pts: [[x, y, width?], ...] metres, halfWidth (default), runoff}
   static fromData(d) {
-    // OSM centrelines are polylines: smooth out the kinks where segments meet, then resample
-    let pts = resampleClosed(d.pts, 2);
+    // points are [x, y] or [x, y, full width]; OSM centrelines are polylines, so smooth out the kinks
+    // where segments meet, then resample
+    const hw0 = d.halfWidth || HALF_WIDTH;
+    let pts = resampleClosed(d.pts.map(p => [p[0], p[1], p.length > 2 ? p[2] / 2 : hw0]), 2);
     for (let pass = 0; pass < (d.smooth ?? 3); pass++) {
-      const xs = smoothCircular(Float64Array.from(pts, p => p[0]), 4), ys = smoothCircular(Float64Array.from(pts, p => p[1]), 4);
-      pts = pts.map((_, i) => [xs[i], ys[i]]);
+      const cols = [0, 1, 2].map(k => smoothCircular(Float64Array.from(pts, p => p[k]), 4));
+      pts = pts.map((_, i) => [cols[0][i], cols[1][i], cols[2][i]]);
     }
     pts = resampleClosed(pts, SPACING);
-    const n = pts.length, hw = d.halfWidth || HALF_WIDTH;
+    const hws = pts.map(p => p[2]);
+    pts = pts.map(p => [p[0], p[1]]);
+    const n = pts.length;
     const clr = clearance(pts);
     const k = curvature(pts);
     const out = [];
@@ -200,13 +206,13 @@ export class Track {
       let w = new Float64Array(n);
       for (let i = 0; i < n; i++) {
         const inside = side * k[i] > 1e-6;
-        const rl = inside ? 0.7 / (side * k[i]) - hw : Infinity;
-        w[i] = Math.max(1.0, Math.min(base, rl, clr[i] / 2 - hw - 0.5));
+        const rl = inside ? 0.7 / (side * k[i]) - hws[i] : Infinity;
+        w[i] = Math.max(1.0, Math.min(base, rl, clr[i] / 2 - hws[i] - 0.5));
       }
       w = smoothCircular(windowMin(w, 4), 2);
-      out.push(Array.from(w, v => hw + v));
+      out.push(Array.from(w, (v, i) => hws[i] + v));
     }
-    return new Track(pts, out[0], out[1], {...d.meta, name: d.name, real: true, halfWidth: hw, country: d.country});
+    return new Track(pts, out[0], out[1], {...d.meta, name: d.name, real: true, widths: hws, country: d.country, id: d.id});
   }
 
   // Project point (x, y) onto the centreline searching around segment `seg`. Writes into `o`.
@@ -223,6 +229,7 @@ export class Track {
     }
     const frac = bt / this.segLen[bi], j = (bi + 1) % n;
     o.seg = bi; o.s = this.cum[bi] + bt; o.d = bd;
+    o.hw = this.hw[bi] * (1 - frac) + this.hw[j] * frac;
     o.wl = this.wallL[bi] * (1 - frac) + this.wallL[j] * frac;
     o.wr = this.wallR[bi] * (1 - frac) + this.wallR[j] * frac;
     return o;
@@ -247,7 +254,7 @@ export class Track {
   // Serializable form (for workers and saving)
   toData() {
     return {pts: Array.from({length: this.n}, (_, i) => [this.px[i], this.py[i]]), wallL: Array.from(this.wallL),
-      wallR: Array.from(this.wallR), meta: {...this.meta, name: this.name, seed: this.seed, real: this.real, halfWidth: this.halfWidth}};
+      wallR: Array.from(this.wallR), meta: {...this.meta, name: this.name, seed: this.seed, real: this.real, widths: Array.from(this.hw)}};
   }
   static fromSerialized(d) { return new Track(d.pts, d.wallL, d.wallR, d.meta); }
 }

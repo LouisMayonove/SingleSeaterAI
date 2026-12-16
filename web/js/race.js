@@ -191,7 +191,7 @@ export class Race {
   exitPit(i) {
     const c = this.c, tr = this.track, sExit = 30;
     this.inPit[i] = 0;
-    const p = tr.pointAt(sExit, -(tr.halfWidth - 2));
+    const p = tr.pointAt(sExit, -(tr.hw[tr.pointAt(sExit).i] - 2));
     c.x[i] = p.x; c.y[i] = p.y; c.yaw[i] = p.heading; c.seg[i] = p.i; c.s[i] = sExit;
     this.prevS[i] = sExit; this.progress[i] = this.laps[i] * tr.length + sExit;
     c.vx[i] = 22; c.vy[i] = 0; c.r[i] = 0; c.delta[i] = 0; c.axf[i] = 0;
