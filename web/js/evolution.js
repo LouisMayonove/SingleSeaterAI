@@ -35,19 +35,22 @@ export function trainConfig(o = {}) {
     pool: null,                 // track keys to rotate through (null = tracks.defaultPool())
     driveTime: 75, stintTime: 200, raceLaps: 3, racesPerGen: 2,
     advancePace: 0.85,          // median team-best pace (vs autopilot) needed to move on
-    advancePatience: 3, maxGensDrive: 200, maxGensStint: 120,
-    damageRampGens: 30,         // race stage: damage 25% -> 100% over this many generations
+    advancePatience: 3,         // ... for this many generations in a row (there is no time limit)
+    stallGens: 100,             // warn when a stage has run this long without passing
+    // race stage: damage follows competence. It starts at damageStart, goes up by damageStep after
+    // a generation where at least finishUp of the cars finished, and down by damageBackoff when fewer
+    // than finishDown finished.
+    damageStart: 0.25, damageStep: 0.05, damageBackoff: 0.1, damageMin: 0.1, finishUp: 0.6, finishDown: 0.3,
     trialChunk: 50,             // cars per time-trial job
     seed: 0,
     ...o,
   };
 }
 
-export function stageRaceConfig(stage, cfg, stageGen) {
+export function stageRaceConfig(stage, cfg, damage = 1) {
   if (stage === 'drive') return raceConfig({mode: 'time', timeLimit: cfg.driveTime, collisions: false, dirtyAir: false, tyreWear: 0, fuelKg: 0, pitstops: false});
   if (stage === 'stint') return raceConfig({mode: 'time', timeLimit: cfg.stintTime, collisions: false, dirtyAir: false, tyreWear: 1, fuelKg: 0, pitstops: false});
-  const ramp = Math.min(1, 0.25 + 0.75 * stageGen / Math.max(cfg.damageRampGens, 1));
-  return raceConfig({mode: 'laps', nLaps: cfg.raceLaps, damageScale: ramp});
+  return raceConfig({mode: 'laps', nLaps: cfg.raceLaps, damageScale: damage});
 }
 
 // ------------------------------------------------------------------ jobs (run anywhere)
@@ -88,7 +91,7 @@ export function runJob(job, getTrack) {
   const cls = race.classification();
   return {kind: 'race', idx: job.idx, total: race.total, K: n,
     dnf: cls.map(r => r.dnf), finished: cls.map(r => r.finished), position: cls.map(r => r.position),
-    points: cls.map(r => r.points), progress: cls.map(r => r.progress),
+    classified: cls.map(r => r.classified), points: cls.map(r => r.points), progress: cls.map(r => r.progress),
     penalties: Array.from(race.nPenalties), stops: Array.from(race.nStops)};
 }
 
@@ -108,6 +111,7 @@ export class Trainer {
     this.born = new Int32Array(n);
     this.nextId = n;
     this.gen = 0; this.stage = 'drive'; this.stageGen = 0; this.goodStreak = 0;
+    this.damage = cfg.damageStart;    // race stage damage, adjusted to how many cars finish
     this.history = [];
     this.lineage = [];          // per generation: [id, team, parentA, parentB, born, fitness, ...genes]
     this.breeder = new Breeder(LAYERS, this.rng, cfg.genetics);
@@ -121,7 +125,7 @@ export class Trainer {
   state() {
     return {version: 1, cfg: this.cfg, pool: this.pool, brains: this.brains, genes: this.genes,
       fitness: this.fitness, ids: this.ids, parents: this.parents, born: this.born, nextId: this.nextId,
-      gen: this.gen, stage: this.stage, stageGen: this.stageGen, goodStreak: this.goodStreak,
+      gen: this.gen, stage: this.stage, stageGen: this.stageGen, goodStreak: this.goodStreak, damage: this.damage,
       history: this.history, lineage: this.lineage, rng: this.rng.state()};
   }
   static fromState(s) {
@@ -132,13 +136,17 @@ export class Trainer {
     t.fitness = Float64Array.from(s.fitness); t.ids = Int32Array.from(s.ids); t.born = Int32Array.from(s.born);
     t.rng = Rng.fromState(s.rng);
     t.breeder = new Breeder(LAYERS, t.rng, s.cfg.genetics);
+    // runs saved before these settings existed: add them (damage as the old fixed ramp had it)
+    t.cfg = {...trainConfig(), ...s.cfg};
+    for (const k of ['maxGensDrive', 'maxGensStint', 'damageRampGens']) delete t.cfg[k];
+    if (t.damage === undefined) t.damage = t.stage === 'race' ? Math.min(1, 0.25 + 0.75 * t.stageGen / 30) : t.cfg.damageStart;
     delete t.version;
     return t;
   }
 
   // ---------------- plan a generation
   jobs() {
-    const c = this.cfg, n = this.n, rc = stageRaceConfig(this.stage, c, this.stageGen);
+    const c = this.cfg, n = this.n, rc = stageRaceConfig(this.stage, c, this.damage);
     const jobs = [];
     if (this.stage !== 'race') {
       const track = this.trackFor(this.gen);
@@ -182,14 +190,17 @@ export class Trainer {
     } else {
       const tot = {dnf: 0, penalties: 0, stops: 0, finished: 0}, races = results.length;
       for (const r of results) r.idx.forEach((i, k) => {
-        let score = r.dnf[k] ? 2 * Math.min(1, Math.max(0, r.progress[k] / r.total)) : 2 + 0.5 * (r.K - r.position[k]) + r.points[k];
+        // distance covered (pace and staying out of trouble), a bonus for finishing, and places and
+        // points only for classified cars: surviving slowly at the back scores little
+        const share = Math.min(1, Math.max(0, r.progress[k] / r.total));
+        let score = 4 * share + (r.finished[k] ? 2 : 0) + (r.classified[k] ? 0.5 * (r.K - r.position[k]) + r.points[k] : 0);
         score -= 1.5 * r.penalties[k];
         fit[i] += score / c.racesPerGen;
         tot.dnf += r.dnf[k] / r.K / races; tot.finished += r.finished[k] / r.K / races;
         tot.stops += r.stops[k] / r.K / races; tot.penalties += r.penalties[k] / races;
       });
       for (const k in tot) stats[k] = +tot[k].toFixed(3);
-      stats.damage = +stageRaceConfig('race', c, this.stageGen).damageScale.toFixed(2);
+      stats.damage = +this.damage.toFixed(2);
       stats.track = this.trackFor(this.gen * c.racesPerGen);
     }
     const T = c.teams, P = c.perTeam;
@@ -206,6 +217,7 @@ export class Trainer {
       this.born[i], +fit[i].toFixed(4), ...Array.from(this.genes[i], v => +v.toFixed(3))])});
     this.evolve(fit);
     this.gen++; this.stageGen++;
+    if (stage === 'race') this.adjustDamage(rec);
     this.maybeAdvance(rec);
     return rec;
   }
@@ -255,16 +267,26 @@ export class Trainer {
     Object.assign(this, {brains, genes, ids, parents, born, fitness});
   }
 
+  // Damage follows competence: more when most cars finish, less when the field is wiped out.
+  adjustDamage(rec) {
+    const c = this.cfg, before = this.damage;
+    if (rec.finished >= c.finishUp) this.damage = Math.min(1, this.damage + c.damageStep);
+    else if (rec.finished < c.finishDown) this.damage = Math.max(c.damageMin, this.damage - c.damageBackoff);
+    this.damage = +this.damage.toFixed(2);
+    if (this.damage !== before) rec.damageNext = this.damage;
+  }
+
+  // A stage ends only when the drivers are good enough: no time limit, so nobody is pushed into
+  // racing before they can drive. A stage that runs long is reported (rec.stalled).
   maybeAdvance(rec) {
     const c = this.cfg;
     if (this.stage === 'race' || rec.paceTeamMedian === undefined) return;
     this.goodStreak = rec.paceTeamMedian >= c.advancePace ? this.goodStreak + 1 : 0;
-    const limit = this.stage === 'drive' ? c.maxGensDrive : c.maxGensStint;
-    if (this.goodStreak >= c.advancePatience || this.stageGen >= limit) {
+    if (this.goodStreak >= c.advancePatience) {
       this.stage = STAGES[STAGES.indexOf(this.stage) + 1];
       this.stageGen = 0; this.goodStreak = 0;
       rec.advanced = this.stage;
-    }
+    } else if (c.stallGens && this.stageGen % c.stallGens === 0) rec.stalled = this.stageGen;
   }
 
   // Per gene: each team's best driver's value and the population's spread.

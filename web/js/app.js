@@ -105,6 +105,10 @@ function onGeneration(rec) {
     : `best score ${rec.best.toFixed(1)}, finished ${pct(rec.finished)}, retired ${pct(rec.dnf)}, penalties/race ${rec.penalties.toFixed(1)}, damage ${pct(rec.damage)}`;
   log(line + ` · ${rec.seconds}s`);
   if (rec.advanced) log(`Moving on to the ${rec.advanced} stage: ${STAGE_TEXT[rec.advanced]}.`, 'stage');
+  if (rec.stalled) log(`Still in the ${rec.stage} stage after ${rec.stalled} generations: the team median is not yet at ${pct(trainer.cfg.advancePace)} of autopilot pace for ${trainer.cfg.advancePatience} generations in a row. Training carries on; the pace chart shows whether it is still improving.`, 'stage');
+  if (rec.damageNext !== undefined) log(rec.damageNext > rec.damage
+    ? `${pct(rec.finished)} of cars finished: damage up to ${pct(rec.damageNext)}.`
+    : `Only ${pct(rec.finished)} of cars finished: damage down to ${pct(rec.damageNext)} so the drivers can learn to race.`, 'stage');
   refreshStats();
   tabs.genetics?.refresh();
 }
@@ -147,7 +151,7 @@ const ctx = {get trainer() { return trainer; }, get circuits() { return circuits
 function newShow() {
   const tb = trainer.teamBests(), stage = trainer.stage;
   const key = trainer.trackFor(trainer.gen), tr = getTrack(key);
-  const rc = stageRaceConfig(stage, trainer.cfg, trainer.stageGen);
+  const rc = stageRaceConfig(stage, trainer.cfg, trainer.damage);
   const n = tb.length, K = stage === 'race' ? n : 1;
   const genes = tb.map(i => { const g = Float32Array.from(trainer.genes[i]); if (stage !== 'race') g[IDX.tyre1] = 0.5; return g; });
   const race = new Race(tr, n, K, rc, {genes, seed: trainer.gen, names: tb.map(i => trainer.name(i)), timing: true});

@@ -79,13 +79,33 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
 {
   t0 = performance.now();
   const tr = new E.Trainer(E.trainConfig({teams: 2, perTeam: 4, elite: 1, driveTime: 8, stintTime: 8, raceLaps: 1, racesPerGen: 1,
-    trialChunk: 4, maxGensDrive: 1, maxGensStint: 1, seed: 1}), T.defaultPool());
+    trialChunk: 4, advancePace: 0, advancePatience: 1, seed: 1}), T.defaultPool());   // pace 0: every stage passes at once
   const stages = [];
   for (let g = 0; g < 4; g++) stages.push(tr.complete(tr.jobs().map(j => E.runJob(structuredClone(j), T.getTrack)), 0).stage);
   const copy = E.Trainer.fromState(structuredClone(tr.state()));
   const same = JSON.stringify(copy.jobs().map(j => [j.idx, j.grid])) === JSON.stringify(tr.jobs().map(j => [j.idx, j.grid]));
   check('trainer: drive -> stint -> race, lineage recorded, save/restore exact',
     stages.join() === 'drive,stint,race,race' && tr.lineage.length === 4 && same, `${((performance.now() - t0) / 1000).toFixed(1)} s`);
+}
+
+// 7. stages never end on time alone; damage follows how many cars finish; F1 classification rule
+{
+  const tr = new E.Trainer(E.trainConfig({teams: 2, perTeam: 4, elite: 1, stallGens: 2}), ['gen:1000']);
+  let stalled = 0;
+  for (let g = 0; g < 4; g++) {
+    const rec = {paceTeamMedian: 0.5};
+    tr.stageGen++; tr.maybeAdvance(rec); if (rec.stalled) stalled++;
+  }
+  tr.stage = 'race'; tr.damage = 0.5;
+  const steps = [0.9, 0.9, 0.1, 0.45].map(f => { const rec = {finished: f}; tr.adjustDamage(rec); return tr.damage; });
+  check('no forced promotion; stall reported; damage adapts', tr.stage === 'race' && stalled === 2 && steps.join() === '0.55,0.6,0.5,0.5',
+    `damage ${steps.join(' -> ')}`);
+
+  const race = new Race(T.getTrack('gen:1000'), 4, 4, raceConfig({nLaps: 1}), {seed: 1});
+  race.progress.set([1000, 950, 300, 899]); race.c.dnf.set([0, 1, 0, 0]);
+  const cls = race.classification().sort((a, b) => a.position - b.position);
+  const summary = cls.map(r => `${r.i}:${r.classified ? 'C' : '-'}${r.points}`).join(' ');
+  check('classification: 90% of the leader\'s distance, retired cars can be classified', summary === '0:C25 3:-0 2:-0 1:C18', summary);
 }
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');

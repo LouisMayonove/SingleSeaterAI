@@ -9,6 +9,7 @@ import {Cars, integrate, walls, collide, wake, T_BLANKET} from './physics.js';
 import {GENES, IDX, N_GENES, DEFAULT_GENES, decode} from './genetics.js';
 import {Rng} from './rng.js';
 
+export const CLASSIFY = 0.9;   // share of the leader's distance needed to be classified
 export const GRACE = 45;   // s after a group's winner finishes before the rest are classified
 
 // Strategy chromosome -> pit laps [[lap1, lap2|-1], ...] and stint compounds [[c1, c2, c3], ...]
@@ -213,7 +214,9 @@ export class Race {
     }
   }
 
-  // Finishing position within each group, points, time and status.
+  // Finishing position within each group, points, time and status. As in F1, a car is classified
+  // (and can score points) only if it covered at least 90% of the leader's distance: running at the
+  // end is not enough, and a car that retired near the end can still be classified.
   classification() {
     const cfg = this.cfg, n = this.n, out = [];
     for (let i = 0; i < n; i++) {
@@ -226,9 +229,12 @@ export class Race {
         finished: !!this.finished[i], progress: this.progress[i]});
     }
     for (let g0 = 0; g0 < n; g0 += this.K) {
-      out.slice(g0, g0 + this.K).sort((a, b) => a.cls - b.cls || a.key - b.key).forEach((r, k) => {
+      const group = out.slice(g0, g0 + this.K), lead = Math.max(...group.map(r => r.progress));
+      let scored = 0;
+      group.sort((a, b) => a.cls - b.cls || a.key - b.key).forEach((r, k) => {
         r.position = k + 1;
-        r.points = !r.dnf && this.K >= 4 && k < POINTS.length ? POINTS[k] : 0;
+        r.classified = r.progress >= CLASSIFY * lead;
+        r.points = r.classified && this.K >= 4 && scored < POINTS.length ? POINTS[scored++] : 0;
       });
     }
     return out;

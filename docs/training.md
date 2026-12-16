@@ -15,7 +15,10 @@ Implemented in [`web/js/race.js`](../web/js/race.js).
   neither is clearly to blame it is a racing incident.
 * **Retirements:** race-ending damage (see [physics.md](physics.md)), or no progress for 18 s in
   a race (6 s in a time trial).
-* **Points:** 25-18-15-12-10-8-6-4-2-1.
+* **Classification:** as in F1, a car must cover at least 90% of the leader's distance to be
+  classified. Running at the end is not enough, and a car that retired close to the end can still
+  be classified.
+* **Points:** 25-18-15-12-10-8-6-4-2-1, to classified cars only.
 
 ## What a driver is
 
@@ -77,12 +80,21 @@ Implemented in [`web/js/evolution.js`](../web/js/evolution.js).
 
 | Stage | What runs | Fitness | Moves on when |
 |---|---|---|---|
-| 1 · Drive | every car alone on track for 75 s, cars are ghosts, no tyre wear | distance covered ÷ the autopilot's distance (−0.1 for crashing) | the median team's best reaches 85% of autopilot pace 3 generations running (at most 200 generations) |
-| 2 · Stint | 200 s alone with tyre wear | same | same (at most 120 generations) |
-| 3 · Race | two 3-lap races per generation, every grid holds 2 drivers of every team | 2 + ½ per car beaten + points, −1.5 per penalty; a retirement scores only its share of the race distance | – |
+| 1 · Drive | every car alone on track for 75 s, cars are ghosts, no tyre wear | distance covered ÷ the autopilot's distance (−0.1 for crashing) | the median team's best reaches 85% of autopilot pace 3 generations running |
+| 2 · Stint | 200 s alone with tyre wear | same | same |
+| 3 · Race | two 3-lap races per generation, every grid holds 2 drivers of every team | 4 × share of the race distance covered, +2 for finishing, and for classified cars ½ per car beaten + points; −1.5 per penalty | – |
 
-Damage starts at 25% when racing begins and ramps to 100% over 30 generations, so drivers learn to
-race before every contact can end their race.
+There is **no time limit** on the first two stages: drivers only start racing once they can drive.
+If a stage runs for 100 generations without passing, the log says so (and again every 100), so a
+run that has stopped improving is visible on the pace chart.
+
+**Damage follows competence.** It starts at 25% when racing begins, rises by 5 points after a
+generation in which at least 60% of the cars finished, and drops by 10 points (to no less than 10%)
+after one in which fewer than 30% finished. Drivers learn to race before every contact can end their
+race, and a field that keeps wiping itself out gets an easier lesson instead of a pure lottery.
+
+The race score is built so that pace and survival both count: a car that crawls round at the back to
+avoid trouble covers little distance and is not classified, so it scores little.
 
 The **autopilot** ([`web/js/bots.js`](../web/js/bots.js)) is a hand-written driver that follows a
 precomputed speed profile at 78% of the car's grip. It is the "100% pace" benchmark for the first two
