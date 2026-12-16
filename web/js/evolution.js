@@ -1,0 +1,294 @@
+// Neuroevolution of racing drivers (port of the original Python trainer).
+//
+// The population is split into teams (islands) that evolve separately, with an occasional
+// migrant, so several lineages - driving styles, car setups, pit strategies - stay alive.
+// Every driver has a genome: setup + strategy chromosomes (genetics.js) and a brain (brain.js).
+// Generation 0 is fully random. Each generation the best of every team survive ("elites"); the
+// rest are children of tournament-picked parents (crossover + mutation). Ids and parent ids are
+// kept, so family trees can be drawn.
+//
+// Curriculum:
+//   1. drive - every car alone on track (ghosts), no tyre wear: learn to drive fast, not crash.
+//   2. stint - longer runs with tyre wear: look after the tyres.
+//   3. race  - full races, 2 drivers per team on every grid: dirty air, collisions, damage
+//              (ramped up), stewards, pit stops. Fitness from results and points.
+//
+// The work of a generation is a list of independent jobs (time trials or races). runJob() runs
+// one; a Web Worker can run it as-is. Trainer.jobs() plans a generation, Trainer.complete()
+// takes the results and breeds the next one.
+
+import {raceConfig, TEAMS, driverName} from './config.js';
+import {Race} from './race.js';
+import {Autopilot} from './bots.js';
+import {observe, act, initParams, LAYERS, N_PARAMS, OBS_SIZE} from './brain.js';
+import {Breeder, GENETICS, GENES, IDX, N_GENES, randomGenes} from './genetics.js';
+import {Rng} from './rng.js';
+
+export const STAGES = ['drive', 'stint', 'race'];
+
+export function trainConfig(o = {}) {
+  return {
+    teams: 10, perTeam: 20, elite: 3, tournament: 3,
+    crossover: 0.7,             // share of children with two parents (the rest: mutated clones)
+    genetics: {...GENETICS},
+    migrationEvery: 15, migrationProb: 0.3,
+    pool: null,                 // track keys to rotate through (null = tracks.defaultPool())
+    driveTime: 75, stintTime: 200, raceLaps: 3, racesPerGen: 2,
+    advancePace: 0.85,          // median team-best pace (vs autopilot) needed to move on
+    advancePatience: 3, maxGensDrive: 200, maxGensStint: 120,
+    damageRampGens: 30,         // race stage: damage 25% -> 100% over this many generations
+    trialChunk: 50,             // cars per time-trial job
+    seed: 0,
+    ...o,
+  };
+}
+
+export function stageRaceConfig(stage, cfg, stageGen) {
+  if (stage === 'drive') return raceConfig({mode: 'time', timeLimit: cfg.driveTime, collisions: false, dirtyAir: false, tyreWear: 0, fuelKg: 0, pitstops: false});
+  if (stage === 'stint') return raceConfig({mode: 'time', timeLimit: cfg.stintTime, collisions: false, dirtyAir: false, tyreWear: 1, fuelKg: 0, pitstops: false});
+  const ramp = Math.min(1, 0.25 + 0.75 * stageGen / Math.max(cfg.damageRampGens, 1));
+  return raceConfig({mode: 'laps', nLaps: cfg.raceLaps, damageScale: ramp});
+}
+
+// ------------------------------------------------------------------ jobs (run anywhere)
+const refCache = new Map();
+// Autopilot distance on a track under a race config (the "100% pace" benchmark).
+export function reference(track, rc) {
+  const key = `${track.key}|${rc.mode}|${rc.timeLimit}|${rc.tyreWear}`;
+  if (!refCache.has(key)) {
+    const r = new Race(track, 1, 1, rc);
+    const ap = new Autopilot(track, 1, {centre: true});
+    while (!r.step(ap.act(r)));
+    refCache.set(key, Math.max(r.progress[0], 100));
+  }
+  return refCache.get(key);
+}
+
+// Run one race. watch(race) is called after every control step (for live views).
+export function runRace(race, brains, watch = null) {
+  const obs = new Float32Array(race.n * OBS_SIZE), out = new Float32Array(race.n * 2);
+  while (true) {
+    observe(race, obs);
+    act(brains, obs, out);
+    const done = race.step(out);
+    if (watch) watch(race);
+    if (done) return race;
+  }
+}
+
+// job: {kind: 'trial'|'race', track (key), rc, seed, idx, brains, genes, grid?}
+export function runJob(job, getTrack) {
+  const tr = getTrack(job.track), n = job.idx.length;
+  if (job.kind === 'trial') {
+    const race = runRace(new Race(tr, n, 1, job.rc, {genes: job.genes, seed: job.seed}), job.brains);
+    return {kind: 'trial', idx: job.idx, progress: Array.from(race.progress), dnf: Array.from(race.c.dnf),
+      ref: reference(tr, job.rc)};
+  }
+  const race = runRace(new Race(tr, n, n, job.rc, {genes: job.genes, seed: job.seed, grid: job.grid}), job.brains);
+  const cls = race.classification();
+  return {kind: 'race', idx: job.idx, total: race.total, K: n,
+    dnf: cls.map(r => r.dnf), finished: cls.map(r => r.finished), position: cls.map(r => r.position),
+    points: cls.map(r => r.points), progress: cls.map(r => r.progress),
+    penalties: Array.from(race.nPenalties), stops: Array.from(race.nStops)};
+}
+
+// ------------------------------------------------------------------ the trainer
+export class Trainer {
+  constructor(cfg = trainConfig(), pool = []) {
+    this.cfg = cfg;
+    this.pool = cfg.pool || pool;
+    if (!this.pool.length) throw new Error('empty track pool');
+    const n = cfg.teams * cfg.perTeam;
+    this.rng = new Rng(cfg.seed);
+    this.brains = Array.from({length: n}, () => initParams(this.rng));
+    this.genes = Array.from({length: n}, () => randomGenes(this.rng));     // fully random cars
+    this.fitness = new Float64Array(n);
+    this.ids = Int32Array.from({length: n}, (_, i) => i);
+    this.parents = Array.from({length: n}, () => [-1, -1]);
+    this.born = new Int32Array(n);
+    this.nextId = n;
+    this.gen = 0; this.stage = 'drive'; this.stageGen = 0; this.goodStreak = 0;
+    this.history = [];
+    this.lineage = [];          // per generation: [id, team, parentA, parentB, born, fitness, ...genes]
+    this.breeder = new Breeder(LAYERS, this.rng, cfg.genetics);
+  }
+  get n() { return this.cfg.teams * this.cfg.perTeam; }
+  team(i) { return Math.floor(i / this.cfg.perTeam); }
+  name(i) { return driverName(this.team(i), i % this.cfg.perTeam); }
+  trackFor(k) { return this.pool[k % this.pool.length]; }
+
+  // ---------------- persistence (structured-clone friendly: typed arrays and plain objects)
+  state() {
+    return {version: 1, cfg: this.cfg, pool: this.pool, brains: this.brains, genes: this.genes,
+      fitness: this.fitness, ids: this.ids, parents: this.parents, born: this.born, nextId: this.nextId,
+      gen: this.gen, stage: this.stage, stageGen: this.stageGen, goodStreak: this.goodStreak,
+      history: this.history, lineage: this.lineage, rng: this.rng.state()};
+  }
+  static fromState(s) {
+    const t = Object.create(Trainer.prototype);
+    Object.assign(t, s);
+    t.brains = s.brains.map(b => Float32Array.from(b));
+    t.genes = s.genes.map(g => Float32Array.from(g));
+    t.fitness = Float64Array.from(s.fitness); t.ids = Int32Array.from(s.ids); t.born = Int32Array.from(s.born);
+    t.rng = Rng.fromState(s.rng);
+    t.breeder = new Breeder(LAYERS, t.rng, s.cfg.genetics);
+    delete t.version;
+    return t;
+  }
+
+  // ---------------- plan a generation
+  jobs() {
+    const c = this.cfg, n = this.n, rc = stageRaceConfig(this.stage, c, this.stageGen);
+    const jobs = [];
+    if (this.stage !== 'race') {
+      const track = this.trackFor(this.gen);
+      for (let a = 0; a < n; a += c.trialChunk) {
+        const idx = Array.from({length: Math.min(c.trialChunk, n - a)}, (_, k) => a + k);
+        const genes = idx.map(i => { const g = Float32Array.from(this.genes[i]); g[IDX.tyre1] = 0.5; return g; });   // trials on mediums
+        jobs.push({kind: 'trial', track, rc, seed: this.gen, idx, brains: idx.map(i => this.brains[i]), genes});
+      }
+      return jobs;
+    }
+    // race stage: every grid holds 2 drivers from every team, reshuffled every race
+    const T = c.teams, P = c.perTeam, nGroups = P / 2;
+    for (let rep = 0; rep < c.racesPerGen; rep++) {
+      const perm = Array.from({length: T}, () => this.rng.permutation(P));
+      const track = this.trackFor(this.gen * c.racesPerGen + rep);
+      for (let g = 0; g < nGroups; g++) {
+        const idx = [];
+        for (let t = 0; t < T; t++) idx.push(t * P + perm[t][2 * g], t * P + perm[t][2 * g + 1]);
+        jobs.push({kind: 'race', track, rc, seed: this.gen * 100 + rep * nGroups + g, idx,
+          grid: Array.from(this.rng.permutation(idx.length)), brains: idx.map(i => this.brains[i]), genes: idx.map(i => this.genes[i])});
+      }
+    }
+    return jobs;
+  }
+
+  // ---------------- score the results, record, breed the next generation
+  complete(results, seconds = 0) {
+    const c = this.cfg, n = this.n, stage = this.stage;
+    const fit = new Float64Array(n), stats = {};
+    let pace = null;
+    if (stage !== 'race') {
+      pace = new Float64Array(n);
+      let crashed = 0;
+      for (const r of results) r.idx.forEach((i, k) => {
+        pace[i] = r.progress[k] / r.ref;
+        fit[i] = pace[i] - 0.1 * r.dnf[k];
+        crashed += r.dnf[k];
+      });
+      stats.track = results[0]?.track ?? this.trackFor(this.gen);
+      stats.crashed = +(crashed / n).toFixed(3);
+    } else {
+      const tot = {dnf: 0, penalties: 0, stops: 0, finished: 0}, races = results.length;
+      for (const r of results) r.idx.forEach((i, k) => {
+        let score = r.dnf[k] ? 2 * Math.min(1, Math.max(0, r.progress[k] / r.total)) : 2 + 0.5 * (r.K - r.position[k]) + r.points[k];
+        score -= 1.5 * r.penalties[k];
+        fit[i] += score / c.racesPerGen;
+        tot.dnf += r.dnf[k] / r.K / races; tot.finished += r.finished[k] / r.K / races;
+        tot.stops += r.stops[k] / r.K / races; tot.penalties += r.penalties[k] / races;
+      });
+      for (const k in tot) stats[k] = +tot[k].toFixed(3);
+      stats.damage = +stageRaceConfig('race', c, this.stageGen).damageScale.toFixed(2);
+      stats.track = this.trackFor(this.gen * c.racesPerGen);
+    }
+    const T = c.teams, P = c.perTeam;
+    const teamBest = Array.from({length: T}, (_, t) => Math.max(...fit.slice(t * P, (t + 1) * P)));
+    const sorted = Float64Array.from(fit).sort();
+    const rec = {gen: this.gen, stage, best: Math.max(...fit), median: sorted[n >> 1],
+      teamBest: teamBest.map(v => +v.toFixed(3)), setup: this.geneStats(fit), seconds: +seconds.toFixed(1), ...stats};
+    if (pace) {
+      const tb = Array.from({length: T}, (_, t) => Math.max(...pace.slice(t * P, (t + 1) * P))).sort((a, b) => a - b);
+      rec.paceBest = Math.max(...pace); rec.paceTeamMedian = tb[T >> 1];
+    }
+    this.history.push(rec);
+    this.lineage.push({gen: this.gen, drivers: Array.from({length: n}, (_, i) => [this.ids[i], this.team(i), ...this.parents[i],
+      this.born[i], +fit[i].toFixed(4), ...Array.from(this.genes[i], v => +v.toFixed(3))])});
+    this.evolve(fit);
+    this.gen++; this.stageGen++;
+    this.maybeAdvance(rec);
+    return rec;
+  }
+
+  tournament(fit, t) {
+    const P = this.cfg.perTeam;
+    let best = -1;
+    for (let k = 0; k < this.cfg.tournament; k++) {
+      const i = t * P + this.rng.int(0, P);
+      if (best < 0 || fit[i] > fit[best]) best = i;
+    }
+    return best;
+  }
+
+  evolve(fit) {
+    const c = this.cfg, T = c.teams, P = c.perTeam, nxt = this.gen + 1;
+    const brains = [], genes = [], ids = new Int32Array(this.n), parents = [], born = new Int32Array(this.n);
+    const fitness = new Float64Array(this.n).fill(NaN);        // survivors keep their score; newborns have none
+    const put = (slot, b, g, id, par, bo, f = NaN) => { brains[slot] = b; genes[slot] = g; ids[slot] = id; parents[slot] = par; born[slot] = bo; fitness[slot] = f; };
+    for (let t = 0; t < T; t++) {
+      const order = Array.from({length: P}, (_, k) => t * P + k).sort((a, b) => fit[b] - fit[a]);
+      for (let k = 0; k < c.elite; k++) {                      // elites survive unchanged
+        const s = order[k];
+        put(t * P + k, this.brains[s], this.genes[s], this.ids[s], this.parents[s], this.born[s], fit[s]);
+      }
+      for (let k = c.elite; k < P; k++) {
+        const a = this.tournament(fit, t);
+        const b = this.rng.random() < c.crossover ? this.tournament(fit, t) : -1;
+        const two = b >= 0 && b !== a;
+        const ch = two ? this.breeder.child(this.brains[a], this.genes[a], this.brains[b], this.genes[b])
+          : this.breeder.child(this.brains[a], this.genes[a]);
+        put(t * P + k, ch.brain, ch.genes, this.nextId++, [this.ids[a], two ? this.ids[b] : -1], nxt);
+      }
+    }
+    // migration: now and then a team adopts a mutated child of another team's best driver
+    if (c.migrationEvery && this.gen > 0 && this.gen % c.migrationEvery === 0) {
+      const best = Array.from({length: T}, (_, t) => {
+        let b = t * P; for (let k = 1; k < P; k++) if (fit[t * P + k] > fit[b]) b = t * P + k; return b;
+      });
+      for (let t = 0; t < T; t++) {
+        if (this.rng.random() >= c.migrationProb) continue;
+        let src = this.rng.int(0, T - 1); if (src >= t) src++;
+        const s = best[src], ch = this.breeder.child(this.brains[s], this.genes[s]);
+        put(t * P + P - 1, ch.brain, ch.genes, this.nextId++, [this.ids[s], -1], nxt);
+      }
+    }
+    Object.assign(this, {brains, genes, ids, parents, born, fitness});
+  }
+
+  maybeAdvance(rec) {
+    const c = this.cfg;
+    if (this.stage === 'race' || rec.paceTeamMedian === undefined) return;
+    this.goodStreak = rec.paceTeamMedian >= c.advancePace ? this.goodStreak + 1 : 0;
+    const limit = this.stage === 'drive' ? c.maxGensDrive : c.maxGensStint;
+    if (this.goodStreak >= c.advancePatience || this.stageGen >= limit) {
+      this.stage = STAGES[STAGES.indexOf(this.stage) + 1];
+      this.stageGen = 0; this.goodStreak = 0;
+      rec.advanced = this.stage;
+    }
+  }
+
+  // Per gene: each team's best driver's value and the population's spread.
+  geneStats(fit) {
+    const T = this.cfg.teams, P = this.cfg.perTeam, out = {};
+    GENES.forEach((g, gi) => {
+      const vals = this.genes.map(x => x[gi]).sort((a, b) => a - b);
+      const teamBest = Array.from({length: T}, (_, t) => {
+        let b = t * P; for (let k = 1; k < P; k++) if (fit[t * P + k] > fit[b]) b = t * P + k;
+        return +this.genes[b][gi].toFixed(3);
+      });
+      out[g.name] = {teamBest, mean: +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(3),
+        p10: +vals[Math.floor(0.1 * vals.length)].toFixed(3), p90: +vals[Math.floor(0.9 * vals.length)].toFixed(3)};
+    });
+    return out;
+  }
+
+  // The current best driver of every team (for showcase races): the top elite, slot 0 of each team.
+  teamBests() {
+    const P = this.cfg.perTeam;
+    return Array.from({length: this.cfg.teams}, (_, t) => {
+      let b = t * P; for (let k = 1; k < P; k++) if (this.fitness[t * P + k] > this.fitness[b]) b = t * P + k; return b;   // NaN never wins
+    });
+  }
+}
+
+export {TEAMS, N_PARAMS};
