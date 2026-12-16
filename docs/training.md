@@ -84,6 +84,16 @@ Implemented in [`web/js/evolution.js`](../web/js/evolution.js).
 | 2 · Stint | 200 s alone with tyre wear and 25% damage | same | same |
 | 3 · Race | two 3-lap races per generation, every grid holds 2 drivers of every team | 4 × share of the race distance covered, +2 for finishing, and for classified cars ½ per car beaten + points; −1.5 per penalty | – |
 
+**Wall penalty.** In both time-trial stages every m/s of wall impact (the speed into the wall,
+above 2.5 m/s) costs 0.2 points of pace. Without it, stage 1 had a loophole: with no damage, a car
+that never brakes and bounces off the barriers scored 92-103% of the autopilot's pace on Monza and
+119-144% on Monaco, so a run learned to use the walls as brakes, passed stage 1, and then collapsed in
+stage 2 where walls do damage. With the penalty, that driving loses 80-180% of pace, while a 5 m/s
+scrape costs 1%. The stage targets use this penalised "clean pace".
+
+**Falling back.** If stage 2's team median stays below half the target (42.5%) for 20 generations
+in a row, the run goes back to stage 1.
+
 **Why no damage in stage 1:** with full damage, one touch of the wall ends the run. A driver that
 goes fast but brakes too late then scores *less* than one that crawls round at 50 km/h, so a
 population can settle on crawling and never learn to brake (a run on Monza sat at 28% of autopilot

@@ -116,7 +116,7 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
     const out = Float32Array.from([0, 1]);                 // no steering, full throttle: into the first chicane's wall
     let maxSpeed = 0;
     while (!race.step(out)) maxSpeed = Math.max(maxSpeed, race.c.speed(0));
-    return {dnf: race.c.dnf[0], maxSpeed: maxSpeed * 3.6};
+    return {dnf: race.c.dnf[0], maxSpeed: maxSpeed * 3.6, impact: race.c.wallImpact[0]};
   };
   const drive = flatOut(E.stageRaceConfig('drive', cfg)), full = flatOut(raceConfig({mode: 'time', timeLimit: 75, collisions: false}));
   const tt = new E.Trainer(E.trainConfig({teams: 2, perTeam: 4, elite: 1, boostAfter: 2}), ['gen:1000']);
@@ -124,7 +124,13 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   for (let g = 0; g < 6; g++) { tt.trackStagnation([g === 5 ? 1 : 0.5, 0.5], 'gen:1000', {}); scales.push(tt.boost(0)); }
   const br = new Breeder(B.LAYERS, new Rng(4)), p0 = B.initParams(new Rng(5)), g0 = randomGenes(new Rng(6));
   const spread = sc => { const ch = br.child(p0, g0, null, null, sc).brain; return Math.sqrt(ch.reduce((s, v, k) => s + (v - p0[k]) ** 2, 0) / ch.length); };
-  check('stage 1: wall hits do not retire the car; full damage does', !drive.dnf && full.dnf === 1, `hit at up to ${drive.maxSpeed.toFixed(0)} km/h`);
+  check('stage 1: wall hits do not retire the car but cost pace; full damage retires it', !drive.dnf && full.dnf === 1 && drive.impact * cfg.wallPenalty > 0.1,
+    `hit at up to ${drive.maxSpeed.toFixed(0)} km/h, wall impact ${drive.impact.toFixed(0)} m/s = -${(100 * drive.impact * cfg.wallPenalty).toFixed(0)}% pace`);
+  const fb = new E.Trainer(E.trainConfig({teams: 2, perTeam: 4, elite: 1}), ['gen:1000']);
+  fb.setStage('stint');
+  let fell = null;
+  for (let g = 0; g < 20 && !fell; g++) { const r = {paceTeamMedian: 0.1}; fb.stageGen++; fb.maybeAdvance(r); if (r.fellBack) fell = g + 1; }
+  check('stage 2 falls back to stage 1 after 20 low generations', fell === 20 && fb.stage === 'drive', `after ${fell} generations`);
   check('stagnant team: mutation x2 after 2 gens without improving, x4 after 4, x1 again on improving', scales.join() === '1,1,2,2,4,1' && spread(4) > 3 * spread(1),
     `scales ${scales.join(' ')}`);
 }

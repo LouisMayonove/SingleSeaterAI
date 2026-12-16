@@ -26,7 +26,8 @@ const F64 = ['hw', 'x', 'y', 'yaw', 'vx', 'vy', 'r', 'delta', 'steer', 'pedal', 
   'frontWing', 'rearWing', 'brakeBias', 'rearGrip', 'camber',
   'wearF', 'wearR', 'tempF', 'tempR', 'slideF', 'slideR', 'fuel',
   'dmgWing', 'dmgFloor', 'dmgSusp', 'dmgChassis', 'punctF', 'punctR', 'steerPull',
-  'ghost', 'wake', 'slip', 's', 'd', 'wallL', 'wallR'];
+  'ghost', 'wake', 'slip', 's', 'd', 'wallL', 'wallR',
+  'wallImpact'];      // total wall impact speed above 2.5 m/s (m/s), for the time-trial score
 const U8 = ['active', 'dnf', 'offtrack', 'compound'];
 
 export class Cars {
@@ -229,7 +230,7 @@ export function walls(c, track, damageScale, rng) {
     wx += Px / m; wy += Py / m;
     c.r[i] = Math.max(-6, Math.min(6, om + cross(rx, ry, Px, Py) / CAR.iz));
     c.setWorldVel(i, wx, wy);
-    if (vn > 2.5) applyDamage(c, i, vn, lx, ly, damageScale, rng, false);
+    if (vn > 2.5) { c.wallImpact[i] += vn - 2.5; applyDamage(c, i, vn, lx, ly, damageScale, rng, false); }
   }
 }
 

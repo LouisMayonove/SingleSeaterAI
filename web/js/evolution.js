@@ -49,6 +49,12 @@ export function trainConfig(o = {}) {
     boostAfter: 20, boostMax: 4,
     // time trials (stages 1-2) start at a different point of the lap every generation, so the whole
     // track gets practised; races always start on the real start/finish line
+    // time trials: every m/s of wall impact (above 2.5 m/s) costs this much pace, so the walls can't
+    // be used as brakes (a car that never brakes and bounces off the barriers loses 80-180%)
+    wallPenalty: 0.002,
+    // stage 2 falls back to stage 1 if its team median stays below fallBackShare x the target for
+    // fallBackGens generations (drivers that cannot cope with damage relearn without it)
+    fallBackShare: 0.5, fallBackGens: 20,
     rotateStart: true, startPoints: 8,   // 8 start points, k/8 of the way round the lap
     trialChunk: 50,             // cars per time-trial job
     seed: 0,
@@ -96,6 +102,7 @@ export function runJob(job, getTrack) {
     const startFrac = job.startFrac ?? 0;
     const race = runRace(new Race(tr, n, 1, job.rc, {genes: job.genes, seed: job.seed, startFrac}), job.brains);
     return {kind: 'trial', idx: job.idx, progress: Array.from(race.progress), dnf: Array.from(race.c.dnf), stuck: Array.from(race.stuck),
+      wallImpact: Array.from(race.c.wallImpact, v => +v.toFixed(1)),
       ref: reference(tr, job.rc, startFrac), startAt: Math.round(race.startAt), track: job.track};
   }
   const race = runRace(new Race(tr, n, n, job.rc, {genes: job.genes, seed: job.seed, grid: job.grid}), job.brains);
@@ -121,7 +128,7 @@ export class Trainer {
     this.parents = Array.from({length: n}, () => [-1, -1]);
     this.born = new Int32Array(n);
     this.nextId = n;
-    this.gen = 0; this.stage = 'drive'; this.stageGen = 0; this.goodStreak = 0;
+    this.gen = 0; this.stage = 'drive'; this.stageGen = 0; this.goodStreak = 0; this.lowStreak = 0;
     this.damage = cfg.damageStart;    // race stage damage, adjusted to how many cars finish
     this.stale = new Array(cfg.teams).fill(0);                   // generations since each team's best improved
     this.records = Array.from({length: cfg.teams}, () => ({}));  // each team's best fitness, per track
@@ -138,7 +145,7 @@ export class Trainer {
   state() {
     return {version: 1, cfg: this.cfg, pool: this.pool, brains: this.brains, genes: this.genes,
       fitness: this.fitness, ids: this.ids, parents: this.parents, born: this.born, nextId: this.nextId,
-      gen: this.gen, stage: this.stage, stageGen: this.stageGen, goodStreak: this.goodStreak, damage: this.damage,
+      gen: this.gen, stage: this.stage, stageGen: this.stageGen, goodStreak: this.goodStreak, lowStreak: this.lowStreak, damage: this.damage,
       stale: this.stale, records: this.records,
       history: this.history, lineage: this.lineage, rng: this.rng.state()};
   }
@@ -194,9 +201,11 @@ export class Trainer {
     let pace = null;
     if (stage !== 'race') {
       pace = new Float64Array(n);
-      let crashed = 0, stuck = 0;
+      let crashed = 0, stuck = 0, impact = 0;
       for (const r of results) r.idx.forEach((i, k) => {
-        pace[i] = r.progress[k] / r.ref;
+        const hit = r.wallImpact?.[k] ?? 0;
+        pace[i] = r.progress[k] / r.ref - (c.wallPenalty ?? 0) * hit;     // "clean pace": wall hits cost pace
+        impact += hit;
         fit[i] = pace[i] - 0.1 * r.dnf[k];
         crashed += r.dnf[k]; stuck += r.stuck?.[k] ?? 0;
       });
@@ -204,6 +213,7 @@ export class Trainer {
       stats.crashed = +(crashed / n).toFixed(3);
       stats.stuck = +(stuck / n).toFixed(3);
       stats.startAt = results[0]?.startAt ?? 0;
+      stats.wallImpact = +(impact / n).toFixed(1);
     } else {
       const tot = {dnf: 0, penalties: 0, stops: 0, finished: 0}, races = results.length;
       for (const r of results) r.idx.forEach((i, k) => {
@@ -326,11 +336,19 @@ export class Trainer {
     const c = this.cfg;
     if (this.stage === 'race' || rec.paceTeamMedian === undefined) return;
     this.goodStreak = rec.paceTeamMedian >= c.advancePace ? this.goodStreak + 1 : 0;
+    this.lowStreak = this.stage === 'stint' && rec.paceTeamMedian < (c.fallBackShare ?? 0.5) * c.advancePace ? (this.lowStreak || 0) + 1 : 0;
     if (this.goodStreak >= c.advancePatience) {
-      this.stage = STAGES[STAGES.indexOf(this.stage) + 1];
-      this.stageGen = 0; this.goodStreak = 0;
+      this.setStage(STAGES[STAGES.indexOf(this.stage) + 1]);
       rec.advanced = this.stage;
+    } else if (c.fallBackGens && this.lowStreak >= c.fallBackGens) {
+      this.setStage('drive');
+      rec.fellBack = 'drive';
     } else if (c.stallGens && this.stageGen % c.stallGens === 0) rec.stalled = this.stageGen;
+  }
+  setStage(stage) {
+    this.stage = stage; this.stageGen = 0; this.goodStreak = 0; this.lowStreak = 0;
+    this.stale = new Array(this.cfg.teams).fill(0);                  // records are per stage: start afresh
+    this.records = Array.from({length: this.cfg.teams}, () => ({}));
   }
 
   // Per gene: each team's best driver's value and the population's spread.
