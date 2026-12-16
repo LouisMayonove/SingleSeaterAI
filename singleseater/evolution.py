@@ -2,8 +2,14 @@
 
 The population is split into teams (islands). Each team evolves on its own - selection,
 crossover and mutation only happen inside a team - with an occasional migrant from another
-team. That keeps several distinct lineages (driving styles, wing levels, pit strategies)
+team. That keeps several distinct lineages (driving styles, car setups, pit strategies)
 alive instead of the whole population converging on one solution.
+
+Every driver has a genome (see genetics.py): a car setup, a race strategy and a brain. Generation 0
+is completely random. Each generation the best of every team survive unchanged ("elites"), and the
+rest of the team is refilled with children of two parents chosen by tournament: their genes are
+crossed over and mutated. Every driver gets an id and its parents' ids, so family trees can be
+traced (lineage.jsonl).
 
 Training follows a curriculum:
 
@@ -20,9 +26,10 @@ from pathlib import Path
 import numpy as np
 
 from .bots import Autopilot
-from .brain import N_PARAMS, Policy, init_params, observe
+from .brain import LAYERS, N_PARAMS, Policy, init_params, observe
 from .config import RaceConfig, TEAMS
-from .race import Race, N_GENES
+from .genetics import Breeder, GeneticsConfig, GENES, IDX, N_GENES, N_SETUP, SETUP, random_genes
+from .race import Race
 from .track import Track
 
 STAGES = ("drive", "stint", "race")
@@ -34,11 +41,8 @@ class TrainConfig:
     per_team: int = 20
     elite: int = 3
     tournament: int = 3
-    sigma: float = 0.03            # weight mutation size
-    sigma_big: float = 0.12        # occasional large mutation
-    big_prob: float = 0.2
-    sigma_genes: float = 0.06
-    crossover: float = 0.3
+    crossover: float = 0.7         # share of children with two parents (the rest are mutated clones)
+    genetics: GeneticsConfig = field(default_factory=GeneticsConfig)
     migration_every: int = 15
     migration_prob: float = 0.3
     track_pool: int = 12           # training tracks (seeds 1000..); watch on unseen tracks
@@ -77,8 +81,12 @@ class Trainer:
             self.rng = np.random.default_rng(c.seed)
             n = c.teams * c.per_team
             self.params = init_params(n, self.rng).reshape(c.teams, c.per_team, N_PARAMS)
-            self.genes = self.rng.random((c.teams, c.per_team, N_GENES)).astype(np.float32)
+            self.genes = random_genes(n, self.rng).reshape(c.teams, c.per_team, N_GENES)   # fully random
             self.fitness = np.zeros((c.teams, c.per_team))
+            self.ids = np.arange(n).reshape(c.teams, c.per_team)
+            self.parents = np.full((c.teams, c.per_team, 2), -1)
+            self.born = np.zeros((c.teams, c.per_team), dtype=int)
+            self.next_id = n
             self.gen = 0
             self.stage = "drive"
             self.stage_gen = 0
@@ -87,10 +95,12 @@ class Trainer:
             (self.dir / "config.json").write_text(json.dumps(asdict(self.cfg), indent=2))
         self._tracks = {}
         self._refs = {}
+        self.breeder = Breeder(LAYERS, self.cfg.genetics, self.rng)
 
     # ------------------------------------------------------------------ persistence
     def _state(self):
         return dict(params=self.params, genes=self.genes, fitness=self.fitness, gen=self.gen,
+                    ids=self.ids, parents=self.parents, born=self.born, next_id=self.next_id,
                     stage=self.stage, stage_gen=self.stage_gen, good_streak=self.good_streak,
                     history=json.dumps(self.history), cfg=json.dumps(asdict(self.cfg)),
                     rng=json.dumps(self.rng.bit_generator.state))
@@ -102,11 +112,22 @@ class Trainer:
             np.savez_compressed(self.dir / f"gen_{self.gen:04d}.npz", **state)
         with open(self.dir / "history.jsonl", "a") as f:
             f.write(json.dumps(self.history[-1]) + "\n")
+        # family records: every driver alive this generation, with parents and setup genes
+        T, P = self.ids.shape
+        rows = [[int(self.ids[t, k]), t, int(self.parents[t, k, 0]), int(self.parents[t, k, 1]),
+                 int(self.born[t, k]), round(float(self.fitness[t, k]), 4),
+                 [round(float(x), 3) for x in self.genes[t, k]]] for t in range(T) for k in range(P)]
+        with open(self.dir / "lineage.jsonl", "a") as f:
+            f.write(json.dumps({"gen": self.gen, "drivers": rows}) + "\n")
 
     def _load(self, path):
         d = np.load(path, allow_pickle=False)
-        self.cfg = TrainConfig(**json.loads(str(d["cfg"])))
+        cfg = json.loads(str(d["cfg"]))
+        cfg["genetics"] = GeneticsConfig(**cfg.get("genetics", {}))
+        self.cfg = TrainConfig(**cfg)
         self.params, self.genes, self.fitness = d["params"], d["genes"], d["fitness"]
+        self.ids, self.parents, self.born = d["ids"], d["parents"], d["born"]
+        self.next_id = int(d["next_id"])
         self.gen, self.stage_gen, self.good_streak = int(d["gen"]), int(d["stage_gen"]), int(d["good_streak"])
         self.stage = str(d["stage"])
         self.history = json.loads(str(d["history"]))
@@ -158,9 +179,9 @@ class Trainer:
         if self.stage in ("drive", "stint"):
             tr = self.track(self.gen)
             rc = self.race_config(self.stage)
-            strat = flat_genes.copy()
-            strat[:, 4] = 0.5      # time trials on mediums
-            race = Race(tr, n, 1, rc, strategy=strat, seed=self.gen)
+            genes = flat_genes.copy()
+            genes[:, IDX["tyre1"]] = 0.5      # time trials on mediums
+            race = Race(tr, n, 1, rc, genes=genes, seed=self.gen)
             self.run_race(race, Policy(flat_params))
             pace = race.progress / self.reference(self.stage, tr)
             fit = pace - 0.1 * race.c.dnf
@@ -182,7 +203,7 @@ class Trainer:
             K = 2 * T
             grid = np.concatenate([self.rng.permutation(K) for _ in range(n_groups)])
             tr = self.track(self.gen * c.races_per_gen + rep)
-            race = Race(tr, n, K, self.race_config("race"), strategy=flat_genes[members],
+            race = Race(tr, n, K, self.race_config("race"), genes=flat_genes[members],
                         seed=self.gen * 100 + rep, grid=grid)
             self.run_race(race, Policy(flat_params[members]))
             res = race.classification()
@@ -205,39 +226,45 @@ class Trainer:
         return idx[np.argmax(fit[idx])]
 
     def evolve(self, fitness):
+        """Next generation: elites survive, the rest are children of tournament-picked parents."""
         c = self.cfg
         new_p = np.empty_like(self.params)
         new_g = np.empty_like(self.genes)
-        chunk = 32
+        new_ids = np.empty_like(self.ids)
+        new_par = np.full_like(self.parents, -1)
+        new_born = np.empty_like(self.born)
+        nxt = self.gen + 1
         for t in range(c.teams):
             f = fitness[t]
             order = np.argsort(-f)
-            new_p[t, :c.elite] = self.params[t, order[:c.elite]]
-            new_g[t, :c.elite] = self.genes[t, order[:c.elite]]
+            for k, src in enumerate(order[:c.elite]):           # elites survive unchanged
+                new_p[t, k], new_g[t, k] = self.params[t, src], self.genes[t, src]
+                new_ids[t, k], new_par[t, k], new_born[t, k] = self.ids[t, src], self.parents[t, src], self.born[t, src]
             for k in range(c.elite, c.per_team):
                 a = self._tournament(f)
-                child_p = self.params[t, a].copy()
-                child_g = self.genes[t, a].copy()
-                if self.rng.random() < c.crossover:
-                    b = self._tournament(f)
-                    mask = np.repeat(self.rng.random(N_PARAMS // chunk + 1) < 0.5, chunk)[:N_PARAMS]
-                    child_p = np.where(mask, self.params[t, b], child_p)
-                    gm = self.rng.random(N_GENES) < 0.5
-                    child_g = np.where(gm, self.genes[t, b], child_g)
-                sigma = c.sigma_big if self.rng.random() < c.big_prob else c.sigma
-                child_p = child_p + self.rng.normal(0, sigma, N_PARAMS).astype(np.float32)
-                child_g = np.clip(child_g + self.rng.normal(0, c.sigma_genes, N_GENES), 0, 1)
-                new_p[t, k] = child_p
-                new_g[t, k] = child_g
-        # migration: occasionally a team receives a mutated copy of another team's best
+                b = self._tournament(f) if self.rng.random() < c.crossover else None
+                if b is not None and b != a:
+                    brain, genes, _ = self.breeder.child(self.params[t, a], self.genes[t, a],
+                                                         self.params[t, b], self.genes[t, b])
+                    pb = self.ids[t, b]
+                else:
+                    brain, genes, _ = self.breeder.child(self.params[t, a], self.genes[t, a])
+                    pb = -1
+                new_p[t, k], new_g[t, k] = brain, genes
+                new_ids[t, k], new_par[t, k], new_born[t, k] = self.next_id, (self.ids[t, a], pb), nxt
+                self.next_id += 1
+        # migration: occasionally a team adopts a mutated child of another team's best driver
         if c.migration_every and self.gen % c.migration_every == 0 and self.gen > 0:
             best = [np.argmax(fitness[t]) for t in range(c.teams)]
             for t in range(c.teams):
                 if self.rng.random() < c.migration_prob:
                     src = self.rng.choice([s for s in range(c.teams) if s != t])
-                    new_p[t, -1] = self.params[src, best[src]] + self.rng.normal(0, c.sigma, N_PARAMS)
-                    new_g[t, -1] = self.genes[src, best[src]]
+                    brain, genes, _ = self.breeder.child(self.params[src, best[src]], self.genes[src, best[src]])
+                    new_p[t, -1], new_g[t, -1] = brain, genes
+                    new_ids[t, -1], new_par[t, -1], new_born[t, -1] = self.next_id, (self.ids[src, best[src]], -1), nxt
+                    self.next_id += 1
         self.params, self.genes = new_p, new_g
+        self.ids, self.parents, self.born = new_ids, new_par, new_born
 
     def _maybe_advance(self, pace):
         c = self.cfg
@@ -262,7 +289,7 @@ class Trainer:
         names = team_names(self.cfg.teams)
         rec = {"gen": self.gen, "stage": stage, "best": float(fit.max()), "median": float(np.median(fit)),
                "team_best": [round(float(x), 3) for x in fit.max(axis=1)],
-               "wing": [round(float(self.genes[t, np.argmax(fit[t]), 0]), 2) for t in range(self.cfg.teams)],
+               "setup": self._gene_stats(fit),
                "seconds": round(time.time() - t0, 1), **stats}
         if pace is not None:
             rec["pace_best"] = float(pace.max())
@@ -283,6 +310,17 @@ class Trainer:
         self.stage_gen += 1
         self._maybe_advance(pace)
 
+    def _gene_stats(self, fit):
+        """Per gene: each team's best driver's value, and the population's spread."""
+        out = {}
+        flat = self.genes.reshape(-1, N_GENES)
+        for i, g in enumerate(GENES):
+            out[g.name] = {"team_best": [round(float(self.genes[t, np.argmax(fit[t]), i]), 3) for t in range(self.cfg.teams)],
+                           "mean": round(float(flat[:, i].mean()), 3),
+                           "p10": round(float(np.percentile(flat[:, i], 10)), 3),
+                           "p90": round(float(np.percentile(flat[:, i], 90)), 3)}
+        return out
+
     def train(self, generations):
         for _ in range(generations):
             self.step()
@@ -294,5 +332,6 @@ def load_drivers(path):
     if p.is_dir():
         p = p / "latest.npz"
     d = np.load(p, allow_pickle=False)
-    meta = {"gen": int(d["gen"]), "stage": str(d["stage"]), "path": str(p)}
+    meta = {"gen": int(d["gen"]), "stage": str(d["stage"]), "path": str(p),
+            "ids": d["ids"] if "ids" in d else None}
     return d["params"], d["genes"], d["fitness"], meta

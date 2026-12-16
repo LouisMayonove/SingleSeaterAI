@@ -8,12 +8,12 @@ import numpy as np
 from .config import G, RHO, CarSpec
 
 
-def speed_profile(track, spec=None, grip=0.86, wing=0.5):
+def speed_profile(track, spec=None, grip=0.86, front_wing=0.5, rear_wing=0.5):
     """Max speed at every centreline point (cornering limit + braking zones)."""
     sp = spec or CarSpec()
     mu = sp.mu * grip
     m = sp.mass + 20.0
-    cla = sp.cla_base + sp.cla_range * wing
+    cla = sp.clf_base + sp.clf_range * front_wing + sp.clr_base + sp.clr_range * rear_wing
     k = np.abs(track.curvature)
     k = np.maximum(k, np.roll(k, 1))
     k = np.maximum(k, np.roll(k, -1))

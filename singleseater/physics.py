@@ -19,6 +19,7 @@ Model summary
 import numpy as np
 
 from .config import G, RHO, CarSpec, COMPOUNDS, MEDIUM
+from .genetics import SETUP, IDX, DEFAULT_GENES
 from .track import KERB_WIDTH
 
 COMP_GRIP = np.array([c.grip for c in COMPOUNDS])
@@ -52,7 +53,10 @@ class Cars:
         self.delta = z()
         self.steer_cmd, self.pedal = z(), z()
         self.ax_f = z()                       # filtered longitudinal accel (load transfer)
-        self.wing = z(0.5)                    # setup: 0 = low drag, 1 = high downforce
+        # setup (decoded from the genome; see set_setup)
+        self.front_wing, self.rear_wing = z(0.5), z(0.5)
+        self.brake_bias, self.rear_grip, self.camber = z(0.58), z(1.08), z(0.5)
+        self.set_setup(np.tile(DEFAULT_GENES, (n, 1)))
         self.compound = np.full(n, MEDIUM, dtype=int)
         self.wear = np.zeros((n, 2))          # front, rear  (0 new .. 1 dead)
         self.temp = np.full((n, 2), T_BLANKET)
@@ -70,6 +74,23 @@ class Cars:
         self.seg = np.zeros(n, dtype=int)
         self.s, self.d = z(), z()
         self.wall_l, self.wall_r = z(10.0), z(10.0)
+
+    def set_setup(self, genes):
+        """Build each car from the setup chromosome of its genome (values in 0..1)."""
+        g = np.asarray(genes, dtype=float)
+        self.front_wing = g[:, IDX["front_wing"]].copy()
+        self.rear_wing = g[:, IDX["rear_wing"]].copy()
+        self.brake_bias = SETUP[IDX["brake_bias"]].decode(g[:, IDX["brake_bias"]])
+        self.rear_grip = 1.0 + self.spec.rear_grip_range * g[:, IDX["mech_balance"]]
+        self.camber = g[:, IDX["camber"]].copy()
+
+    def aero(self):
+        """Front ClA, rear ClA and CdA of each car's setup (before damage and dirty air)."""
+        sp = self.spec
+        clf = sp.clf_base + sp.clf_range * self.front_wing
+        clr = sp.clr_base + sp.clr_range * self.rear_wing
+        cda = sp.cda_base + sp.cda_front * self.front_wing + sp.cda_rear * self.rear_wing
+        return clf, clr, cda
 
     @property
     def speed(self):
@@ -91,7 +112,8 @@ class Cars:
         temp_f = np.clip(1.0 - 7e-5 * (self.temp - topt) ** 2, 0.8, 1.0)
         punct = 1.0 - 0.6 * self.puncture
         susp = (1.0 - 0.3 * self.dmg_susp)[:, None]
-        return COMP_GRIP[self.compound][:, None] * wear_f * temp_f * punct * susp
+        camber = (1.0 + 0.03 * self.camber)[:, None]
+        return COMP_GRIP[self.compound][:, None] * wear_f * temp_f * punct * susp * camber
 
 
 # ---------------------------------------------------------------------------- dynamics
@@ -104,10 +126,11 @@ def integrate(c: Cars, track, dt, tyre_wear=1.0, fuel_burn=0.0):
     L = sp.wheelbase
 
     # --- aero
-    cla = (sp.cla_base + sp.cla_range * c.wing) * (1.0 - 0.40 * c.wake) * (1.0 - 0.45 * c.dmg_floor)
-    cda = (sp.cda_base + sp.cda_range * c.wing) * (1.0 - 0.35 * c.slip) * (1.0 + 0.10 * c.dmg_wing)
-    down_f = q * cla * sp.aero_balance * (1.0 - 0.6 * c.dmg_wing)
-    down_r = q * cla * (1.0 - sp.aero_balance)
+    clf, clr, cda = c.aero()
+    loss = (1.0 - 0.40 * c.wake) * (1.0 - 0.45 * c.dmg_floor)
+    cda = cda * (1.0 - 0.35 * c.slip) * (1.0 + 0.10 * c.dmg_wing)
+    down_f = q * clf * loss * (1.0 - 0.6 * c.dmg_wing)
+    down_r = q * clr * loss
     drag = q * cda
 
     # --- normal loads with longitudinal load transfer
@@ -120,7 +143,7 @@ def integrate(c: Cars, track, dt, tyre_wear=1.0, fuel_burn=0.0):
     surf = np.where(c.offtrack, 0.55, 1.0)
     mu = sp.mu * c.grip_factor() * surf[:, None]
     cap_f = mu[:, 0] * fz_f
-    cap_r = mu[:, 1] * fz_r * sp.rear_grip
+    cap_r = mu[:, 1] * fz_r * c.rear_grip
 
     # --- steering actuator (rate limited)
     target = np.clip(c.steer_cmd, -1, 1) * sp.max_steer + c.steer_pull
@@ -137,8 +160,8 @@ def integrate(c: Cars, track, dt, tyre_wear=1.0, fuel_burn=0.0):
     f_brake = np.where(moving_fwd, brake * sp.max_brake_force, 0.0)
     # Fronts can lock (understeer). Rear braking is brake-by-wire limited so the rears never
     # lock, as on a real F1 car. Traction is NOT managed: too much throttle spins the rears.
-    fx_f = -np.minimum(f_brake * sp.brake_bias, 0.98 * cap_f)
-    rear_brake = np.minimum(f_brake * (1 - sp.brake_bias), 0.75 * cap_r)
+    fx_f = -np.minimum(f_brake * c.brake_bias, 0.98 * cap_f)
+    rear_brake = np.minimum(f_brake * (1 - c.brake_bias), 0.75 * cap_r)
     fx_r = f_drive - rear_brake - np.where(reversing, 3500.0 * brake, 0.0)
     fx_r = np.clip(fx_r, -0.98 * cap_r, 0.98 * cap_r)
 
@@ -189,8 +212,9 @@ def integrate(c: Cars, track, dt, tyre_wear=1.0, fuel_burn=0.0):
     p = np.stack([p_f, p_r], axis=1)
     p = np.where(act[:, None], p, 0.0)
     c.slide_power = p
-    c.wear = np.minimum(c.wear + tyre_wear * WEAR_K * COMP_WEAR[c.compound][:, None] * p * dt, 1.0)
-    heat = HEAT_K * p * (1.0 + 0.6 * c.wake)[:, None]
+    wear_mult = (COMP_WEAR[c.compound] * (1.0 + 0.5 * c.camber))[:, None]
+    c.wear = np.minimum(c.wear + tyre_wear * WEAR_K * wear_mult * p * dt, 1.0)
+    heat = HEAT_K * p * ((1.0 + 0.6 * c.wake) * (1.0 + 0.3 * c.camber))[:, None]
     cool = COOL_K * (c.temp - T_AMBIENT) * (1.0 + v / 40.0)[:, None]
     c.temp = np.where(act[:, None], c.temp + (heat - cool) * dt, c.temp)
 

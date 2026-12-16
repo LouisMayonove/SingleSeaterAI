@@ -15,7 +15,8 @@ from .bots import Autopilot, speed_profile
 from .brain import LAYERS, OBS_LABELS, N_PARAMS, Policy, init_params, observe
 from .config import CarSpec, COMPOUNDS, RaceConfig, TEAMS, G, RHO
 from .evolution import TrainConfig, driver_name, load_drivers
-from .race import Race, N_GENES, GENE_NAMES
+from .race import Race
+from .genetics import N_GENES, GENE_NAMES, SETUP, GENES
 from .track import Track
 
 STATUS_RUN, STATUS_PIT, STATUS_FIN, STATUS_DNF, STATUS_STOP = 0, 1, 2, 3, 4
@@ -66,7 +67,7 @@ def record_race(track, n_cars=12, laps=4, seed=7, checkpoint=None, frame_hz=10, 
         strat = rng.random((n_cars, N_GENES))
         net_params = init_params(n_cars, np.random.default_rng(seed + 1))
     grid = rng.permutation(n_cars)
-    race = Race(track, n_cars, n_cars, cfg, strategy=strat, seed=seed, grid=grid, names=names, timing=True)
+    race = Race(track, n_cars, n_cars, cfg, genes=strat, seed=seed, grid=grid, names=names, timing=True)
     policy = Policy(net_params)
     ap = Autopilot(track, n_cars, skill=rng.uniform(0.93, 1.0, n_cars), rng=rng)
     every = max(1, int(round(20 / frame_hz)))
@@ -110,9 +111,10 @@ def record_race(track, n_cars=12, laps=4, seed=7, checkpoint=None, frame_hz=10, 
             "laps": int(race.laps[i]), "stops": int(race.n_stops[i]),
             "best_lap": None if np.isnan(race.best_lap[i]) else round(float(race.best_lap[i]), 2)}
            for i in range(n_cars)]
-    wing, pit, comps = race.c.wing, race.pit_lap, race.stint_compound
+    pit, comps = race.pit_lap, race.stint_compound
     cars = [{"name": names[i], "team": TEAMS[team[i]][0], "color": "#%02x%02x%02x" % TEAMS[team[i]][1],
-             "wing": round(float(wing[i]), 2), "pit_laps": [int(p) for p in pit[i] if p >= 0],
+             "setup": {g.name: round(float(g.decode(race.genes[i, k])), 3) for k, g in enumerate(SETUP)},
+             "pit_laps": [int(p) for p in pit[i] if p >= 0],
              "tyres": [COMPOUNDS[x].letter for x in comps[i]], "grid": int(grid[i]) + 1} for i in range(n_cars)]
     return {"track_seed": track.seed, "laps": laps, "frame_dt": every * cfg.dt * cfg.control_every,
             "driver": driver, "cars": cars, "frames": F, "events": [[round(t, 1), e] for t, g, e in race.events],
@@ -130,21 +132,23 @@ def physics_curves():
     ar = np.radians(a)
     out["tyre"] = {"slip_deg": _r(a, 2),
                    "front": _r(np.sin(sp.mf_c * np.arctan(sp.mf_b * ar)), 3),
-                   "rear": _r(sp.rear_grip * np.sin(sp.mf_c * np.arctan(sp.mf_b_rear * ar)), 3)}
+                   "rear": _r((1 + sp.rear_grip_range / 2) * np.sin(sp.mf_c * np.arctan(sp.mf_b_rear * ar)), 3)}
 
     v_kmh = np.linspace(40, 340, 61)
     v = v_kmh / 3.6
     m = sp.mass + 15.0
     q = 0.5 * RHO * v ** 2
     caps = {}
-    for wing in (0.0, 0.5, 1.0):
-        cla = sp.cla_base + sp.cla_range * wing
-        cda = sp.cda_base + sp.cda_range * wing
+    rg = 1 + sp.rear_grip_range / 2
+    for wing in (0.0, 0.5, 1.0):          # both wings at the same angle
+        clf, clr = sp.clf_base + sp.clf_range * wing, sp.clr_base + sp.clr_range * wing
+        cla = clf + clr
+        cda = sp.cda_base + (sp.cda_front + sp.cda_rear) * wing
         fz = m * G + q * cla
-        corner = sp.mu * fz * (1 + sp.rear_grip) / 2 / m / G
+        corner = sp.mu * fz * (1 + rg) / 2 / m / G
         brake = (np.minimum(sp.max_brake_force, sp.mu * fz) + q * cda) / m / G
-        rear_load = m * G * sp.a / sp.wheelbase + q * cla * (1 - sp.aero_balance)
-        drive = np.minimum(np.minimum(sp.power / v, sp.max_drive_force), sp.mu * sp.rear_grip * rear_load)
+        rear_load = m * G * sp.a / sp.wheelbase + q * clr
+        drive = np.minimum(np.minimum(sp.power / v, sp.max_drive_force), sp.mu * rg * rear_load)
         accel = (drive - q * cda - sp.rolling_resist * m * G) / m / G
         top = (2 * sp.power / (RHO * cda)) ** (1 / 3) * 3.6
         caps[str(wing)] = {"corner_g": _r(corner, 2), "brake_g": _r(brake, 2), "accel_g": _r(accel, 2),
@@ -154,7 +158,7 @@ def physics_curves():
     radius = np.linspace(15, 400, 78)
     vc = {}
     for wing in (0.0, 0.5, 1.0):
-        cla = sp.cla_base + sp.cla_range * wing
+        cla = sp.clf_base + sp.clr_base + (sp.clf_range + sp.clr_range) * wing
         k = 1 / radius
         mu = sp.mu
         denom = k - mu * 0.5 * RHO * cla / m
@@ -162,6 +166,10 @@ def physics_curves():
         vc[str(wing)] = _r(np.minimum(vmax, 400), 0)
     out["corner_speed"] = {"radius": _r(radius, 0), "wings": vc}
 
+    fw = np.linspace(0, 1, 21)
+    out["balance"] = {"front_wing": _r(fw * 100, 0), "rear": {
+        str(rw): _r(100 * (sp.clf_base + sp.clf_range * fw) / (sp.clf_base + sp.clf_range * fw + sp.clr_base + sp.clr_range * rw), 1)
+        for rw in (0.0, 0.5, 1.0)}}
     wear = np.linspace(0, 1, 51)
     out["wear"] = {"wear": _r(wear, 2), "factor": _r(1 - 0.12 * wear - 1.5 * np.maximum(wear - 0.7, 0) ** 2, 3)}
     temp = np.linspace(30, 160, 66)

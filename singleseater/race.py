@@ -8,34 +8,32 @@ import numpy as np
 
 from .config import RaceConfig, COMPOUNDS, MEDIUM, POINTS
 from .physics import Cars, integrate, walls, collide, wake, T_BLANKET
+from .genetics import GENES, IDX, DEFAULT_GENES
 
-N_GENES = 7          # strategy/setup genes per driver
-GENE_NAMES = ("wing", "stops", "pit1", "pit2", "tyre1", "tyre2", "tyre3")
 GRACE = 45.0         # seconds after a group's winner finishes before the rest are classified
 
 
 def decode_strategy(genes, planned_laps, pitstops=True):
-    """Turn strategy genes (n, 7) in [0,1] into wing level, pit laps and stint compounds."""
+    """Turn the strategy chromosome into pit laps (n, 2; -1 = none) and stint compounds (n, 3)."""
     n = len(genes)
-    g = np.clip(genes, 0.0, 0.999)
-    wing = g[:, 0]
-    compounds = np.floor(g[:, 4:7] * 3).astype(int)
+    g = np.clip(np.asarray(genes, dtype=float), 0.0, 0.999)
+    compounds = np.floor(g[:, [IDX["tyre1"], IDX["tyre2"], IDX["tyre3"]]] * 3).astype(int)
     pit = np.full((n, 2), -1, dtype=int)
     if pitstops and planned_laps >= 2:
-        two = g[:, 1] >= 0.6
-        p1 = np.round(planned_laps * (0.15 + 0.7 * g[:, 2])).astype(int)
-        p2 = np.round(planned_laps * (0.15 + 0.7 * g[:, 3])).astype(int)
+        two = g[:, IDX["stops"]] >= 0.6
+        p1 = np.round(planned_laps * GENES[IDX["pit1"]].decode(g[:, IDX["pit1"]])).astype(int)
+        p2 = np.round(planned_laps * GENES[IDX["pit2"]].decode(g[:, IDX["pit2"]])).astype(int)
         lo, hi = np.minimum(p1, p2), np.maximum(p1, p2)
         lo = np.clip(lo, 1, planned_laps - 1)
         hi = np.clip(hi, 1, planned_laps - 1)
         two &= hi > lo
         pit[:, 0] = np.where(two, lo, np.clip(p1, 1, planned_laps - 1))
         pit[:, 1] = np.where(two, hi, -1)
-    return wing, pit, compounds
+    return pit, compounds
 
 
 class Race:
-    def __init__(self, track, n_cars, group_size=None, cfg=None, strategy=None, seed=0,
+    def __init__(self, track, n_cars, group_size=None, cfg=None, genes=None, seed=0,
                  grid=None, names=None, timing=False):
         self.track = track
         self.cfg = cfg or RaceConfig()
@@ -51,10 +49,11 @@ class Race:
         L = track.length
 
         self.planned_laps = cfg.n_laps if cfg.mode == "laps" else max(2, int(round(cfg.time_limit / 75.0)))
-        if strategy is None:
-            strategy = np.tile([0.5, 0.0, 0.5, 0.5, 0.5, 0.5, 0.0], (n_cars, 1))   # M -> M -> S, 1 stop
+        # every car is built from its driver's genome: setup chromosome -> car, strategy -> race plan
+        self.genes = np.tile(DEFAULT_GENES, (n_cars, 1)) if genes is None else np.asarray(genes, dtype=float)
+        c.set_setup(self.genes)
         use_pits = cfg.pitstops and cfg.tyre_wear > 0
-        c.wing, self.pit_lap, self.stint_compound = decode_strategy(strategy, self.planned_laps, use_pits)
+        self.pit_lap, self.stint_compound = decode_strategy(self.genes, self.planned_laps, use_pits)
         c.compound = self.stint_compound[:, 0].copy()
         c.fuel[:] = cfg.fuel_kg
         self.fuel_burn = cfg.fuel_kg / max(self.planned_laps * 80.0 * 0.65, 1.0) if cfg.fuel_kg > 0 else 0.0

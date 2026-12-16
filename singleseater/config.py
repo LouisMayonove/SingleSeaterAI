@@ -21,16 +21,19 @@ class CarSpec:
     power: float = 750e3           # W
     max_drive_force: float = 16000.0
     max_brake_force: float = 52000.0
-    brake_bias: float = 0.58       # share of braking on the front axle
+    # brake bias (front share) is a per-car setup gene: see genetics.py
     max_steer: float = 0.30        # rad at the wheels
     steer_rate: float = 2.2        # rad/s steering actuator speed
 
-    # Aero. The "wing" setup gene (0..1) trades downforce for drag.
-    cla_base: float = 3.4
-    cla_range: float = 1.8         # ClA = 3.4 .. 5.2
-    cda_base: float = 1.05
-    cda_range: float = 0.45        # CdA = 1.05 .. 1.50
-    aero_balance: float = 0.44     # share of downforce on the front axle
+    # Aero. Front and rear wing angles are per-car setup genes (0..1).
+    # The floor makes downforce on both axles whatever the wings do.
+    clf_base: float = 1.4          # front ClA: 1.4 .. 2.4
+    clf_range: float = 1.0
+    clr_base: float = 2.0          # rear ClA: 2.0 .. 3.0
+    clr_range: float = 1.0
+    cda_base: float = 0.95         # CdA: 0.95 .. 1.45
+    cda_front: float = 0.15        # drag added by a full front wing
+    cda_rear: float = 0.35         # drag added by a full rear wing
 
     mu: float = 1.75               # peak tyre friction coefficient (fresh soft, in window)
     rolling_resist: float = 0.012
@@ -38,7 +41,7 @@ class CarSpec:
     # Magic-formula lateral tyre curve: peak near ~6 deg slip, ~75% grip when fully sliding
     mf_b: float = 14.0
     mf_b_rear: float = 17.0        # stiffer, wider rear tyres -> stable, slightly understeering car
-    rear_grip: float = 1.08
+    rear_grip_range: float = 0.16  # suspension-balance gene: rear grip x1.00 .. x1.16
     mf_c: float = 1.45
 
     @property

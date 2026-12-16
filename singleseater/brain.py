@@ -6,6 +6,7 @@ in one batched matrix product, so 200 networks cost about the same as one.
 import numpy as np
 
 from .physics import COMP_GRIP, COMP_TOPT
+from .genetics import SETUP, N_SETUP
 
 PREVIEW = np.array([10.0, 20.0, 35.0, 55.0, 80.0, 110.0, 150.0, 200.0, 260.0])   # metres ahead
 N_OPP = 3            # nearest opponents sensed
@@ -19,6 +20,7 @@ OBS_LABELS = (
     + ["dmg_wing", "dmg_floor", "puncture", "dmg_susp", "dirty_air", "slipstream"]
     + [f"opp{k}_{f}" for k in range(N_OPP) for f in ("x", "y", "vx", "vy", "present")]
     + ["race_progress", "laps_to_pit", "offtrack"]
+    + [f"setup_{g.name}" for g in SETUP]       # the driver knows which car it has been given
 )
 OBS_SIZE = len(OBS_LABELS)
 HIDDEN = (32, 16)
@@ -89,7 +91,8 @@ def observe(race):
     total = race.total if race.cfg.mode == "laps" else race.cfg.time_limit * 70.0
     ctx = [np.clip(race.progress / total, 0, 1), np.minimum(race.laps_to_pit(), 5) / 5.0,
            c.offtrack.astype(float)]
-    obs = np.column_stack(cols + [prev] + tyre + dmg + [opp] + ctx)
+    setup = race.genes[:, :N_SETUP] - 0.5
+    obs = np.column_stack(cols + [prev] + tyre + dmg + [opp] + ctx + [setup])
     return np.nan_to_num(obs.astype(np.float32), nan=0.0, posinf=0.0, neginf=0.0)
 
 
