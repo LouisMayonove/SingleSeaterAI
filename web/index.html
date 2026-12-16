@@ -10,10 +10,11 @@
 <body>
 <header>
   <div class="brand"><h1>SingleSeater AI</h1><p>Neural-network drivers teach themselves to race, live in your browser</p></div>
-  <nav><a class="on" href="#train">Train</a></nav>
+  <nav><a class="on" href="#train">Train</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a><a href="#brain">Brain</a><a href="#genetics">Genetics</a></nav>
 </header>
 
 <main>
+ <div id="tab-train" data-tab="train" class="tab">
   <section class="controls">
     <button id="start" class="primary">Start training</button>
     <label>Threads <select id="threads"></select></label>
@@ -63,6 +64,62 @@
     <h2>Log</h2>
     <ul id="log"></ul>
   </section>
+
+  <section class="how">
+    <h2>How training works</h2>
+    <p class="muted">10 teams of 20 drivers. Each team evolves on its own, with an occasional migrant from another team, so different driving styles, car setups and strategies survive. Every generation the 3 best drivers of each team survive; the rest are replaced by children of two parents picked by tournament (see the Genetics tab).</p>
+    <div class="how-grid">
+      <div><h3>1 · Drive</h3><p>Every car alone on track for 75 s, no tyre wear. Fitness: distance covered compared with the hand-written autopilot. Moves on when the median team’s best reaches 85% of autopilot pace three generations in a row.</p></div>
+      <div><h3>2 · Stint</h3><p>200 s runs with tyre wear: drivers that slide too much lose pace as their tyres go off. Same rule to move on.</p></div>
+      <div><h3>3 · Race</h3><p>Two 3-lap races per generation, 2 drivers of every team on each grid: collisions, dirty air, stewards and pit stops. Damage ramps from 25% to 100%. Fitness: points and places, minus penalties; retirements score almost nothing.</p></div>
+    </div>
+  </section>
+ </div>
+
+ <div id="tab-tracks" data-tab="tracks" class="tab" hidden>
+  <section class="track-detail panel">
+    <div class="td-head"><div><h2></h2><p class="sub muted"></p></div></div>
+    <div class="td-body"><canvas></canvas><div class="kv"></div></div>
+    <div class="speed"></div><div class="width"></div>
+  </section>
+  <section class="track-grid"></section>
+ </div>
+
+ <div id="tab-physics" data-tab="physics" class="tab" hidden>
+  <section class="intro"><h2>Physics, as the simulation computes it</h2>
+    <p class="muted">Every curve is computed from the constants the simulation runs on. Wing angles, brake bias, suspension balance and camber are genes, so each lineage evolves its own car.</p></section>
+  <section class="charts"></section>
+  <section class="panel"><h2>Car specification</h2><table class="spec"></table></section>
+ </div>
+
+ <div id="tab-brain" data-tab="brain" class="tab" hidden>
+  <section class="intro"><h2>Driver brain</h2><p class="brain-sub muted"></p><div class="driver-pick"></div></section>
+  <section class="brain-grid">
+    <div class="panel"><h3>What the driver sees</h3><canvas class="see"></canvas>
+      <p class="muted small">The car points up. Blue dots: the track centre 10 to 260 m ahead, with the track edges. Grey bars: the walls beside the car. Orange boxes: the nearest rivals.</p></div>
+    <div class="panel"><h3>The network, firing</h3><canvas class="net"></canvas>
+      <p class="muted small">Neuron colour: activation (blue positive, red negative, grey near zero). Lines: the strongest contributions into each neuron right now.</p></div>
+    <div class="panel"><h3>Decision</h3><div class="outputs"></div></div>
+  </section>
+  <section class="panel"><h3>All inputs</h3><div class="inputs"></div></section>
+ </div>
+
+ <div id="tab-genetics" data-tab="genetics" class="tab" hidden>
+  <section class="intro"><h2>Genetics</h2>
+    <p class="muted">Every driver has a genome of three chromosomes: the car setup, the race strategy and the brain. <span class="gen-note"></span></p>
+    <label class="muted">Team <select class="team-pick"></select></label></section>
+  <section class="panel"><h3>The genes</h3><div class="scroll"><table class="gene-table table"></table></div></section>
+  <section class="gen-grid">
+    <div class="panel"><h3>Wing angles across the population</h3>
+      <p class="muted small">Every dot is a driver’s car. Blue: the chosen team. Orange ring: the team’s best driver. Grey: everyone else.</p>
+      <div class="chart-box"><svg class="scatter"></svg><div class="tip scatter-tip"></div></div></div>
+    <div class="panel"><label class="muted">Gene <select class="gene-pick"></select></label><div class="evolution"></div></div>
+  </section>
+  <section class="panel"><h3>How a child is made</h3><p class="child-head muted"></p>
+    <div class="scroll"><table class="child-table table"></table></div><button class="child-again">Breed another child</button></section>
+  <section class="panel"><h3>Family tree of the team’s best driver</h3>
+    <p class="muted small">Parents to the right. Each box: driver, generation born, and front/rear wing angles.</p><svg class="tree"></svg></section>
+ </div>
 </main>
 
 <footer>

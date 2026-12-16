@@ -28,6 +28,7 @@ export class TrackView {
     this.dpr = dpr;
     this.canvas.width = Math.max(1, Math.round(this.canvas.clientWidth * dpr));
     this.canvas.height = Math.max(1, Math.round(this.canvas.clientHeight * dpr));
+    if (this.last) this.draw(...this.last);          // resizing clears the canvas: redraw the last frame
   }
 
   setTrack(tr) {
@@ -58,6 +59,7 @@ export class TrackView {
 
   // cars: [{x, y, yaw, color, label, ghost, out}]; focus: index into cars (follow mode)
   draw(cars, {focus = 0, note = ''} = {}) {
+    this.last = [cars, {focus, note}];
     const ctx = this.ctx, W = this.canvas.width, H = this.canvas.height, dpr = this.dpr, tr = this.track;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = THEME.grass; ctx.fillRect(0, 0, W, H);

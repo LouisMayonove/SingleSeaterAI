@@ -15,6 +15,10 @@ import {Race} from './race.js';
 import {observe, act, OBS_SIZE} from './brain.js';
 import {TEAMS, COMPOUNDS} from './config.js';
 import {IDX} from './genetics.js';
+import * as tracksTab from './tabs/tracks.js';
+import * as physicsTab from './tabs/physics.js';
+import * as brainTab from './tabs/brain.js';
+import * as geneticsTab from './tabs/genetics.js';
 
 const $ = id => document.getElementById(id);
 const SERIES = {a: '#338ced', b: '#e76624'};      // validated pair (dark surface)
@@ -28,6 +32,8 @@ const STEP = 0.05;                                 // simulated seconds per cont
 let circuits, trainer, pool = null;
 let running = false;
 const ui = {};
+const tabs = {};
+let currentTab = 'train';
 
 // ---------------------------------------------------------------- helpers
 const trackName = key => {
@@ -100,6 +106,7 @@ function onGeneration(rec) {
   log(line + ` · ${rec.seconds}s`);
   if (rec.advanced) log(`Moving on to the ${rec.advanced} stage: ${STAGE_TEXT[rec.advanced]}.`, 'stage');
   refreshStats();
+  tabs.genetics?.refresh();
 }
 
 // ---------------------------------------------------------------- stats & charts
@@ -134,6 +141,8 @@ function updateControls() {
 
 // ---------------------------------------------------------------- live race
 const show = {race: null, speed: 1, acc: 0, last: 0, doneAt: 0, focus: -1, lbAt: 0};
+// what the tab modules can see
+const ctx = {get trainer() { return trainer; }, get circuits() { return circuits; }, show, trackName, getTrack, frameHooks: []};
 
 function newShow() {
   const tb = trainer.teamBests(), stage = trainer.stage;
@@ -194,8 +203,11 @@ function frame(t) {
       out: c.dnf[i] || show.race.finished[i] || show.race.stopped[i], label: labelled ? show.race.names[i] : ''};
   });
   const focus = show.focus >= 0 ? show.focus : lead;
-  ui.view.draw(cars, {focus, note: show.key.startsWith('real:') ? 'Circuit layout © OpenStreetMap contributors' : ''});
-  if (t - show.lbAt > 250) { show.lbAt = t; drawBoard(order); }
+  if (currentTab === 'train') {
+    ui.view.draw(cars, {focus, note: show.key.startsWith('real:') ? 'Circuit layout © OpenStreetMap contributors' : ''});
+    if (t - show.lbAt > 250) { show.lbAt = t; drawBoard(order); }
+  }
+  for (const h of ctx.frameHooks) h(t);
   requestAnimationFrame(frame);
 }
 
@@ -305,6 +317,21 @@ async function boot() {
     show.focus = +tr.dataset.i; ui.view.mode = 'follow'; ui.view.cam = null;
     document.querySelectorAll('[data-cam]').forEach(x => x.classList.toggle('on', x.dataset.cam === 'follow'));
   };
+
+  tabs.tracks = tracksTab.init($('tab-tracks'), ctx);
+  tabs.physics = physicsTab.init($('tab-physics'), ctx);
+  tabs.brain = brainTab.init($('tab-brain'), ctx);
+  tabs.genetics = geneticsTab.init($('tab-genetics'), ctx);
+  const route = () => {
+    const name = (location.hash.slice(1) || 'train');
+    currentTab = document.getElementById('tab-' + name) ? name : 'train';
+    for (const sec of document.querySelectorAll('[data-tab]')) sec.hidden = sec.dataset.tab !== currentTab;
+    for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.getAttribute('href') === '#' + currentTab);
+    for (const [k, tab] of Object.entries(tabs)) if (k !== currentTab) tab.hide?.();
+    tabs[currentTab]?.show();
+  };
+  window.addEventListener('hashchange', route);
+  route();
 
   refreshStats(); updateControls();
   requestAnimationFrame(frame);
