@@ -35,12 +35,39 @@ class Autopilot:
         self.track = track
         self.profile = speed_profile(track)
         self.skill = np.ones(n) if skill is None else np.asarray(skill)
-        self.offset = rng.uniform(-2.0, 2.0, n)
+        self.home = rng.uniform(-2.0, 2.0, n)      # preferred line offset
+        self.offset = self.home.copy()
+
+    def _traffic(self, race, vt):
+        """Lift behind slower cars and pull out to the side with more room."""
+        c, K = race.c, race.K
+        G_ = c.n // K
+        prog = race.progress.reshape(G_, K)
+        d = c.d.reshape(G_, K)
+        v = c.speed.reshape(G_, K)
+        act = (c.active & (c.ghost <= 0)).reshape(G_, K)
+        dp = prog[:, None, :] - prog[:, :, None]           # [g, me, other]: other's lead over me
+        dd = d[:, None, :] - d[:, :, None]
+        blocking = (dp > 2) & (dp < 40) & (np.abs(dd) < 2.8) & act[:, None, :] & act[:, :, None]
+        v_block = np.where(blocking, v[:, None, :] + np.maximum(dp - 10, 0) * 0.4, np.inf).min(axis=2)
+        vt = np.minimum(vt, v_block.reshape(-1))
+        # side-step: aim 4.5 m beside the nearest blocker, on the side with more room
+        near = np.where(blocking, dp, np.inf)
+        j = near.argmin(axis=2)
+        has = np.isfinite(near.min(axis=2)).reshape(-1)
+        d_blk = np.take_along_axis(d, j, axis=1).reshape(-1)
+        hw = race.track.half_width - 1.5
+        side = np.where(d_blk > 0, -1.0, 1.0)
+        target = np.where(has, np.clip(d_blk + side * 4.5, -hw, hw), self.home)
+        self.offset += np.clip(target - self.offset, -0.6, 0.6)
+        return vt
 
     def act(self, race):
         c, tr = race.c, self.track
         v = c.speed
         vt = self.profile[(c.seg[:, None] + np.arange(1, 4)[None]) % tr.n].min(axis=1) * self.skill
+        if race.K > 1:
+            vt = self._traffic(race, vt)
         pedal = np.clip((vt - v) * 0.6, -1, 1)
         look = 8.0 + 0.45 * v
         pos, _, _ = tr.point_at(c.s + look, self.offset)

@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SingleSeaterAI viewer</title>
+<meta name="claude:search" content="Interactive viewer for a 2D top-down racing simulation where neural-network drivers learn to race F1-style cars. Replay a recorded race with a live timing tower and car telemetry, browse generated tracks, explore the physics curves (downforce, tyres, dirty air, damage) and watch a driver's neural network react to what it sees. Dark motorsport timing-screen look.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#16181b;--panel:#1f2226;--line:#2e3238;--ink:#f2f2ee;--mute:#9ba1a8;--red:#e8322b;--purple:#b26bff;--neg:#3fa9f5;--pos:#ff6a3d;--grass:#1f3324;--gravel:#5d5547;--asphalt:#3b3e44}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Titillium Web",system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px max(16px,2vw);border-bottom:3px solid var(--red);background:#121416}
+h1{font-size:26px;line-height:1.05;margin:0;font-weight:700}
+h2{font-size:22px;line-height:1.1;margin:0 0 6px}
+h3{font-size:16px;margin:0 0 4px;font-weight:600}
+nav{display:flex;flex-wrap:wrap;gap:4px}
+nav button,.btn{font:inherit;font-weight:600;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 14px;min-height:40px;cursor:pointer}
+nav button[aria-selected=true]{background:var(--red);border-color:var(--red)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.sub{color:var(--mute);font-size:14px}
+main section{display:none;padding:14px max(16px,2vw) 40px}
+main section.on{display:block}
+.race{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px}
+@media(max-width:900px){.race{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;background:var(--grass);border-radius:8px;overflow:hidden;height:min(68vh,640px);min-height:340px}
+.stage canvas{width:100%;height:100%;display:block;cursor:grab}
+.overlay{position:absolute;left:10px;top:10px;background:#000a;padding:6px 10px;border-radius:6px;font-size:14px;pointer-events:none}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.controls input[type=range]{flex:1 1 220px;accent-color:var(--red);min-height:40px}
+select{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:40px}
+label.chk{display:flex;align-items:center;gap:6px;cursor:pointer}
+.panel{background:var(--panel);border-radius:8px;padding:10px 12px}
+.tower{font-size:14px}
+.tower .row{display:grid;grid-template-columns:24px 4px 1fr 64px 46px;gap:6px;align-items:center;padding:3px 4px;border-radius:4px;cursor:pointer}
+.tower .row:hover,.tower .row.sel{background:#ffffff14}
+.tower .bar{height:16px;border-radius:2px}
+.tower .gap{text-align:right;font-variant-numeric:tabular-nums;color:var(--mute)}
+.tyre{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:3px solid;font-size:11px;font-weight:700;margin-right:3px}
+.side{display:flex;flex-direction:column;gap:12px}
+.tele{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:14px}
+.big{font-size:34px;font-weight:700;line-height:1}
+.meter{height:10px;background:#ffffff14;border-radius:5px;overflow:hidden}
+.meter i{display:block;height:100%}
+.kv{display:flex;justify-content:space-between;gap:8px}
+.events{max-height:180px;overflow:auto;font-size:13.5px}
+.events div{padding:2px 0;border-bottom:1px solid var(--line)}
+.events b{color:var(--mute);font-weight:400;margin-right:6px;font-variant-numeric:tabular-nums}
+.strip{height:120px;width:100%;display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.card{background:var(--panel);border-radius:8px;padding:8px;cursor:pointer;border:2px solid transparent}
+.card.sel{border-color:var(--red)}
+.card canvas{width:100%;aspect-ratio:4/3;display:block;background:var(--grass);border-radius:6px}
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:14px}
+.chart svg{width:100%;height:240px;display:block}
+.chart p{margin:0 0 6px;color:var(--mute);font-size:14px}
+.brain{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px}
+@media(max-width:900px){.brain{grid-template-columns:minmax(0,1fr)}}
+.netc{height:min(70vh,640px);min-height:420px;width:100%;display:block}
+.seec{height:320px;width:100%;display:block;background:#101214;border-radius:6px}
+.badge{display:inline-block;background:var(--red);color:#fff;border-radius:4px;padding:1px 8px;font-size:13px;font-weight:600}
+.inputs{font-size:12.5px;columns:2;column-gap:14px}
+.inputs div{display:grid;grid-template-columns:1fr 70px;gap:6px;align-items:center;break-inside:avoid}
+.ibar{height:8px;background:#ffffff10;position:relative}
+.ibar i{position:absolute;top:0;bottom:0}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0}
+.steps .panel{border-top:4px solid var(--red)}
+code{background:#000;padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
+table{border-collapse:collapse;font-size:14px;width:100%}
+td,th{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left}
+.scroll{overflow-x:auto}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+  <h1>SingleSeaterAI</h1>
+  <span class="sub" id="meta">Loading simulation data…</span>
+  <nav id="tabs" role="tablist">
+    <button data-tab="race" aria-selected="true">Race</button>
+    <button data-tab="tracks">Tracks</button>
+    <button data-tab="physics">Physics</button>
+    <button data-tab="brain">Brain</button>
+    <button data-tab="training">Training</button>
+  </nav>
+</header>
+<main>
+<section id="race" class="on">
+  <div class="race">
+    <div>
+      <div class="stage"><canvas id="rc"></canvas><div class="overlay" id="ov"></div></div>
+      <div class="controls">
+        <button class="btn" id="play">Pause</button>
+        <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Race time">
+        <select id="speed" aria-label="Playback speed"><option>0.5</option><option selected>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select>
+        <select id="cam" aria-label="Camera"><option value="follow">Follow car</option><option value="track">Whole track</option></select>
+        <label class="chk"><input type="checkbox" id="wakes" checked> Dirty-air wakes</label>
+      </div>
+      <div class="panel"><h3 id="striptitle">Speed and pedals, last 30 s</h3><canvas class="strip" id="strip"></canvas></div>
+    </div>
+    <div class="side">
+      <div class="panel"><h3 id="lapline">Lap</h3><div class="tower" id="tower"></div></div>
+      <div class="panel" id="tele"></div>
+      <div class="panel"><h3>Race control</h3><div class="events" id="events"></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="tracks">
+  <h2>Generated tracks</h2>
+  <p class="sub">Every track is a random closed spline, smoothed so no corner is tighter than 18 m, with run-off that varies from street-circuit tight to wide gravel traps. The colour along each track is the autopilot's speed: red is slow, blue is flat out. Training uses these 12 tracks; new tracks test whether drivers generalise.</p>
+  <div class="panel" style="margin:12px 0"><h3 id="tdtitle"></h3><canvas id="tdc" style="width:100%;height:min(60vh,560px);display:block;background:var(--grass);border-radius:6px"></canvas><svg id="tdprof" style="width:100%;height:150px;display:block;margin-top:8px"></svg></div>
+  <div class="grid" id="tgrid"></div>
+</section>
+
+<section id="physics">
+  <h2>Physics, as the simulation computes it</h2>
+  <p class="sub">All curves come straight from the Python model (<code>singleseater/physics.py</code>), exported by <code>uv run singleseater viewer</code>.</p>
+  <div class="charts" id="charts"></div>
+  <div class="panel" style="margin-top:14px"><h3>Car specification</h3><div class="scroll"><table id="spec"></table></div></div>
+</section>
+
+<section id="brain">
+  <div class="controls" style="margin-top:0">
+    <h2 style="margin:0 12px 0 0">Driver brain</h2>
+    <select id="bcar" aria-label="Driver"></select>
+    <button class="btn" id="bplay">Pause</button>
+    <span class="sub" id="btime"></span>
+    <span id="bbadge"></span>
+  </div>
+  <div class="brain">
+    <div class="panel"><canvas class="netc" id="net"></canvas></div>
+    <div class="side">
+      <div class="panel"><h3>What the driver sees</h3><canvas class="seec" id="see"></canvas><p class="sub" style="margin:6px 0 0">Car at the bottom, pointing up. Dots: the track centre 10 to 260 m ahead. Walls: room left and right. Boxes: nearest rivals.</p></div>
+      <div class="panel" id="bout"></div>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:12px"><h3>All 56 inputs</h3><div class="inputs" id="inputs"></div></div>
+</section>
+
+<section id="training">
+  <h2 id="trtitle">Training</h2>
+  <div id="trbody"></div>
+</section>
+</main>
+
+<script src="data.js"></script>
+<script>
+{
+const S = window.SIM;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+if (!S) {
+  $('meta').textContent = 'No data.js found: run  uv run singleseater viewer  in the project folder, then reload.';
+} else {
+const R = S.race, F = R.frames, NF = F.x.length, NC = R.cars.length, DT = R.frame_dt;
+const TRACKS = Object.fromEntries(S.tracks.map(t => [t.seed, t]));
+const RT = TRACKS[R.track_seed];
+$('meta').textContent = `Data generated ${S.generated} · race driven by ${R.driver} · ${NC} cars, ${R.laps} laps on track ${R.track_seed}`;
+const CMP = {S:'#e62832', M:'#fad228', H:'#f0f0f0'};
+const CMPL = ['S','M','H'];
+const fmtT = t => { const m = Math.floor(t/60), s = t - 60*m; return `${m}:${s.toFixed(1).padStart(4,'0')}`; };
+const lerp = (a,b,u) => a + (b-a)*u;
+
+// ---------------------------------------------------------------- tabs (hash routing)
+const tabs = [...document.querySelectorAll('#tabs button')];
+function show(name){
+  if (!document.getElementById(name)) name = 'race';
+  tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
+  document.querySelectorAll('main section').forEach(s => s.classList.toggle('on', s.id === name));
+  if (name === 'tracks'){ thumbs(); drawTrackDetail(); }
+  if (name === 'physics') drawCharts();
+}
+tabs.forEach(b => b.onclick = () => { location.hash = b.dataset.tab; });
+window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+
+// ---------------------------------------------------------------- track geometry
+function geom(t){
+  if (t._g) return t._g;
+  const n = t.pts.length, off = (o, k) => [t.pts[k][0] + t.normal[k][0]*o, t.pts[k][1] + t.normal[k][1]*o];
+  const g = {L:[],Rr:[],WL:[],WR:[]};
+  for (let k=0;k<n;k++){ g.L.push(off(t.half_width,k)); g.Rr.push(off(-t.half_width,k)); g.WL.push(off(t.wall_l[k],k)); g.WR.push(off(-t.wall_r[k],k)); }
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for (const p of g.WL.concat(g.WR)){ x0=Math.min(x0,p[0]); x1=Math.max(x1,p[0]); y0=Math.min(y0,p[1]); y1=Math.max(y1,p[1]); }
+  g.box=[x0,y0,x1,y1];
+  return t._g = g;
+}
+function fitView(t, w, h, pad=14){
+  const [x0,y0,x1,y1] = geom(t).box;
+  const s = Math.min((w-2*pad)/(x1-x0), (h-2*pad)/(y1-y0));
+  return {s, cx:(x0+x1)/2, cy:(y0+y1)/2, w, h};
+}
+const W2S = (v, x, y) => [v.w/2 + (x - v.cx)*v.s, v.h/2 - (y - v.cy)*v.s];
+function poly(ctx, v, pts, close=true){ pts.forEach((p,i) => { const [X,Y]=W2S(v,p[0],p[1]); i?ctx.lineTo(X,Y):ctx.moveTo(X,Y); }); if (close) ctx.closePath(); }
+const speedColor = kmh => { const u = Math.max(0, Math.min(1, (kmh-70)/260)); return `hsl(${u*215},85%,55%)`; };
+function drawTrack(ctx, t, v, opt={}){
+  const g = geom(t);
+  ctx.fillStyle = '#1f3324'; ctx.fillRect(0,0,v.w,v.h);
+  ctx.beginPath(); poly(ctx,v,g.WL); poly(ctx,v,g.WR); ctx.fillStyle = '#5d5547'; ctx.fill('evenodd');
+  ctx.beginPath(); poly(ctx,v,g.L); poly(ctx,v,g.Rr); ctx.fillStyle = '#3b3e44'; ctx.fill('evenodd');
+  ctx.lineWidth = Math.max(1, 0.25*v.s); ctx.strokeStyle = '#e9e9e4';
+  ctx.beginPath(); poly(ctx,v,g.L); ctx.stroke(); ctx.beginPath(); poly(ctx,v,g.Rr); ctx.stroke();
+  // kerbs on corners
+  if (v.s > 0.6){
+    ctx.lineWidth = Math.max(1.5, 1.0*v.s);
+    for (let k=0;k<t.pts.length;k++){
+      if (Math.abs(t.curv[k]) < 1/140) continue;
+      const side = t.curv[k] > 0 ? 1 : -1, o = side*(t.half_width+0.5), k2 = (k+1)%t.pts.length;
+      const a = W2S(v, t.pts[k][0]+t.normal[k][0]*o, t.pts[k][1]+t.normal[k][1]*o), b = W2S(v, t.pts[k2][0]+t.normal[k2][0]*o, t.pts[k2][1]+t.normal[k2][1]*o);
+      ctx.strokeStyle = k%2 ? '#e8322b' : '#f2f2ee'; ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke();
+    }
+  }
+  ctx.lineWidth = Math.max(1.5, 0.8*v.s); ctx.strokeStyle = '#c9ccd1';
+  ctx.beginPath(); poly(ctx,v,g.WL); ctx.stroke(); ctx.beginPath(); poly(ctx,v,g.WR); ctx.stroke();
+  if (opt.profile && t.profile){
+    ctx.lineWidth = Math.max(2, 1.6*v.s);
+    for (let k=0;k<t.pts.length;k++){
+      const a = W2S(v,...t.pts[k]), b = W2S(v,...t.pts[(k+1)%t.pts.length]);
+      ctx.strokeStyle = speedColor(t.profile[k]); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke();
+    }
+  }
+  // chequered start line
+  const a = W2S(v, g.L[0][0], g.L[0][1]), b = W2S(v, g.Rr[0][0], g.Rr[0][1]);
+  ctx.lineWidth = Math.max(3, 1.2*v.s); ctx.setLineDash([Math.max(2,v.s*1.2)]); ctx.strokeStyle = '#fff';
+  ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); ctx.setLineDash([]);
+}
+function sizeCanvas(c){
+  const r = c.getBoundingClientRect(), d = devicePixelRatio || 1;
+  if (c.width !== Math.round(r.width*d) || c.height !== Math.round(r.height*d)){ c.width = Math.round(r.width*d); c.height = Math.round(r.height*d); }
+  const ctx = c.getContext('2d'); ctx.setTransform(d,0,0,d,0,0);
+  return [ctx, r.width, r.height];
+}
+
+// ---------------------------------------------------------------- playback state
+const P = {t:0, playing:true, speed:1, focus:0, cam:'follow', zoom:3.2, pan:null, wakes:true};
+const T_END = (NF-1)*DT;
+function frameAt(t){ const f = Math.max(0, Math.min(NF-1.001, t/DT)); return [Math.floor(f), f - Math.floor(f)]; }
+const val = (key, f, i, sc=1) => F[key][f][i] / sc;
+function carState(i, t){
+  const [f,u] = frameAt(t), g = Math.min(f+1, NF-1);
+  let yaw0 = F.yaw[f][i]/1000, yaw1 = F.yaw[g][i]/1000;
+  while (yaw1 - yaw0 > Math.PI) yaw1 -= 2*Math.PI; while (yaw1 - yaw0 < -Math.PI) yaw1 += 2*Math.PI;
+  const jump = Math.hypot(F.x[g][i]-F.x[f][i], F.y[g][i]-F.y[f][i]) > 400;   // pit exit teleport
+  const uu = jump ? 0 : u;
+  return {x: lerp(F.x[f][i], F.x[g][i], uu)/10, y: lerp(F.y[f][i], F.y[g][i], uu)/10, yaw: lerp(yaw0, yaw1, uu), f};
+}
+
+// ---------------------------------------------------------------- race drawing
+const rc = $('rc');
+function drawCar(ctx, v, x, y, yaw, color, sel, faded){
+  const [X,Y] = W2S(v,x,y), s = v.s;
+  ctx.save(); ctx.translate(X,Y); ctx.rotate(-yaw); ctx.globalAlpha = faded ? 0.35 : 1;
+  if (s < 1.6){
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(0,0,Math.max(4, 2.2*s),0,7); ctx.fill();
+    if (sel){ ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke(); }
+  } else {
+    ctx.scale(s, s);
+    ctx.fillStyle = '#111'; [[1.6,0.85],[1.6,-0.85],[-1.75,0.85],[-1.75,-0.85]].forEach(([wx,wy]) => ctx.fillRect(wx-0.36, wy-0.2-0.0, 0.72, 0.4));
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.moveTo(2.8,0.12); ctx.lineTo(0.9,0.3); ctx.lineTo(0.3,0.6); ctx.lineTo(-1.8,0.55); ctx.lineTo(-2.4,0.3); ctx.lineTo(-2.4,-0.3); ctx.lineTo(-1.8,-0.55); ctx.lineTo(0.3,-0.6); ctx.lineTo(0.9,-0.3); ctx.lineTo(2.8,-0.12); ctx.closePath(); ctx.fill();
+    ctx.fillRect(2.45,-0.95,0.32,1.9); ctx.fillRect(-2.8,-0.75,0.4,1.5);
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.ellipse(-0.1,0,0.45,0.28,0,0,7); ctx.fill();
+    if (sel){ ctx.strokeStyle='#fff'; ctx.lineWidth = 0.18; ctx.strokeRect(-3.1,-1.25,6.2,2.5); }
+  }
+  ctx.restore();
+}
+function drawRace(){
+  const [ctx, w, h] = sizeCanvas(rc);
+  let v;
+  if (P.cam === 'follow'){
+    const c = carState(P.focus, P.t);
+    v = {s:P.zoom, cx:c.x, cy:c.y, w, h};
+  } else {
+    v = fitView(RT, w, h); if (P.pan){ v.cx = P.pan[0]; v.cy = P.pan[1]; v.s *= P.pan[2]; }
+  }
+  drawTrack(ctx, RT, v);
+  const [f] = frameAt(P.t);
+  const states = R.cars.map((_,i) => carState(i, P.t));
+  if (P.wakes){
+    states.forEach((c,i) => {
+      const st = F.status[f][i]; if (st !== 0) return;
+      const sp = F.v[f][i]; if (sp < 120) return;
+      const hx = Math.cos(c.yaw), hy = Math.sin(c.yaw), L = 110, wd = 1.8 + 0.03*L;
+      const p = (al, la) => W2S(v, c.x - hx*(2.8+al) - hy*la, c.y - hy*(2.8+al) + hx*la);
+      const a = p(0,1.2), b = p(0,-1.2), d1 = p(L,-wd), d2 = p(L,wd);
+      const [X0,Y0] = p(0,0), [X1,Y1] = p(L,0);
+      const gr = ctx.createLinearGradient(X0,Y0,X1,Y1); gr.addColorStop(0,'rgba(120,200,255,0.30)'); gr.addColorStop(1,'rgba(120,200,255,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...d2); ctx.lineTo(...d1); ctx.lineTo(...b); ctx.fill();
+    });
+  }
+  states.forEach((c,i) => { const st = F.status[f][i]; if (st === 1 || st === 2 || st === 4) return; if (i !== P.focus) drawCar(ctx, v, c.x, c.y, c.yaw, R.cars[i].color, false, st === 3); });
+  const fc = states[P.focus]; drawCar(ctx, v, fc.x, fc.y, fc.yaw, R.cars[P.focus].color, true, F.status[f][P.focus] === 3);
+  if (v.s >= 1.6){
+    ctx.font = '600 12px "Titillium Web",sans-serif'; ctx.textAlign = 'center';
+    states.forEach((c,i) => { const st = F.status[f][i]; if (st !== 0 && st !== 3) return; const [X,Y] = W2S(v,c.x,c.y); ctx.fillStyle='#000a'; ctx.fillRect(X-22,Y-30*v.s/3-14,44,15); ctx.fillStyle='#fff'; ctx.fillText(R.cars[i].name, X, Y-30*v.s/3-3); });
+  }
+  $('ov').textContent = `${fmtT(P.t)}  ·  ${P.cam === 'follow' ? 'following ' + R.cars[P.focus].name + ' · scroll to zoom' : 'drag to pan · scroll to zoom'}`;
+}
+rc.addEventListener('wheel', e => {
+  e.preventDefault();
+  const k = e.deltaY < 0 ? 1.15 : 1/1.15;
+  if (P.cam === 'follow') P.zoom = Math.max(0.6, Math.min(14, P.zoom*k));
+  else { const v = fitView(RT, rc.clientWidth, rc.clientHeight); P.pan = P.pan || [v.cx, v.cy, 1]; P.pan[2] = Math.max(0.5, Math.min(20, P.pan[2]*k)); }
+}, {passive:false});
+let drag = null;
+rc.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, false]; });
+window.addEventListener('pointerup', e => {
+  if (drag && !drag[2]) pickCar(e);
+  drag = null;
+});
+rc.addEventListener('pointermove', e => {
+  if (!drag || P.cam !== 'track') return;
+  const v0 = fitView(RT, rc.clientWidth, rc.clientHeight); P.pan = P.pan || [v0.cx, v0.cy, 1];
+  const s = v0.s*P.pan[2], dx = e.clientX - drag[0], dy = e.clientY - drag[1];
+  if (Math.abs(dx) + Math.abs(dy) > 3) drag[2] = true;
+  P.pan[0] -= dx/s; P.pan[1] += dy/s; drag[0] = e.clientX; drag[1] = e.clientY;
+});
+function pickCar(e){
+  const r = rc.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  let v; if (P.cam === 'follow'){ const c = carState(P.focus,P.t); v = {s:P.zoom,cx:c.x,cy:c.y,w:r.width,h:r.height}; } else { v = fitView(RT,r.width,r.height); if (P.pan){ v.cx=P.pan[0]; v.cy=P.pan[1]; v.s*=P.pan[2]; } }
+  let best = -1, bd = 30;
+  R.cars.forEach((_,i) => { const c = carState(i,P.t), [X,Y] = W2S(v,c.x,c.y), d = Math.hypot(X-mx,Y-my); if (d < bd){ bd = d; best = i; } });
+  if (best >= 0) P.focus = best;
+}
+
+// ---------------------------------------------------------------- tower, telemetry, events, strip chart
+const tyreHTML = (c, wear) => `<span class="tyre" style="border-color:${CMP[CMPL[c]]};color:${CMP[CMPL[c]]}">${CMPL[c]}</span>${wear != null ? Math.round(wear) + '%' : ''}`;
+function drawTower(){
+  const [f] = frameAt(P.t);
+  const order = R.cars.map((_,i) => i).sort((a,b) => F.pos[f][a] - F.pos[f][b]);
+  const lead = order[0];
+  $('lapline').textContent = `Lap ${Math.min(R.laps, F.lap[f][lead] + 1)} / ${R.laps}`;
+  $('tower').innerHTML = order.map(i => {
+    const st = F.status[f][i], g = F.gap[f][i]/10;
+    const gap = st === 3 ? 'OUT' : st === 1 ? 'PIT' : st === 2 ? 'FINISH' : i === lead ? 'Leader' : g >= 0 ? '+' + g.toFixed(1) : '';
+    return `<div class="row${i === P.focus ? ' sel' : ''}" data-i="${i}"><b>${F.pos[f][i]}</b><span class="bar" style="background:${R.cars[i].color}"></span><span>${esc(R.cars[i].name)}</span><span class="gap">${gap}</span><span>${tyreHTML(F.cmp[f][i])}</span></div>`;
+  }).join('');
+}
+$('tower').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) P.focus = +r.dataset.i; });
+const meter = (u, color) => `<div class="meter"><i style="width:${Math.max(0,Math.min(100,u*100))}%;background:${color}"></i></div>`;
+function drawTele(){
+  const [f] = frameAt(P.t), i = P.focus, c = R.cars[i];
+  const pedal = F.pedal[f][i]/100, steer = F.steer[f][i]/100;
+  const dmg = [['Front wing', F.wing[f][i]/100], ['Floor', F.floor[f][i]/100], ['Suspension', F.susp[f][i]/100]];
+  const st = ['On track','In the pits','Finished','Retired','Classified'][F.status[f][i]];
+  const best = R.classification[i].best_lap;
+  $('tele').innerHTML = `
+    <div class="kv"><h3 style="color:${c.color}">${esc(c.name)} · ${esc(c.team)}</h3><span class="sub">${st}</span></div>
+    <div class="tele">
+      <div><div class="big">${F.v[f][i]}</div><span class="sub">km/h · lateral ${(F.lat[f][i]/100).toFixed(1)} g</span></div>
+      <div><span class="sub">Throttle</span>${meter(Math.max(0,pedal),'#3ccf5a')}<span class="sub">Brake</span>${meter(Math.max(0,-pedal),'#e8322b')}<span class="sub">Steering ${steer >= 0 ? 'left' : 'right'} ${Math.abs(steer*100).toFixed(0)}%</span></div>
+      <div><span class="sub">Front tyres</span><div>${tyreHTML(F.cmp[f][i], F.wf[f][i]/10)} worn · ${F.tf[f][i]}°C</div></div>
+      <div><span class="sub">Rear tyres</span><div>${tyreHTML(F.cmp[f][i], F.wr[f][i]/10)} worn · ${F.tr[f][i]}°C</div></div>
+      <div><span class="sub">Dirty air (downforce lost)</span>${meter(F.wake[f][i]/100*0.4/0.4,'#78c8ff')}</div>
+      <div><span class="sub">Slipstream (drag saved)</span>${meter(F.slip[f][i]/100,'#b26bff')}</div>
+      ${dmg.map(([k,u]) => `<div><span class="sub">${k} damage</span>${meter(u,'#ff8a3d')}</div>`).join('')}
+      <div><span class="sub">Puncture</span><div>${F.punct[f][i] ? '<b style="color:#e8322b">Yes</b>' : 'No'}</div></div>
+    </div>
+    <p class="sub" style="margin:8px 0 0">Strategy: ${c.tyres.slice(0, c.pit_laps.length+1).join(' → ')}${c.pit_laps.length ? ', pit on lap ' + c.pit_laps.join(' and ') : ''} · wing ${Math.round(c.wing*100)}% · grid P${c.grid}${best ? ' · best lap ' + fmtT(best) : ''}</p>`;
+}
+function drawEvents(){
+  const ev = R.events.filter(e => e[0] <= P.t).slice(-40).reverse();
+  $('events').innerHTML = ev.length ? ev.map(e => `<div><b>${fmtT(e[0])}</b>${esc(e[1])}</div>`).join('') : '<div class="sub">Lights out…</div>';
+}
+function drawStrip(){
+  const [ctx,w,h] = sizeCanvas($('strip')), i = P.focus, [f] = frameAt(P.t);
+  const n = Math.round(30/DT), f0 = Math.max(0, f-n);
+  ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle = '#2e3238'; ctx.lineWidth = 1;
+  [100,200,300].forEach(k => { const y = h - k/360*h; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); ctx.fillStyle='#9ba1a8'; ctx.font='12px "Titillium Web"'; ctx.fillText(k+' km/h', 4, y-3); });
+  const X = k => (k - (f-n))/n*w;
+  for (let k=f0;k<=f;k++){ const p = F.pedal[k][i]/100; ctx.fillStyle = p > 0 ? 'rgba(60,207,90,0.35)' : 'rgba(232,50,43,0.55)'; const hh = Math.abs(p)*h*0.25; ctx.fillRect(X(k), h-hh, Math.max(1,w/n), hh); }
+  ctx.strokeStyle = R.cars[i].color; ctx.lineWidth = 2; ctx.beginPath();
+  for (let k=f0;k<=f;k++){ const y = h - F.v[k][i]/360*h; k===f0 ? ctx.moveTo(X(k),y) : ctx.lineTo(X(k),y); }
+  ctx.stroke();
+}
+
+// ---------------------------------------------------------------- controls & loop
+$('scrub').max = Math.round(T_END*10);
+$('play').onclick = () => { P.playing = !P.playing; syncPlay(); };
+$('bplay').onclick = $('play').onclick;
+function syncPlay(){ $('play').textContent = $('bplay').textContent = P.playing ? 'Pause' : 'Play'; }
+$('scrub').oninput = e => { P.t = e.target.value/10; };
+$('speed').onchange = e => { P.speed = +e.target.value; };
+$('cam').onchange = e => { P.cam = e.target.value; P.pan = null; };
+$('wakes').onchange = e => { P.wakes = e.target.checked; };
+let last = performance.now(), uiTick = 0;
+function loop(now){
+  const dt = Math.min(0.1, (now - last)/1000); last = now;
+  if (P.playing){ P.t += dt*P.speed; if (P.t >= T_END){ P.t = T_END; P.playing = false; syncPlay(); } }
+  const sec = document.querySelector('main section.on').id;
+  if (sec === 'race'){
+    drawRace();
+    if (++uiTick % 6 === 0){ drawTower(); drawTele(); drawEvents(); drawStrip(); $('scrub').value = Math.round(P.t*10); }
+  } else if (sec === 'brain' && ++uiTick % 3 === 0) drawBrain();
+  requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------- tracks tab
+let tsel = R.track_seed;
+function drawTrackDetail(){
+  const t = TRACKS[tsel], c = $('tdc'), [ctx,w,h] = sizeCanvas(c);
+  drawTrack(ctx, t, fitView(t,w,h), {profile:true});
+  $('tdtitle').textContent = `Track ${t.seed}: ${(t.length/1000).toFixed(2)} km, ${t.corners} corners, tightest radius ${t.min_radius} m${t.seed === R.track_seed ? ' (used for the race replay)' : ''}`;
+  lineChart($('tdprof'), {x: t.profile.map((_,k) => k*t.length/t.profile.length/1000), series:[{y:t.profile, color:'#e8322b', label:'autopilot speed'}], xl:'distance (km)', yl:'km/h', y0:0, y1:360});
+  document.querySelectorAll('.card').forEach(el => el.classList.toggle('sel', +el.dataset.seed === tsel));
+}
+$('tgrid').innerHTML = S.tracks.map(t => `<div class="card" data-seed="${t.seed}"><canvas></canvas><div class="kv" style="margin-top:6px"><b>Track ${t.seed}</b><span class="sub">${(t.length/1000).toFixed(2)} km · ${t.corners} corners</span></div></div>`).join('');
+const thumbs = () => document.querySelectorAll('.card').forEach(el => { const t = TRACKS[+el.dataset.seed], [ctx,w,h] = sizeCanvas(el.querySelector('canvas')); drawTrack(ctx, t, fitView(t,w,h,8), {profile:true}); });
+$('tgrid').addEventListener('click', e => { const el = e.target.closest('.card'); if (el){ tsel = +el.dataset.seed; drawTrackDetail(); $('tdc').scrollIntoView({block:'nearest'}); } });
+
+// ---------------------------------------------------------------- SVG line chart
+function lineChart(svg, o){
+  const w = svg.clientWidth || 400, h = svg.clientHeight || 240, m = {l:46, r:92, t:10, b:34};
+  const xs = o.x, x0 = o.x0 ?? Math.min(...xs), x1 = o.x1 ?? Math.max(...xs);
+  const all = o.series.flatMap(s => s.y.filter(v => v != null && isFinite(v)));
+  const y0 = o.y0 ?? Math.min(...all), y1 = o.y1 ?? Math.max(...all)*1.05;
+  const X = x => m.l + (x-x0)/(x1-x0)*(w-m.l-m.r), Y = y => h-m.b - (y-y0)/(y1-y0)*(h-m.t-m.b);
+  const ticks = (a,b,n) => { const st = Math.pow(10, Math.floor(Math.log10((b-a)/n))), k = [1,2,5,10].find(k => (b-a)/(st*k) <= n)*st; const out = []; for (let v = Math.ceil(a/k)*k; v <= b+1e-9; v += k) out.push(+v.toFixed(6)); return out; };
+  let s = '';
+  ticks(y0,y1,5).forEach(v => s += `<line x1="${m.l}" x2="${w-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2e3238"/><text x="${m.l-6}" y="${Y(v)+4}" fill="#9ba1a8" font-size="12" text-anchor="end">${v}</text>`);
+  ticks(x0,x1,6).forEach(v => s += `<text x="${X(v)}" y="${h-m.b+16}" fill="#9ba1a8" font-size="12" text-anchor="middle">${v}</text>`);
+  s += `<text x="${(m.l+w-m.r)/2}" y="${h-3}" fill="#9ba1a8" font-size="12" text-anchor="middle">${esc(o.xl||'')}</text><text x="12" y="${m.t+8}" fill="#9ba1a8" font-size="12">${esc(o.yl||'')}</text>`;
+  const ends = [];
+  o.series.forEach(se => {
+    let d = '', pen = false;
+    se.y.forEach((v,k) => { if (v == null || !isFinite(v)){ pen = false; return; } d += (pen ? 'L' : 'M') + X(xs[k]).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; });
+    s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2.2"${se.dash ? ' stroke-dasharray="6 4"' : ''}/>`;
+    let k = se.y.length-1; while (k > 0 && (se.y[k] == null || !isFinite(se.y[k]))) k--;
+    ends.push({y: Y(se.y[k]), x: X(xs[k]), label: se.label, color: se.color});
+  });
+  ends.sort((a,b) => a.y-b.y); for (let k=1;k<ends.length;k++) if (ends[k].y - ends[k-1].y < 14) ends[k].y = ends[k-1].y + 14;
+  ends.forEach(e => s += `<text x="${e.x+6}" y="${e.y+4}" fill="${e.color}" font-size="12.5" font-weight="600">${esc(e.label)}</text>`);
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.innerHTML = s;
+}
+
+// ---------------------------------------------------------------- physics tab
+const PH = S.physics, WC = {'0.0':'#78c8ff','0.5':'#f2f2ee','1.0':'#e8322b'};
+const wingName = k => ({'0.0':'low wing','0.5':'mid wing','1.0':'high wing'})[k];
+const at = (xs, ys, x) => ys[xs.reduce((b,v,k) => Math.abs(v-x) < Math.abs(xs[b]-x) ? k : b, 0)];
+const CH = [
+  {title:`Downforce: ${at(PH.speed.kmh, PH.speed.wings['0.5'].corner_g, 300)} g of cornering at 300 km/h, ${at(PH.speed.kmh, PH.speed.wings['0.5'].corner_g, 80)} g at 80`,
+   note:'Maximum lateral grip with fresh tyres. Grip grows with speed squared, so fast corners are taken far faster than slow ones.',
+   o:{x:PH.speed.kmh, series:Object.entries(PH.speed.wings).map(([k,w]) => ({y:w.corner_g, color:WC[k], label:wingName(k)})), xl:'speed (km/h)', yl:'g', y0:0}},
+  {title:`Wing trade-off: top speed ${PH.speed.wings['0.0'].top_kmh} km/h with low wing, ${PH.speed.wings['1.0'].top_kmh} with high`,
+   note:'Braking (solid) and acceleration (dashed) capability. The wing setup is an evolved gene: each team finds its own balance.',
+   o:{x:PH.speed.kmh, series:[...Object.entries(PH.speed.wings).map(([k,w]) => ({y:w.brake_g, color:WC[k], label:'brake, '+wingName(k)})), ...Object.entries(PH.speed.wings).filter(([k]) => k !== '0.5').map(([k,w]) => ({y:w.accel_g, color:WC[k], dash:true, label:'accel, '+wingName(k)}))], xl:'speed (km/h)', yl:'g', y0:0}},
+  {title:'Corner speed by radius', note:'Steady-state limit with fresh tyres. Past a certain radius the high-wing car is flat out.',
+   o:{x:PH.corner_speed.radius, series:Object.entries(PH.corner_speed.wings).map(([k,y]) => ({y:y.map(v => v >= 380 ? null : v), color:WC[k], label:wingName(k) + ' (then flat out)'})), xl:'corner radius (m)', yl:'km/h', y0:0, y1:400}},
+  {title:'Tyres peak at about 6° of slip, then let go', note:'Lateral force (share of available grip) against slip angle. The wider rears are stiffer and grip 8% more, so the car is stable.',
+   o:{x:PH.tyre.slip_deg, series:[{y:PH.tyre.front, color:'#78c8ff', label:'front'}, {y:PH.tyre.rear, color:'#e8322b', label:'rear'}], xl:'slip angle (degrees)', yl:'force'}},
+  {title:'Compounds: softs grip most, but only when hot', note:'Grip multiplier against tyre temperature (compound grip included). Softs wear 1.7× faster than mediums, hards 0.6×.',
+   o:{x:PH.temp.temp, series:PH.temp.compounds.map(c => ({y:c.factor, color:CMP[c.letter], label:c.name})), xl:'tyre temperature (°C)', yl:'grip', y0:0.75, y1:1.01}},
+  {title:'Worn tyres fall off a cliff past 70%', note:'Grip multiplier against wear. Pushing hard slides the tyres more and wears them faster.',
+   o:{x:PH.wear.wear.map(w => Math.round(w*100)), series:[{y:PH.wear.factor, color:'#fad228', label:'grip'}], xl:'wear (%)', yl:'grip', y0:0.7, y1:1.01}},
+  {title:'Following: slow in corners, fast on straights', note:'Downforce lost in dirty air, and drag saved in the slipstream, directly behind another car.',
+   o:{x:PH.wake.gap_m, series:[{y:PH.wake.downforce_loss.map(v => v*100), color:'#78c8ff', label:'downforce lost'}, {y:PH.wake.drag_reduction.map(v => v*100), color:'#b26bff', label:'drag saved'}], xl:'gap behind (m)', yl:'%', y0:0}},
+  {title:'Damage grows fast with impact speed', note:'Damage from one hit (closing speed along the contact). 100% chassis or suspension means retirement. Puncture is a probability per wheel contact with another car.',
+   o:{x:PH.damage.kmh, series:[{y:PH.damage.chassis.map(v => v*100), color:'#e8322b', label:'chassis'}, {y:PH.damage.wing.map(v => v*100), color:'#ff8a3d', label:'front wing (nose hit)'}, {y:PH.damage.suspension.map(v => v*100), color:'#fad228', label:'suspension (wheel hit)'}, {y:PH.damage.puncture_p.map(v => v*100), color:'#b26bff', label:'puncture chance'}], xl:'impact speed (km/h)', yl:'%', y0:0, y1:100}},
+];
+$('charts').innerHTML = CH.map((c,k) => `<div class="panel chart"><h3>${esc(c.title)}</h3><p>${esc(c.note)}</p><svg id="ch${k}"></svg></div>`).join('');
+function drawCharts(){ CH.forEach((c,k) => lineChart($('ch'+k), c.o)); }
+const ro = new ResizeObserver(() => { if ($('physics').classList.contains('on')) drawCharts(); if ($('tracks').classList.contains('on')) { thumbs(); drawTrackDetail(); } });
+ro.observe(document.body);
+$('spec').innerHTML = '<tr><th>Parameter</th><th>Value</th></tr>' + Object.entries(PH.spec).map(([k,v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
+
+// ---------------------------------------------------------------- brain tab
+const B = R.brain, LAY = S.brain.layers, LAB = S.brain.labels;
+const GROUPS = [['Motion',0,9],['Track ahead',9,27],['Tyres',27,32],['Damage and air',32,38],['Rivals',38,53],['Race',53,56]];
+$('bcar').innerHTML = B.cars.map(i => `<option value="${i}">${esc(R.cars[i].name)}</option>`).join('');
+$('bbadge').innerHTML = B.trained ? '<span class="badge" style="background:#3ccf5a">trained</span>' : '<span class="badge">untrained: random weights</span>';
+function unpack(params){
+  const out = []; let o = 0;
+  for (let l=0;l<LAY.length-1;l++){ const a = LAY[l], b = LAY[l+1]; out.push({W:params.slice(o,o+a*b), b:params.slice(o+a*b,o+a*b+b), a, n:b}); o += a*b+b; }
+  return out;
+}
+const NETS = B.params.map(unpack);
+function forward(net, x){
+  const acts = [x];
+  net.forEach(L => { const h = new Array(L.n).fill(0); for (let o=0;o<L.n;o++){ let s = L.b[o]; for (let i=0;i<L.a;i++) s += acts[acts.length-1][i]*L.W[i*L.n+o]; h[o] = Math.tanh(s); } acts.push(h); });
+  return acts;
+}
+const actColor = (v, a=1) => v >= 0 ? `rgba(255,106,61,${a*Math.min(1,Math.abs(v))})` : `rgba(63,169,245,${a*Math.min(1,Math.abs(v))})`;
+function drawBrain(){
+  const bi = +$('bcar').value, ci = B.cars[bi];
+  const [f] = frameAt(P.t), bf = Math.min(B.obs.length-1, Math.floor(f/B.every));
+  const x = B.obs[bf][bi].map(v => v/100);
+  const acts = forward(NETS[bi], x);
+  $('btime').textContent = `${fmtT(P.t)} · ${R.cars[ci].name} at ${F.v[f][ci]} km/h`;
+  // network diagram
+  const [ctx,w,h] = sizeCanvas($('net'));
+  ctx.clearRect(0,0,w,h);
+  const colX = [w*0.30, w*0.56, w*0.78, w*0.94], pos = [];
+  LAY.forEach((n,l) => { const top = 16, bot = h-16, gap = (bot-top)/Math.max(1,n-1); pos.push(Array.from({length:n}, (_,k) => [colX[l], n === 2 ? h/2 + (k-0.5)*80 : top + k*gap])); });
+  for (let l=0;l<LAY.length-1;l++){
+    const L = NETS[bi][l], a = acts[l], edges = [];
+    for (let i=0;i<L.a;i++) for (let o=0;o<L.n;o++){ const c = a[i]*L.W[i*L.n+o]; if (Math.abs(c) > 0.05) edges.push([Math.abs(c), i, o, c]); }
+    edges.sort((p,q) => q[0]-p[0]).slice(0, 260).forEach(([m,i,o,c]) => { ctx.strokeStyle = actColor(c, Math.min(0.8, m)); ctx.lineWidth = Math.min(3, 0.5 + m*2); ctx.beginPath(); ctx.moveTo(...pos[l][i]); ctx.lineTo(...pos[l+1][o]); ctx.stroke(); });
+  }
+  acts.forEach((a,l) => a.forEach((v,k) => { const [X,Y] = pos[l][k], r = l === 3 ? 12 : l === 0 ? 3.2 : 5; ctx.fillStyle = '#2e3238'; ctx.beginPath(); ctx.arc(X,Y,r+1.2,0,7); ctx.fill(); ctx.fillStyle = actColor(v); ctx.beginPath(); ctx.arc(X,Y,r,0,7); ctx.fill(); }));
+  ctx.font = '600 13px "Titillium Web",sans-serif'; ctx.fillStyle = '#9ba1a8'; ctx.textAlign = 'right';
+  GROUPS.forEach(([name,a,b]) => { const y0 = pos[0][a][1], y1 = pos[0][b-1][1]; ctx.fillText(name, colX[0]-14, (y0+y1)/2+4); ctx.strokeStyle = '#2e3238'; ctx.beginPath(); ctx.moveTo(colX[0]-8, y0); ctx.lineTo(colX[0]-8, y1); ctx.stroke(); });
+  ctx.textAlign = 'center';
+  ['56 inputs','32 neurons','16 neurons'].forEach((s,l) => ctx.fillText(s, colX[l], h-2));
+  ctx.textAlign = 'left'; ctx.fillStyle = '#f2f2ee';
+  ['Steer','Pedal'].forEach((s,k) => { const [X,Y] = pos[3][k]; ctx.fillText(`${s} ${acts[3][k] >= 0 ? '+' : ''}${acts[3][k].toFixed(2)}`, Math.min(X-40, w-96), Y-18); });
+  // what the car sees
+  const [c2,w2,h2] = sizeCanvas($('see')); c2.clearRect(0,0,w2,h2);
+  const sc = h2/290, cx = w2/2, cy = h2-24, toS = (fw, lf) => [cx - lf*sc, cy - fw*sc];
+  const roomL = x[5]*20, roomR = x[6]*20;
+  c2.fillStyle = '#1b1d20'; c2.fillRect(cx - roomL*sc, 0, (roomL+roomR)*sc, h2);
+  c2.strokeStyle = '#c9ccd1'; c2.lineWidth = 2; [[-roomL],[roomR]].forEach(([o]) => { c2.beginPath(); c2.moveTo(cx+o*sc, cy+20); c2.lineTo(cx+o*sc, cy-40); c2.stroke(); });
+  const PREV = [10,20,35,55,80,110,150,200,260];
+  c2.strokeStyle = '#e8322b'; c2.lineWidth = 2; c2.beginPath();
+  PREV.forEach((d,k) => { const [X,Y] = toS(x[9+2*k]*d, x[10+2*k]*d); k ? c2.lineTo(X,Y) : c2.moveTo(X,Y); }); c2.stroke();
+  PREV.forEach((d,k) => { const [X,Y] = toS(x[9+2*k]*d, x[10+2*k]*d); c2.fillStyle = '#f2f2ee'; c2.beginPath(); c2.arc(X,Y,3.5,0,7); c2.fill(); c2.fillStyle = '#9ba1a8'; c2.font = '11px "Titillium Web"'; c2.fillText(d+' m', X+6, Y+4); });
+  for (let k=0;k<3;k++){ const o = 38+5*k; if (x[o+4] < 0.5) continue; const [X,Y] = toS(x[o]*50, x[o+1]*15); c2.fillStyle = '#ff8a3d'; c2.fillRect(X-4, Y-9, 8, 18); }
+  c2.fillStyle = R.cars[ci].color; c2.fillRect(cx-4, cy-9, 8, 18);
+  // outputs vs driver
+  const net = acts[3], drv = [F.steer[f][ci]/100, F.pedal[f][ci]/100];
+  const bar = (v,col) => `<div class="ibar" style="height:12px"><i style="left:${v<0?50+v*50:50}%;width:${Math.abs(v)*50}%;background:${col}"></i></div>`;
+  $('bout').innerHTML = `<h3>Network output vs what the car did</h3>
+    <div class="tele"><div><span class="sub">Steer: network ${net[0].toFixed(2)}</span>${bar(net[0],'#ff6a3d')}</div><div><span class="sub">Steer: driver ${drv[0].toFixed(2)}</span>${bar(drv[0],'#f2f2ee')}</div>
+    <div><span class="sub">Pedal: network ${net[1].toFixed(2)}</span>${bar(net[1],'#ff6a3d')}</div><div><span class="sub">Pedal: driver ${drv[1].toFixed(2)}</span>${bar(drv[1],'#f2f2ee')}</div></div>
+    <p class="sub" style="margin:8px 0 0">${B.trained ? 'This network is driving the car.' : 'This replay is driven by the autopilot. The network beside it has random weights, so its outputs are noise until it is trained. Its inputs are real.'}</p>`;
+  $('inputs').innerHTML = LAB.map((l,k) => { const v = Math.max(-1.5, Math.min(1.5, x[k])); return `<div><span>${esc(l.replace(/_/g,' '))}</span><span class="ibar"><i style="left:${v<0?50+v/1.5*50:50}%;width:${Math.abs(v)/1.5*50}%;background:${v<0?'#3fa9f5':'#ff6a3d'}"></i></span></div>`; }).join('');
+}
+$('bcar').onchange = drawBrain;
+
+// ---------------------------------------------------------------- training tab
+const TR = S.training, TC = S.train_config;
+if (!TR){
+  $('trtitle').textContent = 'No training run yet';
+  $('trbody').innerHTML = `<p>Start one with <code>uv run singleseater train --run runs/main</code>, then re-export with <code>uv run singleseater viewer --run runs/main --checkpoint runs/main</code> to see progress here and replay trained drivers.</p>
+  <h3>How training will run</h3>
+  <p class="sub">${TC.teams} teams of ${TC.per_team} drivers (${TC.teams*TC.per_team} networks) evolve as separate islands. Every generation keeps each team's best ${TC.elite}, refills the rest with mutated and crossed-over children, and every ${TC.migration_every} generations a team may receive a migrant from another team.</p>
+  <div class="steps">
+    <div class="panel"><h3>1 · Drive</h3><p>Every car alone on track for ${TC.drive_time} s, no tyre wear. Fitness: distance covered against the autopilot's. Moves on when the median team's best reaches ${Math.round(TC.advance_pace*100)}% of autopilot pace ${TC.advance_patience} generations in a row (at most ${TC.max_gens_drive} generations).</p></div>
+    <div class="panel"><h3>2 · Stint</h3><p>${TC.stint_time} s runs with tyre wear on: drivers that slide too much lose pace as their tyres go off. Same rule to move on (at most ${TC.max_gens_stint} generations).</p></div>
+    <div class="panel"><h3>3 · Race</h3><p>${TC.races_per_gen} races of ${TC.race_laps} laps per generation, 2 drivers from every team per grid. Collisions, dirty air, pit strategy and stewards on. Damage ramps from 25% to 100% over ${TC.damage_ramp_gens} generations. Fitness: points, places gained, minus penalties; retirements score almost nothing.</p></div>
+  </div>`;
+} else {
+  const H = TR.history, gens = H.map(r => r.gen);
+  $('trtitle').textContent = `Training run ${TR.run}: ${H.length} generations, now in stage “${H[H.length-1].stage}”`;
+  const charts = [{title:'Fitness', o:{x:gens, series:[{y:H.map(r=>r.best), color:'#e8322b', label:'best'}, {y:H.map(r=>r.median), color:'#f2f2ee', label:'median'}], xl:'generation'}},
+    {title:'Pace against the autopilot (time-trial stages)', o:{x:gens, series:[{y:H.map(r=>r.pace_best!=null?r.pace_best*100:null), color:'#e8322b', label:'best'}, {y:H.map(r=>r.pace_team_median!=null?r.pace_team_median*100:null), color:'#f2f2ee', label:'team median'}], xl:'generation', yl:'%', y0:0}},
+    {title:'Best driver per team', o:{x:gens, series:TR.teams.slice(0, H[0].team_best.length).map((t,k) => ({y:H.map(r=>r.team_best[k]), color:t.color, label:t.name})), xl:'generation'}},
+    {title:'Wing level chosen by each team’s best', o:{x:gens, series:TR.teams.slice(0, H[0].wing.length).map((t,k) => ({y:H.map(r=>r.wing[k]*100), color:t.color, label:t.name})), xl:'generation', yl:'%', y0:0, y1:100}}];
+  $('trbody').innerHTML = `<div class="charts">${charts.map((c,k) => `<div class="panel chart"><h3>${esc(c.title)}</h3><svg id="tc${k}"></svg></div>`).join('')}</div>`;
+  const drawTr = () => charts.forEach((c,k) => lineChart($('tc'+k), c.o));
+  new ResizeObserver(drawTr).observe($('trbody'));
+}
+
+show(location.hash.slice(1) || 'race');
+requestAnimationFrame(loop);
+setTimeout(thumbs, 50);
+}
+}
+</script>
+</body>
+</html>
