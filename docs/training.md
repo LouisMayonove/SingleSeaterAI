@@ -1,0 +1,101 @@
+# Races, drivers and training
+
+## Race rules
+
+Implemented in [`web/js/race.js`](../web/js/race.js).
+
+* **Modes:** finish N laps as fast as possible (`mode: 'laps'`), or go as far as possible in a set
+  time (`mode: 'time'`). A laps race is classified 45 s after its winner finishes.
+* **Grid:** staggered two by two behind the line.
+* **Pit stops:** each driver's strategy genes plan one or two stops and the compound for every
+  stint. A stop costs 20 s (+3 s to replace a damaged front wing). Cars also pit early for a
+  puncture, a broken wing or worn-out tyres. Using only one compound in a dry race costs 30 s.
+* **Stewards:** when two cars touch at more than 3 m/s, the stewards judge from the contact which
+  car drove into the other. That car gets 5 s, or 10 s if the other car was seriously damaged. If
+  neither is clearly to blame it is a racing incident.
+* **Retirements:** race-ending damage (see [physics.md](physics.md)), or no progress for 18 s in
+  a race (6 s in a time trial).
+* **Points:** 25-18-15-12-10-8-6-4-2-1.
+
+## What a driver is
+
+Every driver is a small neural network ([`web/js/brain.js`](../web/js/brain.js)) that is asked 20
+times a second for **steering** and **pedal** (both −1 … 1). It has 65 inputs → 32 → 16 → 2
+neurons (tanh), 2,674 weights.
+
+| Inputs | What they are |
+|---|---|
+| Motion (9) | speed, sideways speed, yaw rate, steering angle, offset from the centre, room to each wall, angle to the track |
+| Track ahead (22) | where the centreline is 10, 20, 35, 55, 80, 110, 150, 200 and 260 m ahead (in the car's frame); track width now and 30, 80, 160 m ahead |
+| Tyres (5) | wear and temperature of each axle, compound |
+| Damage and air (6) | wing, floor and suspension damage, puncture, dirty air, slipstream |
+| Rivals (15) | the three nearest cars: where they are, how fast they are closing, whether they are there |
+| Race (3) | race progress, laps until the planned stop, off track |
+| Car setup (5) | its own setup genes, so a driver can learn to drive the car it was given |
+
+The Brain tab of the app shows all of this live for any driver in the race.
+
+## Genetics
+
+Every driver has a genome of three chromosomes ([`web/js/genetics.js`](../web/js/genetics.js)):
+
+| Chromosome | Genes |
+|---|---|
+| Setup | front wing angle, rear wing angle, brake bias (50–66% front), suspension balance, camber |
+| Strategy | one or two stops, when to stop (15–85% of the race), the compound for each stint |
+| Brain | all 2,674 weights of the network |
+
+Setup and strategy genes are numbers between 0 and 1, decoded when the car is built. **Generation 0
+is completely random**: random brains, random setups, random strategies.
+
+A child of two parents:
+
+* takes each setup and strategy gene from one parent or the other; 35% of setup genes are instead
+  **blended** (somewhere between the parents, up to 15% outside their range);
+* takes each brain **neuron** (its incoming weights and bias) from one parent, so working circuits
+  are passed on whole;
+* is then **mutated**: each gene has a 15% chance of a small nudge (σ = 0.07) and a 2% chance of a
+  brand-new random value; every brain weight gets gaussian noise (σ = 0.03, or 0.12 for one child in
+  five).
+
+Every driver has an id and its parents' ids, so the app can draw the family tree of any driver.
+
+## Evolution
+
+Implemented in [`web/js/evolution.js`](../web/js/evolution.js).
+
+* **Teams as islands.** 10 teams of 20 drivers evolve separately, so different driving styles,
+  setups and strategies survive instead of everyone converging on one answer. Every 15 generations
+  a team may adopt a mutated child of another team's best driver.
+* **Each generation:** every driver is scored; the 3 best of each team survive unchanged; the other
+  17 are children of parents picked by tournament (best of 3 random teammates). 70% of children have
+  two parents; the rest are mutated copies of one.
+* **Tracks:** each generation runs on the next track of the rotation (all 10 real circuits and 6
+  generated tracks by default; the app can restrict it to real, generated or one circuit).
+
+### Curriculum
+
+| Stage | What runs | Fitness | Moves on when |
+|---|---|---|---|
+| 1 · Drive | every car alone on track for 75 s, cars are ghosts, no tyre wear | distance covered ÷ the autopilot's distance (−0.1 for crashing) | the median team's best reaches 85% of autopilot pace 3 generations running (at most 200 generations) |
+| 2 · Stint | 200 s alone with tyre wear | same | same (at most 120 generations) |
+| 3 · Race | two 3-lap races per generation, every grid holds 2 drivers of every team | 2 + ½ per car beaten + points, −1.5 per penalty; a retirement scores only its share of the race distance | – |
+
+Damage starts at 25% when racing begins and ramps to 100% over 30 generations, so drivers learn to
+race before every contact can end their race.
+
+The **autopilot** ([`web/js/bots.js`](../web/js/bots.js)) is a hand-written driver that follows a
+precomputed speed profile at 78% of the car's grip. It is the "100% pace" benchmark for the first two
+stages, so trained drivers can beat it.
+
+## Running training in the browser
+
+The Train tab ([`web/js/app.js`](../web/js/app.js)) plans each generation as a list of independent
+jobs (time trials of up to 50 cars, or one race per grid) and runs them on Web Workers
+([`web/js/worker.js`](../web/js/worker.js), [`web/js/pool.js`](../web/js/pool.js)). Meanwhile the
+page replays the best driver of every team on the current training track.
+
+After every generation the run is saved in the browser's IndexedDB
+([`web/js/store.js`](../web/js/store.js)); reopening the page resumes it. **Export run** saves it as
+a gzipped JSON file that **Import run** (on any browser) loads back. A run file committed as
+`web/showcase.json.gz` is offered to visitors of the published site as a trained showcase.

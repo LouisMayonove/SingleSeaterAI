@@ -1,0 +1,13 @@
+{
+  "name": "singleseater-ai",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Neural-network racing drivers that teach themselves, live in the browser",
+  "type": "module",
+  "engines": {"node": ">=18"},
+  "scripts": {
+    "serve": "node tools/serve.mjs",
+    "check": "node tools/check.mjs",
+    "tracks": "node tools/fetch-tracks.mjs"
+  }
+}

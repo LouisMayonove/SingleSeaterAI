@@ -134,7 +134,7 @@ function refreshStats() {
 function updateControls() {
   ui.start.textContent = running ? 'Pause' : (trainer.gen ? 'Resume training' : 'Start training');
   ui.start.classList.toggle('active', running);
-  for (const b of [ui.reset, ui.importBtn]) b.disabled = running;
+  for (const b of [ui.reset, ui.importBtn, $('showcaseBtn')]) b.disabled = running;
   ui.threads.disabled = running;
   if (!running) setProgress(0, 0, '');
 }
@@ -268,6 +268,27 @@ async function boot() {
   try { state = await loadRun(); } catch (err) { log('Saved runs are unavailable in this browser: ' + err.message, 'error'); }
   trainer = state ? Trainer.fromState(state) : newTrainer('all');
   log(state ? `Resumed the saved run at generation ${trainer.gen}.` : 'New run: 10 teams of 20 drivers with random brains and random car setups.');
+
+  // optional: a trained run published with the site (web/showcase.json.gz), offered on request
+  const showcase = $('showcaseBtn');
+  fetch('showcase.json.gz', {method: 'HEAD'}).then(r => { if (r.ok) showcase.hidden = false; }).catch(() => {});
+  let showcaseArmed = 0;
+  showcase.onclick = async () => {
+    if (running) return;
+    if (trainer.gen > 0 && Date.now() - showcaseArmed > 3000) {        // don't replace a run in progress by accident
+      showcaseArmed = Date.now(); showcase.textContent = 'Click again to replace your run';
+      setTimeout(() => { showcase.textContent = 'Load trained showcase run'; }, 3000);
+      return;
+    }
+    showcaseArmed = 0; showcase.textContent = 'Load trained showcase run';
+    try {
+      const blob = await (await fetch('showcase.json.gz')).blob();
+      trainer = Trainer.fromState(await importRun(blob));
+      await saveRun(trainer.state());
+      log(`Loaded the showcase run: generation ${trainer.gen}, ${trainer.stage} stage. Your previous run was replaced; press Start to keep training it.`);
+      refreshStats(); updateControls(); newShow(); tabs.genetics?.refresh();
+    } catch (err) { log('Could not load the showcase run: ' + err.message, 'error'); }
+  };
 
   ui.start.onclick = () => { if (running) { running = false; setProgress(0, 0, ''); ui.progressText.textContent = 'Pausing after this generation…'; } else trainLoop(); };
   let armed = 0;

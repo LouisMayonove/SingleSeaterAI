@@ -1,7 +1,4 @@
-__pycache__/
-*.pyc
-runs/
-*.gif
-.venv/
-viewer/data.js
 tools/.cache/
+node_modules/
+.venv/
+__pycache__/

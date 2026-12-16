@@ -1,8 +1,9 @@
 # Car physics
 
-All physics lives in [`singleseater/physics.py`](../singleseater/physics.py); the car parameters are in
-[`singleseater/config.py`](../singleseater/config.py) (`CarSpec`). Every quantity is a numpy array over
-all cars, so hundreds of cars run in one vectorised simulation step.
+All physics lives in [`web/js/physics.js`](../web/js/physics.js); the car parameters are in
+[`web/js/config.js`](../web/js/config.js) (`CAR`). Car state is kept in typed arrays (one entry per
+car), so a whole grid, or a field of 200 time-trial ghosts, runs in one simulation step at about
+10 µs per car. The Physics tab of the app plots the curves below from the same constants.
 
 The numbers are ballpark F1 values tuned to *feel* right, not data from a real car. With the default
 setup the car reaches about **350 km/h**, corners at **5–6 g** in fast corners, and laps a 4 km track
@@ -12,8 +13,8 @@ in about a minute.
 
 | Setting | Default | Where |
 |---|---|---|
-| Physics step | 1/120 s | `RaceConfig.dt` |
-| Driver decisions | every 6 physics steps (20 Hz) | `RaceConfig.control_every` |
+| Physics step | 1/120 s | `raceConfig().dt` |
+| Driver decisions | every 6 physics steps (20 Hz) | `raceConfig().controlEvery` |
 
 ## Vehicle model
 
@@ -36,14 +37,17 @@ model (it goes where the wheels point). Above 5 m/s it is fully dynamic.
 
 ```
 q        = ½ · ρ · v²
-downforce = q · ClA      split front/rear by aero balance (44% front)
-drag      = q · CdA
+front downforce = q · ClA_front     ClA_front 1.4 → 2.4 (front wing gene)
+rear downforce  = q · ClA_rear      ClA_rear  2.0 → 3.0 (rear wing gene)
+drag            = q · CdA           CdA 0.95 → 1.45 (grows with both wings, mostly the rear)
 ```
 
 * Downforce is added to the tyre normal loads, so **grip grows with speed²**. Slow corners rely on
   mechanical grip; fast corners can be taken nearly flat.
-* The **wing setup** (`wing`, 0–1, an evolved gene) trades downforce for drag:
-  ClA 3.4 → 5.2, CdA 1.05 → 1.50. Low wing = fast on straights; high wing = fast in corners.
+* The **front and rear wing angles are separate genes** (0–1). Together they trade downforce for
+  drag (low wings: fast on straights; high wings: fast in corners), and their ratio sets the **aero
+  balance**: more front makes the car turn in sharply but go loose at speed, more rear makes it
+  stable but lazy.
 * Top speed is not set anywhere: it comes from engine power (750 kW) balancing drag.
 
 ## Tyres
@@ -57,15 +61,16 @@ Fy = −D · sin(C · atan(B · α))
 `α` is the slip angle, `D` the available grip. The force peaks around 6° of slip and falls to about
 75% when the tyre is fully sliding, so slides can be caught but not ignored.
 
-* **Rear tyres are wider:** 8% more grip and stiffer, so the car is stable and slightly
-  understeering, like a real F1 car.
+* **Rear tyres are wider and stiffer.** The suspension-balance gene adds 0–16% rear grip: 0 makes
+  the car pointy and oversteery, 1 stable and understeery. The car is front-heavy (CG 1.6 m behind
+  the front axle on a 3.6 m wheelbase), so the fronts usually give up first in medium-speed corners.
 * **Friction circle:** grip used for braking or traction is not available for cornering:
   `D_lateral = √((μ·Fz)² − Fx²)`. Braking hard while turning (or flooring it out of a slow corner)
   loses the car.
 
 ### Braking and traction
 
-* Brake bias is 58% front. The **fronts can lock** (understeer).
+* Brake bias is a gene, 50–66% front. The **fronts can lock** (understeer).
 * Rear braking is **brake-by-wire** limited (as on real F1 cars), so the rears never lock under
   braking.
 * There is **no traction control**: too much throttle at low speed spins the rear tyres and the
@@ -86,6 +91,7 @@ Each axle's grip is
 | Compound | soft 1.000, medium 0.975, hard 0.950 |
 | Wear (0 = new, 1 = dead) | slow linear loss, then a **cliff** past 70% wear (−25% grip when fully worn) |
 | Temperature | best in the compound's window (soft 95°C, medium 100°C, hard 105°C), down to −20% when far off it |
+| Camber (gene) | up to +3% grip, but tyres run up to 30% hotter and wear up to 50% faster |
 | Surface | gravel / grass beyond the kerbs: 55% grip and heavy drag |
 
 ### Wear and temperature
@@ -94,7 +100,7 @@ Both are driven by the **sliding power** of each axle: lateral force × lateral 
 longitudinal term for braking and traction.
 
 * Wear rate = sliding energy × compound rate (soft ×1.7, medium ×1.0, hard ×0.6) × the race's
-  `tyre_wear` multiplier. With the default calibration a medium loses about 8–12% per lap when
+  `tyreWear` multiplier. With the default calibration a medium loses about 8–12% per lap when
   driven hard, so a 5-lap race has a real tyre strategy. Gentle driving wears tyres more slowly.
 * Temperature rises with sliding power, and cools towards ambient (30°C) faster at high speed.
   Tyres leave the pits on blankets at 85°C. Following another car makes them run hotter.
@@ -115,8 +121,10 @@ overtake into a braking zone.
 
 ## Track surface and walls
 
-* The track is 14 m wide with 1 m kerbs. Beyond them is gravel (low grip, strong drag) until the
-  barrier. The run-off width varies around the lap, from 3 m (street-circuit tight) to about 19 m.
+* Track width varies along the lap (see [tracks.md](tracks.md)): generated tracks are 14 m wide,
+  real circuits use OpenStreetMap widths where they exist (Baku 7.5–15 m, Monaco 7.5–9 m). There
+  are 1 m kerbs, then gravel (low grip, strong drag) until the barrier. The run-off varies around
+  the lap, from about 1 m on street circuits to about 19 m.
 * Barrier hits are a rigid-body impulse at the car corner that touches the wall (15% restitution,
   with friction). Glancing blows scrape speed; square hits can spin the car and cause damage.
 
@@ -143,4 +151,4 @@ The car **retires (DNF)** when suspension or chassis damage reaches 100%. A squa
 about 80 km/h, or a heavy T-bone, ends the race. Some outcomes are random (punctures), so the same
 risky move can be harmless one time and race-ending the next.
 
-`RaceConfig.damage_scale` scales all damage (0 = indestructible). Training ramps it up gradually.
+`raceConfig().damageScale` scales all damage (0 = indestructible). Training ramps it up gradually.
