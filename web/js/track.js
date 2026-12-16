@@ -1,0 +1,247 @@
+// Closed race tracks: procedurally generated, or real circuits loaded from data.
+//
+// A track is a closed centreline sampled every ~4 m, a racing width, and per-point wall offsets
+// on each side (run-off between the track edge and the barrier). Cars are located with a local
+// projection onto the centreline: distance along the lap (s) and lateral offset (d, left +).
+
+import {Rng} from './rng.js';
+
+export const SPACING = 4.0;
+export const HALF_WIDTH = 7.0;
+export const KERB_WIDTH = 1.0;
+const MIN_RADIUS = 18.0;
+const FAR_SEPARATION = 220.0;
+const MIN_CLEARANCE = 2 * HALF_WIDTH + 12.0;
+
+// ------------------------------------------------------------------ geometry helpers (arrays of [x, y])
+function catmullRomClosed(ctrl, samples = 40) {
+  const n = ctrl.length, out = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = ctrl[(i - 1 + n) % n], p1 = ctrl[i], p2 = ctrl[(i + 1) % n], p3 = ctrl[(i + 2) % n];
+    for (let k = 0; k < samples; k++) {
+      const u = k / samples, u2 = u * u, u3 = u2 * u;
+      out.push([0, 1].map(j => 0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * u + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * u2
+        + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * u3)));
+    }
+  }
+  return out;
+}
+
+export function resampleClosed(pts, spacing) {
+  const n = pts.length, cum = [0];
+  for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  const total = cum[n], m = Math.max(16, Math.round(total / spacing)), out = [];
+  let j = 0;
+  for (let k = 0; k < m; k++) {
+    const s = total * k / m;
+    while (cum[j + 1] < s) j++;
+    const a = pts[j], b = pts[(j + 1) % n], u = (s - cum[j]) / Math.max(cum[j + 1] - cum[j], 1e-12);
+    out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]);
+  }
+  return out;
+}
+
+const wrap = a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
+
+export function curvature(pts) {
+  const n = pts.length, k = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = pts[(i - 1 + n) % n], c = pts[i], q = pts[(i + 1) % n];
+    const h1 = Math.atan2(c[1] - p[1], c[0] - p[0]), h2 = Math.atan2(q[1] - c[1], q[0] - c[0]);
+    const ds = 0.5 * (Math.hypot(q[0] - c[0], q[1] - c[1]) + Math.hypot(c[0] - p[0], c[1] - p[1]));
+    k[i] = wrap(h2 - h1) / ds;
+  }
+  return k;
+}
+
+function windowMin(a, half) {
+  const n = a.length, out = new Float64Array(n);
+  for (let i = 0; i < n; i++) { let m = a[i]; for (let k = 1; k <= half; k++) m = Math.min(m, a[(i + k) % n], a[(i - k + n) % n]); out[i] = m; }
+  return out;
+}
+function smoothCircular(a, half) {
+  const n = a.length, out = new Float64Array(n);
+  for (let i = 0; i < n; i++) { let s = 0; for (let k = -half; k <= half; k++) s += a[(i + k + n) % n]; out[i] = s / (2 * half + 1); }
+  return out;
+}
+const perimeter = pts => pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + Math.hypot(q[0] - p[0], q[1] - p[1]); }, 0);
+
+// distance to the nearest point that is far away along the track (detects near self-intersections)
+function clearance(pts) {
+  const n = pts.length, out = new Float64Array(n).fill(Infinity), far = Math.round(FAR_SEPARATION / SPACING);
+  for (let i = 0; i < n; i++) for (let j = i + far; j < n; j++) {
+    if (n - (j - i) < far) continue;
+    const d = Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]);
+    if (d < out[i]) out[i] = d;
+    if (d < out[j]) out[j] = d;
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ the track
+export class Track {
+  constructor(pts, wallL, wallR, meta = {}) {
+    const n = this.n = pts.length;
+    this.name = meta.name || `Track ${meta.seed ?? ''}`.trim();
+    this.seed = meta.seed ?? null;
+    this.real = !!meta.real;
+    this.meta = meta;
+    this.halfWidth = meta.halfWidth || HALF_WIDTH;
+    this.px = new Float64Array(n); this.py = new Float64Array(n);
+    pts.forEach((p, i) => { this.px[i] = p[0]; this.py[i] = p[1]; });
+    this.segLen = new Float64Array(n); this.tx = new Float64Array(n); this.ty = new Float64Array(n);
+    this.nx = new Float64Array(n); this.ny = new Float64Array(n); this.heading = new Float64Array(n);
+    this.cum = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, dx = this.px[j] - this.px[i], dy = this.py[j] - this.py[i], L = Math.hypot(dx, dy);
+      this.segLen[i] = L; this.tx[i] = dx / L; this.ty[i] = dy / L; this.nx[i] = -dy / L; this.ny[i] = dx / L;
+      this.heading[i] = Math.atan2(dy, dx); this.cum[i + 1] = this.cum[i] + L;
+    }
+    this.length = this.cum[n];
+    this.curv = curvature(pts);
+    this.wallL = Float64Array.from(wallL); this.wallR = Float64Array.from(wallR);
+    this.vnx = new Float64Array(n); this.vny = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const p = (i - 1 + n) % n, x = this.nx[i] + this.nx[p], y = this.ny[i] + this.ny[p], L = Math.hypot(x, y);
+      this.vnx[i] = x / L; this.vny[i] = y / L;
+    }
+  }
+
+  // Random track from a seed (same idea as the original Python generator).
+  static generate(seed, targetLength = null) {
+    const rng = new Rng(seed * 7919 + 17);
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const length = targetLength || rng.uniform(3600, 4800);
+      const nCtrl = rng.int(9, 16), sx = rng.uniform(0.7, 1.3), sy = rng.uniform(0.7, 1.3);
+      const ctrl = [];
+      for (let i = 0; i < nCtrl; i++) {
+        const ang = 2 * Math.PI * i / nCtrl + rng.uniform(-0.35, 0.35) * 2 * Math.PI / nCtrl, rad = rng.uniform(0.35, 1.0);
+        ctrl.push([Math.cos(ang) * rad * sx, Math.sin(ang) * rad * sy]);
+      }
+      let pts = resampleClosed(catmullRomClosed(ctrl), 0.002);
+      const per = perimeter(pts);
+      pts = resampleClosed(pts.map(p => [p[0] * length / per, p[1] * length / per]), SPACING);
+      let ok = false;
+      for (let it = 0; it < 400; it++) {
+        const k = curvature(pts);
+        let kmax = 0; for (const v of k) kmax = Math.max(kmax, Math.abs(v));
+        if (kmax < 1 / MIN_RADIUS) { ok = true; break; }
+        const tight = windowMin(Float64Array.from(k, v => Math.abs(v) > 1 / MIN_RADIUS ? -1 : 0), 3);
+        pts = pts.map((p, i) => {
+          if (tight[i] >= 0) return p;
+          const a = pts[(i - 1 + pts.length) % pts.length], b = pts[(i + 1) % pts.length];
+          return [p[0] + 0.5 * ((a[0] + b[0]) / 2 - p[0]), p[1] + 0.5 * ((a[1] + b[1]) / 2 - p[1])];
+        });
+      }
+      if (!ok) continue;
+      pts = resampleClosed(pts, SPACING);
+      if (Math.max(...curvature(pts).map(Math.abs)) > 1.15 / MIN_RADIUS) continue;
+      let clr = clearance(pts);
+      if (Math.min(...clr) < MIN_CLEARANCE) continue;
+      if (rng.random() < 0.5) { pts.reverse(); clr = clr.reverse(); }
+      [pts, clr] = Track.placeStart(pts, clr);
+      const [wl, wr] = Track.walls(pts, clr, rng);
+      return new Track(pts, wl, wr, {seed, name: `Track ${seed}`});
+    }
+    throw new Error('could not generate a valid track');
+  }
+
+  // Roll the arrays so index 0 sits ~60% of the way down the longest straight.
+  static placeStart(pts, clr) {
+    const n = pts.length, k = smoothCircular(curvature(pts).map(Math.abs), 3);
+    let bestLen = 0, bestStart = 0, run = 0, start = 0;
+    for (let i = 0; i < 2 * n; i++) {
+      if (k[i % n] < 1 / 400) { if (run === 0) start = i; run++; if (run > bestLen && run <= n) { bestLen = run; bestStart = start; } }
+      else run = 0;
+    }
+    const shift = (bestStart + Math.floor(bestLen * 0.6)) % n;
+    const roll = a => a.slice(shift).concat(a.slice(0, shift));
+    return [roll(pts), Float64Array.from(roll(Array.from(clr)))];
+  }
+
+  static walls(pts, clr, rng, runoffMin = 3, runoffMax = 19) {
+    const n = pts.length, L = n * SPACING, k = curvature(pts), out = [];
+    for (const side of [1, -1]) {
+      const noise = new Float64Array(n);
+      for (let f = 1; f <= 5; f++) {
+        const a = rng.normal(0, 1 / f), ph = rng.uniform(0, 2 * Math.PI);
+        for (let i = 0; i < n; i++) noise[i] += a * Math.sin(2 * Math.PI * f * i * SPACING / L + ph);
+      }
+      let runoff = noise.map(v => runoffMin + (runoffMax - runoffMin) * Math.min(1, Math.max(0, 0.5 + 0.45 * v)));
+      let limit = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const inside = side * k[i] > 1e-6;
+        const rl = inside ? 0.7 / (side * k[i]) - HALF_WIDTH : Infinity;
+        limit[i] = Math.min(rl, clr[i] / 2 - HALF_WIDTH - 1);
+      }
+      limit = windowMin(limit, 8);
+      runoff = runoff.map((v, i) => Math.max(1.5, Math.min(v, limit[i])));
+      runoff = smoothCircular(windowMin(runoff, 2), 3);
+      out.push(runoff.map(v => HALF_WIDTH + v));
+    }
+    return out;
+  }
+
+  // Real circuit from data: {name, country, pts: [[x,y],...] metres, halfWidth, runoff: {left, right} or arrays}
+  static fromData(d) {
+    const pts = resampleClosed(d.pts, SPACING);
+    const n = pts.length, hw = d.halfWidth || HALF_WIDTH;
+    const clr = clearance(pts);
+    const k = curvature(pts);
+    const out = [];
+    for (const side of [1, -1]) {
+      const base = d.runoff ?? 8;
+      let w = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const inside = side * k[i] > 1e-6;
+        const rl = inside ? 0.7 / (side * k[i]) - hw : Infinity;
+        w[i] = Math.max(1.0, Math.min(base, rl, clr[i] / 2 - hw - 0.5));
+      }
+      w = smoothCircular(windowMin(w, 4), 2);
+      out.push(Array.from(w, v => hw + v));
+    }
+    return new Track(pts, out[0], out[1], {...d.meta, name: d.name, real: true, halfWidth: hw, country: d.country});
+  }
+
+  // Project point (x, y) onto the centreline searching around segment `seg`. Writes into `o`.
+  project(x, y, seg, o, back = 3, ahead = 10) {
+    const n = this.n;
+    let best = Infinity, bi = seg, bt = 0, bd = 0;
+    for (let k = -back; k <= ahead; k++) {
+      const i = ((seg + k) % n + n) % n;
+      const ax = x - this.px[i], ay = y - this.py[i];
+      let t = ax * this.tx[i] + ay * this.ty[i];
+      t = t < 0 ? 0 : t > this.segLen[i] ? this.segLen[i] : t;
+      const cx = ax - this.tx[i] * t, cy = ay - this.ty[i] * t, d2 = cx * cx + cy * cy;
+      if (d2 < best) { best = d2; bi = i; bt = t; bd = this.tx[i] * ay - this.ty[i] * ax; }
+    }
+    const frac = bt / this.segLen[bi], j = (bi + 1) % n;
+    o.seg = bi; o.s = this.cum[bi] + bt; o.d = bd;
+    o.wl = this.wallL[bi] * (1 - frac) + this.wallL[j] * frac;
+    o.wr = this.wallR[bi] * (1 - frac) + this.wallR[j] * frac;
+    return o;
+  }
+
+  // Nearest segment by global search (for placing cars).
+  locate(x, y) {
+    let best = Infinity, bi = 0;
+    for (let i = 0; i < this.n; i++) { const d = (this.px[i] - x) ** 2 + (this.py[i] - y) ** 2; if (d < best) { best = d; bi = i; } }
+    return bi;
+  }
+
+  // Position and heading at distance s along the lap, lateral offset d.
+  pointAt(s, d = 0) {
+    s %= this.length; if (s < 0) s += this.length;
+    let lo = 0, hi = this.n - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (this.cum[m] <= s) lo = m; else hi = m - 1; }
+    const i = lo, t = s - this.cum[i];
+    return {x: this.px[i] + this.tx[i] * t + this.nx[i] * d, y: this.py[i] + this.ty[i] * t + this.ny[i] * d, heading: this.heading[i], i};
+  }
+
+  // Serializable form (for workers and saving)
+  toData() {
+    return {pts: Array.from({length: this.n}, (_, i) => [this.px[i], this.py[i]]), wallL: Array.from(this.wallL),
+      wallR: Array.from(this.wallR), meta: {...this.meta, name: this.name, seed: this.seed, real: this.real, halfWidth: this.halfWidth}};
+  }
+  static fromSerialized(d) { return new Track(d.pts, d.wallL, d.wallR, d.meta); }
+}

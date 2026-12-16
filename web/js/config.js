@@ -1,0 +1,75 @@
+// Physical constants, car specification, tyre compounds, race settings and teams.
+// Numbers are ballpark F1 values, tuned to feel right rather than to match a real car.
+
+export const G = 9.81;      // gravity (m/s^2)
+export const RHO = 1.225;   // air density (kg/m^3)
+
+export const CAR = Object.freeze({
+  mass: 798.0,            // car + driver, without fuel (kg)
+  iz: 1100.0,             // yaw inertia (kg m^2)
+  a: 1.60,                // CG -> front axle (m)
+  b: 2.00,                // CG -> rear axle (m)
+  wheelbase: 3.60,
+  hCg: 0.30,              // CG height, for longitudinal load transfer (m)
+  length: 5.6,
+  width: 2.0,
+  power: 750e3,           // W
+  maxDriveForce: 16000,
+  maxBrakeForce: 52000,
+  maxSteer: 0.30,         // rad at the wheels
+  steerRate: 2.2,         // rad/s steering actuator speed
+  // Aero. Front and rear wing angles are per-car setup genes (0..1).
+  clfBase: 1.4, clfRange: 1.0,     // front ClA 1.4 .. 2.4
+  clrBase: 2.0, clrRange: 1.0,     // rear ClA 2.0 .. 3.0
+  cdaBase: 0.95, cdaFront: 0.15, cdaRear: 0.35,   // CdA 0.95 .. 1.45
+  mu: 1.75,               // peak tyre friction coefficient
+  rollingResist: 0.012,
+  mfB: 14.0,              // magic formula stiffness, front
+  mfBRear: 17.0,          // stiffer, wider rear tyres
+  mfC: 1.45,
+  rearGripRange: 0.16,    // suspension-balance gene: rear grip x1.00 .. x1.16
+});
+
+export const COMPOUNDS = [
+  {name: 'soft', letter: 'S', grip: 1.000, wearRate: 1.70, tOpt: 95.0, color: '#e62832'},
+  {name: 'medium', letter: 'M', grip: 0.975, wearRate: 1.00, tOpt: 100.0, color: '#fad228'},
+  {name: 'hard', letter: 'H', grip: 0.950, wearRate: 0.60, tOpt: 105.0, color: '#f0f0f0'},
+];
+export const SOFT = 0, MEDIUM = 1, HARD = 2;
+
+export function raceConfig(overrides = {}) {
+  return {
+    mode: 'laps',          // 'laps': finish nLaps fastest; 'time': go furthest in timeLimit
+    nLaps: 5,
+    timeLimit: 300,        // s (hard cap in laps mode, race length in time mode)
+    collisions: true,
+    damageScale: 1.0,      // 0 = indestructible
+    dirtyAir: true,
+    tyreWear: 1.0,         // wear multiplier (races are short, so wear is accelerated)
+    fuelKg: 25,
+    pitstops: true,
+    pitLoss: 20,           // s lost for a stop
+    stewards: true,
+    dt: 1 / 120,           // physics step
+    controlEvery: 6,       // drivers act every N physics steps (20 Hz)
+    stuckTimeout: 6,
+    ...overrides,
+  };
+}
+
+export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+
+export const TEAMS = [
+  {name: 'Vortex', color: '#00a0ff'},
+  {name: 'Apex', color: '#ff7800'},
+  {name: 'Corsa', color: '#dc143c'},
+  {name: 'Falco', color: '#00c878'},
+  {name: 'Nimbus', color: '#a05aff'},
+  {name: 'Strada', color: '#ffd700'},
+  {name: 'Kestrel', color: '#00e6e6'},
+  {name: 'Torque', color: '#ff5ab4'},
+  {name: 'Zenith', color: '#aaaaaa'},
+  {name: 'Brava', color: '#78dc28'},
+];
+
+export const driverName = (team, idx) => TEAMS[team % TEAMS.length].name.slice(0, 3).toUpperCase() + String(idx).padStart(2, '0');
