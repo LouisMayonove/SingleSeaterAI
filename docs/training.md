@@ -165,6 +165,16 @@ trial or practice). The **Autopilot beaten on** tile counts the tracks where it 
 lists them all, the timeline notes big records (up 3 points, or first past 100%), and the
 diagnostics include the list. Runs saved before this rebuild their records from their history.
 
+How far past 100% is realistic: the autopilot told to use more of the car's grip gains only 3-10% in
+a 75 s trial (Monza 103-105%, Baku up to 110%) and gets *slower* on Spa and Silverstone, where it
+starts sliding off; with tyre wear and 25% damage it crashes on Spa and Silverstone even at 85% grip.
+So a pass mark much above 100% may never be reached on some tracks.
+
+**Training settings.** Under the Train controls, *Training settings* changes, for the current run
+straight away (and saved with it): the pass mark of stages 1-2 (85%), the pass mark of Practice
+(90%), how many generations in a row it must be reached (3), and how often the race stage runs a
+time trial (every 4th generation; 0 = never). New runs keep the current values.
+
 **Wall penalty.** In both time-trial stages every m/s of wall impact (the speed into the wall,
 above 2.5 m/s) costs 0.2 points of pace. Without it, stage 1 had a loophole: with no damage, a car
 that never brakes and bounces off the barriers scored 92-103% of the autopilot's pace on Monza and

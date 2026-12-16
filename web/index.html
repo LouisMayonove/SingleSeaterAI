@@ -26,6 +26,15 @@
     <label title="How the drivers of a new run begin. Copying the autopilot: each team starts from a brain trained to imitate the hand-written autopilot, so evolution refines a driver that can already brake and steer. Random: evolution starts from scratch.">New runs start <select id="startChoice"><option value="imitation">copying the autopilot</option><option value="random">from random brains</option></select></label>
     <button id="reset" class="danger">New run</button>
   </section>
+  <details class="settings panel">
+    <summary>Training settings <small>apply to this run straight away, and carry over to new runs</small></summary>
+    <div class="settings-grid">
+      <label title="Stages 1 and 2 of runs from random brains: the median team's best driver must reach this share of the autopilot's pace.">Pass mark, drive and stint <span><input id="setAdvance" type="number" min="50" max="150" step="1"> %</span></label>
+      <label title="Practice, the first stage of runs from autopilot copies. The autopilot uses 78% of the car's grip; a driver that simply uses more grip gains only about 3-10% before it starts sliding, so targets above about 105% may never be reached on some tracks.">Pass mark, Practice <span><input id="setPractice" type="number" min="50" max="150" step="1"> %</span></label>
+      <label title="How many generations in a row the pass mark must be reached. Each generation runs on the next track of the rotation.">Generations in a row <span><input id="setPatience" type="number" min="1" max="20" step="1"></span></label>
+      <label title="In the race stage, every N-th generation is a 75 s time trial instead of races, selected on pace. 0 = never.">Time trial every <span><input id="setTrialEvery" type="number" min="0" max="20" step="1"> race generations</span></label>
+    </div>
+  </details>
 
   <section class="status panel" aria-live="polite">
     <div class="status-top"><h2>What is happening</h2><span id="trendBadge" class="badge"></span></div>

@@ -64,6 +64,30 @@ function renderTimeline() {
   ui.log.innerHTML = events.map(e => `<li class="${e.cls}"><span class="g">${e.session ? e.t.toTimeString().slice(0, 5) : 'gen ' + e.gen}</span>${esc(e.text)}</li>`).join('');
 }
 
+// Training settings the user can change (input id, config key, shown as % or not, range).
+const SETTINGS = [
+  {id: 'setAdvance', key: 'advancePace', pct: true, min: 0.5, max: 1.5, name: 'Pass mark, drive and stint'},
+  {id: 'setPractice', key: 'practicePace', pct: true, min: 0.5, max: 1.5, name: 'Pass mark, Practice'},
+  {id: 'setPatience', key: 'advancePatience', min: 1, max: 20, name: 'Generations in a row'},
+  {id: 'setTrialEvery', key: 'raceTrialEvery', min: 0, max: 20, name: 'Time trial every N race generations'},
+];
+function showSettings() {
+  for (const s of SETTINGS) $(s.id).value = s.pct ? Math.round(100 * trainer.cfg[s.key]) : trainer.cfg[s.key];
+}
+function bindSettings() {
+  for (const s of SETTINGS) $(s.id).onchange = async e => {
+    let v = +e.target.value;
+    if (!Number.isFinite(v)) return showSettings();
+    v = s.pct ? v / 100 : Math.round(v);
+    v = Math.min(s.max, Math.max(s.min, v));
+    trainer.cfg[s.key] = v;
+    showSettings();
+    log(`${s.name}: ${s.pct ? Math.round(100 * v) + '%' : v}.${running ? ' Applies from the next generation.' : ''}`);
+    refreshStats();
+    if (!running) await saveRun(trainer.state());
+  };
+}
+
 // The imitation start: brains trained to copy the autopilot (web/brains/imitation.json, built by
 // tools/imitate.mjs), one per team.
 let imitation = null;
@@ -77,7 +101,9 @@ async function newTrainer(choice, start = ui.startChoice?.value || 'imitation') 
   if (start === 'imitation') {
     try { seeds = await imitationBrains(); } catch (err) { log('Could not load the autopilot copies, starting from random brains: ' + err.message, 'error'); }
   }
-  return new Trainer(trainConfig({seed, poolChoice: choice}), poolFor(choice), seeds);
+  // the training settings carry over from the current run
+  const keep = trainer ? Object.fromEntries(SETTINGS.map(s => [s.key, trainer.cfg[s.key]])) : {};
+  return new Trainer(trainConfig({...keep, seed, poolChoice: choice}), poolFor(choice), seeds);
 }
 const newRunText = t => t.cfg.start === 'imitation'
   ? 'New run: 10 teams of 20 drivers. Each team starts from a brain trained to copy the autopilot (its other drivers are mutated copies), with random car setups.'
@@ -147,6 +173,7 @@ function refreshStatus() {
 
 function refreshStats() {
   const h = trainer.history;
+  showSettings();
   ui.trackChoice.value = trainer.cfg.poolChoice || 'all';
   refreshStatus();
   renderTimeline();
@@ -352,6 +379,7 @@ async function boot() {
     session.length = 0; log(newRunText(trainer));
     refreshStats(); updateControls(); newShow();
   };
+  bindSettings();
   ui.trackChoice.onchange = async () => {
     trainer.cfg.poolChoice = ui.trackChoice.value;
     trainer.pool = poolFor(ui.trackChoice.value);
