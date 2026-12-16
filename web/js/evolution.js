@@ -20,7 +20,7 @@
 import {raceConfig, TEAMS, driverName} from './config.js';
 import {Race} from './race.js';
 import {Autopilot} from './bots.js';
-import {observe, act, initParams, LAYERS, N_PARAMS, OBS_SIZE} from './brain.js';
+import {observe, act, initParams, expandBrain, LAYERS, N_PARAMS, OBS_SIZE} from './brain.js';
 import {Breeder, GENETICS, GENES, IDX, N_GENES, randomGenes} from './genetics.js';
 import {Rng} from './rng.js';
 
@@ -120,7 +120,9 @@ export function runJob(job, getTrack) {
 
 // ------------------------------------------------------------------ the trainer
 export class Trainer {
-  constructor(cfg = trainConfig(), pool = []) {
+  // seedBrains: optional brains to start from (the imitation start): team t's first driver is an
+  // exact copy of seedBrains[t], the others are mutated children of it. Without: random brains.
+  constructor(cfg = trainConfig(), pool = [], seedBrains = null) {
     this.cfg = cfg;
     this.pool = cfg.pool || pool;
     if (!this.pool.length) throw new Error('empty track pool');
@@ -128,6 +130,14 @@ export class Trainer {
     this.rng = new Rng(cfg.seed);
     this.brains = Array.from({length: n}, () => initParams(this.rng));
     this.genes = Array.from({length: n}, () => randomGenes(this.rng));     // fully random cars
+    this.breeder = new Breeder(LAYERS, this.rng, cfg.genetics);
+    if (seedBrains?.length) {
+      cfg.start = 'imitation';
+      for (let i = 0; i < n; i++) {
+        const sb = seedBrains[this.team(i) % seedBrains.length];
+        this.brains[i] = i % cfg.perTeam === 0 ? Float32Array.from(sb) : this.breeder.child(sb, this.genes[i]).brain;
+      }
+    } else cfg.start = cfg.start || 'random';
     this.fitness = new Float64Array(n);
     this.ids = Int32Array.from({length: n}, (_, i) => i);
     this.parents = Array.from({length: n}, () => [-1, -1]);
@@ -139,7 +149,6 @@ export class Trainer {
     this.records = Array.from({length: cfg.teams}, () => ({}));  // each team's best fitness, per track
     this.history = [];
     this.lineage = [];          // per generation: [id, team, parentA, parentB, born, fitness, ...genes]
-    this.breeder = new Breeder(LAYERS, this.rng, cfg.genetics);
   }
   get n() { return this.cfg.teams * this.cfg.perTeam; }
   team(i) { return Math.floor(i / this.cfg.perTeam); }
@@ -157,7 +166,7 @@ export class Trainer {
   static fromState(s) {
     const t = Object.create(Trainer.prototype);
     Object.assign(t, s);
-    t.brains = s.brains.map(b => Float32Array.from(b));
+    t.brains = s.brains.map(b => expandBrain(Float32Array.from(b)));     // older runs: no corner inputs yet
     t.genes = s.genes.map(g => Float32Array.from(g));
     t.fitness = Float64Array.from(s.fitness); t.ids = Int32Array.from(s.ids); t.born = Int32Array.from(s.born);
     t.rng = Rng.fromState(s.rng);

@@ -47,9 +47,10 @@ saved in the browser after every generation, so you can close the page and carry
 * **Races and training** ([docs/training.md](docs/training.md)): laps, pit stops, stewards and
   points; 10 teams of 20 drivers evolving as separate islands; a curriculum from driving alone, to
   managing tyres, to racing with damage that ramps up.
-* **Drivers:** a 65 → 32 → 16 → 2 neural network that steers and works the pedals, plus genes for
+* **Drivers:** a 69 → 32 → 16 → 2 neural network that steers and works the pedals, plus genes for
   the car setup (front and rear wing, brake bias, suspension balance, camber) and the race strategy
-  (stops, when, which compounds). Generation 0 is completely random.
+  (stops, when, which compounds). By default each team's first brains are trained to copy the
+  hand-written autopilot (imitation learning), then evolution takes over; car setups start random.
 
 ## Publishing on GitHub Pages
 

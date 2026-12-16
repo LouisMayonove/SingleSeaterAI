@@ -4,6 +4,7 @@
 
 import {STAGES} from './evolution.js';
 import {TEAMS} from './config.js';
+import {OBS_SIZE} from './brain.js';
 
 const pct = v => Number.isFinite(v) ? (v * 100).toFixed(0) + '%' : '–';
 const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN;
@@ -49,7 +50,9 @@ export function status(trainer) {
   });
   const tr = trend(trainer);
   let headline, meter = null;
-  if (!last) headline = 'A new run: 200 drivers with random brains and random car setups. Press Start training: the first generations will mostly crash or crawl, that is expected.';
+  if (!last) headline = c.start === 'imitation'
+    ? 'A new run: 200 drivers whose brains copy the autopilot (each team from its own copy), with random car setups. Press Start training: they can already drive, a little cautiously, and evolution makes them faster.'
+    : 'A new run: 200 drivers with random brains and random car setups. Press Start training: the first generations will mostly crash or crawl, that is expected.';
   else if (stage !== 'race') {
     const need = c.advancePatience - trainer.goodStreak;
     headline = `Stage ${info.n} of 3, ${info.name.toLowerCase()} (${since} generation${since === 1 ? '' : 's'} so far). The median team's best driver covers ${pct(last.paceTeamMedian)} of the autopilot's distance; `
@@ -98,7 +101,9 @@ export function timeline(trainer, trackName, every = false) {
   let best = -Infinity, bestFin = -Infinity, lastDir = 0, boosted = 0;
   for (const r of trainer.history) {
     if (every) out.push({gen: r.gen, cls: 'gen', text: genLine(r, trackName)});
-    if (r.gen === 0) out.push({gen: 0, cls: 'stage', text: 'Run started: every brain, car setup and strategy is random.'});
+    if (r.gen === 0) out.push({gen: 0, cls: 'stage', text: c.start === 'imitation'
+      ? 'Run started: each team\'s brains copy the autopilot (trained by imitation); car setups and strategies are random.'
+      : 'Run started: every brain, car setup and strategy is random.'});
     const m = r.paceTeamMedian;
     if (m !== undefined) {
       if (m >= best + 0.05 || (best === -Infinity && r.gen > 0)) { best = m; out.push({gen: r.gen, cls: 'record', text: `New best team median pace: ${pct(m)} of autopilot pace (target ${pct(c.advancePace)}).`}); }
@@ -149,6 +154,7 @@ export function diagnostics(trainer, trackName) {
   L.push(`damage: drive 0 (walls only slow the car), stint ${c.stintDamage ?? 0.25}, race adaptive; mutation boost x${c.boostMax} on half the children (no large mutation) after ${c.boostAfter} gens without a team improving on that track and start set; weight sigma ${c.genetics?.weightSigma}; migrants lightly mutated`);
   L.push(`champion sharing: every ${c.championEvery} gens, teams whose best < ${c.championShare} x the champion's fitness (best driver tested 2+ gens) get an exact copy of it`);
   L.push(`race score = 4*distance share + 2 if finished + (0.5*cars beaten + F1 points if classified at 90% of leader) - 1.5*penalties; damage starts ${c.damageStart}, +${c.damageStep} if finished>=${c.finishUp}, -${c.damageBackoff} if finished<${c.finishDown}`);
+  L.push(`start: ${c.start === 'imitation' ? 'brains pre-trained to imitate the autopilot (one per team, teammates mutated copies)' : 'random brains'}; brain inputs ${OBS_SIZE} incl. tightest-corner-ahead in 4 windows to 275 m`);
   L.push(`tracks: ${c.poolChoice || 'all'} (${trainer.pool.length} in rotation, one per generation)`);
   const spans = [];
   for (const r of h) { const s = spans[spans.length - 1]; if (s && s.stage === r.stage) s.to = r.gen; else spans.push({stage: r.stage, from: r.gen, to: r.gen}); }

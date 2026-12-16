@@ -11,10 +11,11 @@ const GROUPS = [
   ['Rivals', l => /^opp/.test(l)],
   ['Race', l => /^(race_progress|laps_to_pit|offtrack)/.test(l)],
   ['Car setup', l => /^setup_/.test(l)],
+  ['Corners ahead', l => /^corner/.test(l)],
 ];
 const nice = l => l.replace(/^preview(\d+)_x$/, 'line $1 m ahead, forward').replace(/^preview(\d+)_y$/, 'line $1 m ahead, sideways')
   .replace(/^width(\d+)$/, 'width $1 m ahead').replace(/^opp(\d)_(\w+)$/, (_, k, f) => `rival ${+k + 1} ${({x: 'ahead', y: 'beside', vx: 'closing', vy: 'sideways speed', present: 'present'})[f]}`)
-  .replace(/^setup_/, 'setup: ').replace(/_/g, ' ');
+  .replace(/^corner(\d+)_(\d+)$/, 'tightest corner $1-$2 m ahead').replace(/^setup_/, 'setup: ').replace(/_/g, ' ');
 
 function fitCanvas(cv) {
   const dpr = window.devicePixelRatio || 1, w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);

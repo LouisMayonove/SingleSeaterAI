@@ -9,6 +9,9 @@ import {SETUP, N_SETUP} from './genetics.js';
 
 export const PREVIEW = [10, 20, 35, 55, 80, 110, 150, 200, 260];   // metres ahead (centreline points)
 export const WIDTH_PREVIEW = [0, 30, 80, 160];                    // metres ahead (track width)
+// tightest corner (largest curvature) in each window ahead, metres; added after the setup inputs so
+// brains from before keep working (their weights from these inputs are zero, see expandBrain)
+export const CORNER_WINDOWS = [[0, 50], [50, 100], [100, 175], [175, 275]];
 export const N_OPP = 3;            // nearest opponents sensed
 export const OPP_RANGE = 80;
 
@@ -22,7 +25,10 @@ export const OBS_LABELS = [
   ...Array.from({length: N_OPP}, (_, k) => ['x', 'y', 'vx', 'vy', 'present'].map(f => `opp${k}_${f}`)).flat(),
   'race_progress', 'laps_to_pit', 'offtrack',
   ...SETUP.map(g => `setup_${g.name}`),          // the driver knows which car it has been given
+  ...CORNER_WINDOWS.map(([a, b]) => `corner${a}_${b}`),
 ];
+// inputs a brain had before the corner inputs existed
+export const OBS_SIZE_V1 = OBS_LABELS.length - CORNER_WINDOWS.length;
 export const OBS_SIZE = OBS_LABELS.length;
 export const HIDDEN = [32, 16];
 export const N_OUT = 2;
@@ -90,9 +96,29 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
     obs[k++] = c.offtrack[i];
     const genes = race.genes[i];
     for (let g = 0; g < N_SETUP; g++) obs[k++] = genes[g] - 0.5;
+    // corners ahead, on a square-root scale like corner speed: 1 = a 40 m radius bend, 2 = 10 m
+    {
+      let j = c.seg[i], ahead = -(c.s[i] - tr.cum[j]), w = 0, mx = 0;
+      while (w < CORNER_WINDOWS.length) {
+        if (ahead >= CORNER_WINDOWS[w][1]) { obs[k++] = Math.min(3, Math.sqrt(mx * 40)); w++; mx = 0; continue; }
+        if (ahead >= CORNER_WINDOWS[w][0]) mx = Math.max(mx, Math.abs(tr.curv[j]));
+        ahead += tr.segLen[j]; j = (j + 1) % tr.n;
+      }
+    }
     for (let q = o; q < k; q++) obs[q] = fin(obs[q]);
   }
   return obs;
+}
+
+// A brain saved before the corner inputs existed: insert zero weights for them, so it drives exactly
+// as before. Other brains are returned unchanged.
+export function expandBrain(p) {
+  const old = OBS_SIZE_V1 * HIDDEN[0] + HIDDEN[0] + HIDDEN[0] * HIDDEN[1] + HIDDEN[1] + HIDDEN[1] * N_OUT + N_OUT;
+  if (p.length !== old) return p;
+  const q = new Float32Array(N_PARAMS);
+  q.set(p.subarray(0, OBS_SIZE_V1 * HIDDEN[0]), 0);               // first layer rows = inputs; new rows stay 0
+  q.set(p.subarray(OBS_SIZE_V1 * HIDDEN[0]), OBS_SIZE * HIDDEN[0]);
+  return q;
 }
 
 // Random network parameters (scaled so early drivers give varied but unsaturated outputs).

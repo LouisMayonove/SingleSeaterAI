@@ -13,6 +13,7 @@ import {TrackView} from './render.js';
 import {LineChart} from './chart.js';
 import {Race} from './race.js';
 import {observe, act, OBS_SIZE} from './brain.js';
+import {unpackBrains} from './imitate.js';
 import {TEAMS, COMPOUNDS} from './config.js';
 import {IDX} from './genetics.js';
 import {status as runStatus, tiles as runTiles, timeline, diagnostics} from './progress.js';
@@ -63,11 +64,24 @@ function renderTimeline() {
   ui.log.innerHTML = events.map(e => `<li class="${e.cls}"><span class="g">${e.session ? e.t.toTimeString().slice(0, 5) : 'gen ' + e.gen}</span>${esc(e.text)}</li>`).join('');
 }
 
-function newTrainer(choice) {
-  const seed = crypto.getRandomValues(new Uint32Array(1))[0] % 1e9;
-  const t = new Trainer(trainConfig({seed, poolChoice: choice}), poolFor(choice));
-  return t;
+// The imitation start: brains trained to copy the autopilot (web/brains/imitation.json, built by
+// tools/imitate.mjs), one per team.
+let imitation = null;
+async function imitationBrains() {
+  if (!imitation) imitation = unpackBrains((await (await fetch('brains/imitation.json')).json()).brains);
+  return imitation;
 }
+async function newTrainer(choice, start = ui.startChoice?.value || 'imitation') {
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0] % 1e9;
+  let seeds = null;
+  if (start === 'imitation') {
+    try { seeds = await imitationBrains(); } catch (err) { log('Could not load the autopilot copies, starting from random brains: ' + err.message, 'error'); }
+  }
+  return new Trainer(trainConfig({seed, poolChoice: choice}), poolFor(choice), seeds);
+}
+const newRunText = t => t.cfg.start === 'imitation'
+  ? 'New run: 10 teams of 20 drivers. Each team starts from a brain trained to copy the autopilot (its other drivers are mutated copies), with random car setups.'
+  : 'New run: 10 teams of 20 drivers with random brains and random car setups.';
 
 // ---------------------------------------------------------------- training loop
 async function trainLoop() {
@@ -172,7 +186,7 @@ function newShow() {
   Object.assign(show, {race, key, stage, gen: trainer.gen, teams: tb.map(i => trainer.team(i)), brains: tb.map(i => trainer.brains[i]),
     obs: new Float32Array(n * OBS_SIZE), out: new Float32Array(2 * n), prev: null, acc: 0, doneAt: 0});
   ui.view.setTrack(tr);
-  ui.showTitle.textContent = trainer.gen === 0 ? `${trackName(key)} · untrained drivers, one per team`
+  ui.showTitle.textContent = trainer.gen === 0 ? `${trackName(key)} · ${trainer.cfg.start === 'imitation' ? 'autopilot copies before evolution' : 'untrained drivers'}, one per team`
     : `${trackName(key)} · best driver of each team after generation ${trainer.gen - 1}`;
   ui.showSub.textContent = stage === 'race' ? `${rc.nLaps}-lap race, damage ${pct(rc.damageScale)}`
     : `${rc.timeLimit} s time trial from ${race.startAt < 1 ? 'the start line' : `${(race.startAt / 1000).toFixed(1)} km into the lap`} (${starts.length > 1 ? `each driver also runs from ${starts.slice(1).map(f => (f * tr.length / 1000).toFixed(1)).join(' & ')} km; ` : ''}the start points move every generation), cars are ghosts${rc.tyreWear ? ', tyres wear' : ''}. A car that makes no progress for ${rc.stuckTimeout} s is stopped where it is.`;
@@ -261,7 +275,7 @@ function drawBoard(order) {
 // ---------------------------------------------------------------- boot
 async function boot() {
   for (const id of ['log', 'progressText', 'progressBar', 'headline', 'trendBadge', 'trendText', 'stepper', 'meter', 'warnings', 'tiles',
-    'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'boardHint', 'clock', 'showTitle', 'showSub']) ui[id] = $(id);
+    'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'importBtn', 'importFile', 'threads', 'trackChoice', 'startChoice', 'board', 'boardHint', 'clock', 'showTitle', 'showSub']) ui[id] = $(id);
   circuits = await (await fetch('tracks/circuits.json')).json();
   setCircuits(circuits);
   $('attribution').textContent = circuits.attribution;
@@ -302,8 +316,8 @@ async function boot() {
 
   let state = null;
   try { state = await loadRun(); } catch (err) { log('Saved runs are unavailable in this browser: ' + err.message, 'error'); }
-  trainer = state ? Trainer.fromState(state) : newTrainer('all');
-  log(state ? `Resumed the saved run at generation ${trainer.gen}.` : 'New run: 10 teams of 20 drivers with random brains and random car setups.');
+  trainer = state ? Trainer.fromState(state) : await newTrainer('all');
+  log(state ? `Resumed the saved run at generation ${trainer.gen}.` : newRunText(trainer));
 
   // optional: a trained run published with the site (web/showcase.json.gz), offered on request
   const showcase = $('showcaseBtn');
@@ -331,9 +345,9 @@ async function boot() {
   ui.reset.onclick = async () => {
     if (Date.now() - armed > 3000) { armed = Date.now(); ui.reset.textContent = 'Click again to discard this run'; setTimeout(() => { ui.reset.textContent = 'New run'; }, 3000); return; }
     armed = 0; ui.reset.textContent = 'New run';
-    trainer = newTrainer(ui.trackChoice.value);
+    trainer = await newTrainer(ui.trackChoice.value);
     await saveRun(trainer.state());
-    session.length = 0; log('New run: 10 teams of 20 drivers with random brains and random car setups.');
+    session.length = 0; log(newRunText(trainer));
     refreshStats(); updateControls(); newShow();
   };
   ui.trackChoice.onchange = async () => {

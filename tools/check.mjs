@@ -160,6 +160,28 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
     `autopilot covers ${refs.map(r => (r / 1000).toFixed(2)).join(' / ')} km from 0 / 50% of Monza`);
 }
 
+// 11. corner inputs (old brains unchanged) and the imitation start
+{
+  const {Rng: R2} = await load('rng.js');
+  const I = await load('imitate.js');
+  const fresh = B.initParams(new R2(9));
+  const oldSize = fresh.length - B.CORNER_WINDOWS.length * B.HIDDEN[0];
+  const old = new Float32Array(oldSize); old.set(fresh.subarray(0, oldSize));   // a brain shaped like before
+  const ex = B.expandBrain(old);
+  // the expanded brain ignores the corner inputs: same output whatever they are
+  const obs = Float32Array.from({length: B.OBS_SIZE}, (_, k) => Math.sin(k)), obs2 = Float32Array.from(obs);
+  obs2.fill(2.5, B.OBS_SIZE_V1);
+  const a1 = Float32Array.from(B.act([ex], obs)), a2 = Float32Array.from(B.act([ex], obs2));
+  const same = ex.length === B.N_PARAMS && a1[0] === a2[0] && a1[1] === a2[1] && B.expandBrain(fresh) === fresh;
+  const file = JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'brains', 'imitation.json'), 'utf8'));
+  const seeds = I.unpackBrains(file.brains);
+  const tr = T.getTrack('real:monza'), paces = I.benchmark(seeds[0], [tr]);
+  const tt = new E.Trainer(E.trainConfig({teams: 3, perTeam: 4, elite: 1}), ['real:monza'], seeds);
+  const seeded = tt.cfg.start === 'imitation' && tt.brains[0].every((v, k) => v === seeds[0][k]) && tt.brains[4].every((v, k) => v === seeds[1][k]) && tt.brains[1].some((v, k) => v !== seeds[0][k]);
+  check('old brains ignore the new corner inputs; imitation brains load, seed the teams and drive', same && file.nParams === B.N_PARAMS && seeds.length >= 10 && seeded && Math.min(...paces) > 0.8,
+    `best copy on Monza from 4 starts: ${paces.map(p => (100 * p).toFixed(0) + '%').join(' ')}`);
+}
+
 // 8. the plain-language progress readout: status, timeline and a bounded diagnostics summary
 {
   const P = await load('progress.js');

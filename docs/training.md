@@ -23,8 +23,8 @@ Implemented in [`web/js/race.js`](../web/js/race.js).
 ## What a driver is
 
 Every driver is a small neural network ([`web/js/brain.js`](../web/js/brain.js)) that is asked 20
-times a second for **steering** and **pedal** (both −1 … 1). It has 65 inputs → 32 → 16 → 2
-neurons (tanh), 2,674 weights.
+times a second for **steering** and **pedal** (both −1 … 1). It has 69 inputs → 32 → 16 → 2
+neurons (tanh), 2,802 weights.
 
 | Inputs | What they are |
 |---|---|
@@ -35,6 +35,13 @@ neurons (tanh), 2,674 weights.
 | Rivals (15) | the three nearest cars: where they are, how fast they are closing, whether they are there |
 | Race (3) | race progress, laps until the planned stop, off track |
 | Car setup (5) | its own setup genes, so a driver can learn to drive the car it was given |
+| Corners ahead (4) | the tightest bend in the next 0-50, 50-100, 100-175 and 175-275 m (square root of curvature: 1 = 40 m radius, 2 = 10 m) |
+
+The corner inputs were added later. The centreline points alone show a short chicane 200 m ahead
+only as a tiny sideways offset, or not at all if it falls between two points, so drivers could not
+tell when to brake from 300 km/h (a brain trained to copy the autopilot steered perfectly but braked a
+second late at Monza). Brains saved before then get zero weights for these inputs when loaded, so
+they drive exactly as before and evolution can start using them.
 
 The Brain tab of the app shows all of this live for any driver in the race.
 
@@ -75,6 +82,29 @@ Implemented in [`web/js/evolution.js`](../web/js/evolution.js).
   two parents; the rest are mutated copies of one.
 * **Tracks:** each generation runs on the next track of the rotation (all 10 real circuits and 6
   generated tracks by default; the app can restrict it to real, generated or one circuit).
+
+### Imitation start
+
+By default a new run does not start from random brains. Each team starts from a brain trained
+beforehand to copy the hand-written autopilot ([`web/js/imitate.js`](../web/js/imitate.js)), and its
+other 19 drivers are mutated copies of it. Car setups and strategies are still random.
+
+* **Behaviour cloning with DAgger.** The autopilot drives ghost cars on every track from random
+  start points, with random car setups and random steering nudges (so it also shows how to get back
+  on line), and every observation is recorded with its steering and pedal. The network is fitted to
+  them by gradient descent (Adam, squared error). Then the student drives itself, mixed with the
+  autopilot less and less (100%, 50%, 20%, 0%, 0% of the time), the autopilot labels whatever
+  situations the student gets into, and the network is refitted on everything.
+* **Cautious braking.** Where the autopilot brakes, too much pedal counts twice as much as too
+  little. A driver that brakes a bit early survives and evolution learns to brake later; one that
+  brakes late crashes.
+* **Best of many.** The result varies a lot with the random seed, so
+  [`tools/imitate.mjs`](../tools/imitate.mjs) trains 24 candidates in parallel, scores each on 7
+  tracks from 4 start points (stage-1 pace with the wall penalty), and keeps the best 10, one per
+  team, in `web/brains/imitation.json`. Rerun it (`npm run imitate`, about 15 minutes) after changing
+  the brain's inputs or size; the self-check fails if the file no longer fits the network.
+
+Next to **New run**, "New runs start from random brains" turns this off.
 
 ### Curriculum
 
