@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SingleSeater AI</title>
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><h1>SingleSeater AI</h1><p>Neural-network drivers teach themselves to race, live in your browser</p></div>
+  <nav><a class="on" href="#train">Train</a></nav>
+</header>
+
+<main>
+  <section class="controls">
+    <button id="start" class="primary">Start training</button>
+    <label>Threads <select id="threads"></select></label>
+    <label>Tracks <select id="trackChoice"></select></label>
+    <div class="progress"><div id="progressBar"></div><span id="progressText">Paused</span></div>
+    <button id="exportBtn">Export run</button>
+    <button id="importBtn">Import run</button><input id="importFile" type="file" accept=".gz,.json,application/json,application/gzip" hidden>
+    <button id="reset" class="danger">New run</button>
+  </section>
+
+  <section class="tiles">
+    <div><span class="k">Generation</span><b id="gen">0</b></div>
+    <div><span class="k">Stage</span><b id="stage">drive</b><small id="stageText"></small></div>
+    <div><span class="k" id="bestLabel">Best pace vs autopilot</span><b id="best">–</b></div>
+    <div><span class="k">Last generation took</span><b id="genTime">–</b></div>
+    <div><span class="k">Drivers born</span><b id="born">0</b></div>
+  </section>
+
+  <section class="live">
+    <div class="stage-wrap">
+      <div class="live-head">
+        <div><h2 id="showTitle">Live</h2><p id="showSub" class="muted"></p></div>
+        <div class="seg">
+          <button data-cam="fit" class="on">Whole track</button><button data-cam="follow">Follow</button>
+        </div>
+        <div class="seg">
+          <button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="8">8×</button>
+        </div>
+        <button id="nextShow">Next</button>
+      </div>
+      <canvas id="race"></canvas>
+    </div>
+    <aside class="board-wrap">
+      <div class="board-head"><h2>Standings</h2><span id="clock" class="muted"></span></div>
+      <table class="board"><tbody id="board"></tbody></table>
+      <p class="hint muted">Click a driver to follow them. Scroll to zoom while following.</p>
+    </aside>
+  </section>
+
+  <section class="charts">
+    <div id="paceChart"></div>
+    <div id="raceChart"></div>
+    <div id="outcomeChart"></div>
+  </section>
+
+  <section class="log-wrap">
+    <h2>Log</h2>
+    <ul id="log"></ul>
+  </section>
+</main>
+
+<footer>
+  <p><span id="attribution"></span>. Generated tracks, physics and drivers: SingleSeater AI.</p>
+  <p>Training runs entirely in this browser and is saved here after every generation; nothing is uploaded.</p>
+</footer>
+</body>
+</html>
