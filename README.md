@@ -48,8 +48,10 @@ saved in the browser after every generation, so you can close the page and carry
   width varies along the lap, using OpenStreetMap width data where it exists.
 * **Races and training** ([docs/training.md](docs/training.md)): laps, pit stops, stewards and
   points; 10 teams of 20 drivers evolving as separate islands; a curriculum from driving alone, to
-  managing tyres, to racing with damage that follows how many cars finish; time trials from start
-  points that rotate round the lap; a wall penalty; champion sharing between teams.
+  managing tyres, to racing with damage that follows how many cars finish (runs from autopilot copies
+  skip straight to practice with tyres and damage); time trials from start points that rotate round
+  the lap, also every 4th race generation; a wall penalty; champion sharing between teams; per-track
+  records against the autopilot, which can be beaten.
 * **Drivers:** a 69 → 32 → 16 → 2 neural network that steers and works the pedals, plus genes for
   the car setup (front and rear wing, brake bias, suspension balance, camber) and the race strategy
   (stops, when, which compounds). By default each team's first brains are trained to copy the

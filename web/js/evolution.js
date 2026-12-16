@@ -60,6 +60,12 @@ export function trainConfig(o = {}) {
     // stage 2 falls back to stage 1 if its team median stays below fallBackShare x the target for
     // fallBackGens generations (drivers that cannot cope with damage relearn without it)
     fallBackShare: 0.5, fallBackGens: 20,
+    // runs that start from autopilot copies skip stage 1: they begin in Practice (the stint stage)
+    // and must reach practicePace to move on to racing
+    practicePace: 0.9,
+    // in the race stage every raceTrialEvery-th generation is a 75 s time trial instead, so raw pace
+    // stays under selection (race scores are relative and can reward being equally slow)
+    raceTrialEvery: 4,
     rotateStart: true, startPoints: 8, startsPerGen: 2,   // each generation: 2 opposite points   // 8 start points, k/8 of the way round the lap
     trialChunk: 50,             // cars per time-trial job
     seed: 0,
@@ -143,7 +149,8 @@ export class Trainer {
     this.parents = Array.from({length: n}, () => [-1, -1]);
     this.born = new Int32Array(n);
     this.nextId = n;
-    this.gen = 0; this.stage = 'drive'; this.stageGen = 0; this.goodStreak = 0; this.lowStreak = 0;
+    this.gen = 0; this.stage = this.stages()[0]; this.stageGen = 0; this.goodStreak = 0; this.lowStreak = 0;
+    this.paceRecords = {};      // per track: the best single-driver pace ever (share of the autopilot's)
     this.damage = cfg.damageStart;    // race stage damage, adjusted to how many cars finish
     this.stale = new Array(cfg.teams).fill(0);                   // generations since each team's best improved
     this.records = Array.from({length: cfg.teams}, () => ({}));  // each team's best fitness, per track
@@ -151,6 +158,15 @@ export class Trainer {
     this.lineage = [];          // per generation: [id, team, parentA, parentB, born, fitness, ...genes]
   }
   get n() { return this.cfg.teams * this.cfg.perTeam; }
+  // The stages of this run: runs from autopilot copies skip learning to drive.
+  stages() { return this.cfg.start === 'imitation' ? ['stint', 'race'] : STAGES; }
+  // The pace the median team must reach to leave the current stage.
+  target() { return this.cfg.start === 'imitation' && this.stage === 'stint' ? (this.cfg.practicePace ?? 0.9) : this.cfg.advancePace; }
+  // What generation gen runs: the stage itself, or in the race stage now and then a time trial.
+  genKind() {
+    const e = this.cfg.raceTrialEvery;
+    return this.stage !== 'race' ? this.stage : e && this.stageGen % e === e - 1 ? 'drive' : 'race';
+  }
   team(i) { return Math.floor(i / this.cfg.perTeam); }
   name(i) { return driverName(this.team(i), i % this.cfg.perTeam); }
   trackFor(k) { return this.pool[k % this.pool.length]; }
@@ -160,7 +176,7 @@ export class Trainer {
     return {version: 1, cfg: this.cfg, pool: this.pool, brains: this.brains, genes: this.genes,
       fitness: this.fitness, ids: this.ids, parents: this.parents, born: this.born, nextId: this.nextId,
       gen: this.gen, stage: this.stage, stageGen: this.stageGen, goodStreak: this.goodStreak, lowStreak: this.lowStreak, damage: this.damage,
-      stale: this.stale, records: this.records,
+      stale: this.stale, records: this.records, paceRecords: this.paceRecords,
       history: this.history, lineage: this.lineage, rng: this.rng.state()};
   }
   static fromState(s) {
@@ -176,6 +192,10 @@ export class Trainer {
     for (const k of ['maxGensDrive', 'maxGensStint', 'damageRampGens']) delete t.cfg[k];
     if (t.cfg.boostMax > 2) t.cfg.boostMax = 2;           // runs saved with the old x4 boost
     if (!t.stale) { t.stale = new Array(t.cfg.teams).fill(0); t.records = Array.from({length: t.cfg.teams}, () => ({})); }
+    if (!t.paceRecords) {                                 // older runs: rebuild the track records from the history
+      t.paceRecords = {};
+      for (const r of t.history) if (r.paceBest !== undefined && r.track) t.paceRecords[r.track] = Math.max(t.paceRecords[r.track] ?? -Infinity, +r.paceBest.toFixed(3));
+    }
     if (t.damage === undefined) t.damage = t.stage === 'race' ? Math.min(1, 0.25 + 0.75 * t.stageGen / 30) : t.cfg.damageStart;
     delete t.version;
     return t;
@@ -183,9 +203,9 @@ export class Trainer {
 
   // ---------------- plan a generation
   jobs() {
-    const c = this.cfg, n = this.n, rc = stageRaceConfig(this.stage, c, this.damage);
+    const c = this.cfg, n = this.n, kind = this.genKind(), rc = stageRaceConfig(kind, c, this.damage);
     const jobs = [];
-    if (this.stage !== 'race') {
+    if (kind !== 'race') {
       const track = this.trackFor(this.gen);
       for (let a = 0; a < n; a += c.trialChunk) {
         const idx = Array.from({length: Math.min(c.trialChunk, n - a)}, (_, k) => a + k);
@@ -212,10 +232,11 @@ export class Trainer {
 
   // ---------------- score the results, record, breed the next generation
   complete(results, seconds = 0) {
-    const c = this.cfg, n = this.n, stage = this.stage;
+    const c = this.cfg, n = this.n, stage = this.stage, kind = this.genKind();
     const fit = new Float64Array(n), stats = {};
     let pace = null;
-    if (stage !== 'race') {
+    if (stage === 'race' && kind !== 'race') stats.trial = kind;       // a time trial during the race stage
+    if (kind !== 'race') {
       // a driver's pace is the mean over this generation's start points
       pace = new Float64Array(n);
       const runs = new Float64Array(n), starts = new Set();
@@ -259,15 +280,17 @@ export class Trainer {
     if (pace) {
       const tb = Array.from({length: T}, (_, t) => Math.max(...pace.slice(t * P, (t + 1) * P))).sort((a, b) => a - b);
       rec.paceBest = Math.max(...pace); rec.paceTeamMedian = tb[T >> 1];
+      const prev = this.paceRecords[stats.track], v = +rec.paceBest.toFixed(3);
+      if (prev === undefined || v > prev) { this.paceRecords[stats.track] = v; rec.record = {pace: v, prev: prev ?? null}; }
     }
     this.history.push(rec);
     this.lineage.push({gen: this.gen, drivers: Array.from({length: n}, (_, i) => [this.ids[i], this.team(i), ...this.parents[i],
       this.born[i], +fit[i].toFixed(4), ...Array.from(this.genes[i], v => +v.toFixed(3))])});
-    this.trackStagnation(teamBest, stage === 'race' ? stats.track : `${stats.track}@${stats.starts.join('+')}`, rec);
+    this.trackStagnation(teamBest, kind === 'race' ? stats.track : `${kind}:${stats.track}@${stats.starts.join('+')}`, rec);
     const shared = this.evolve(fit);
     if (shared) rec.champion = shared;
     this.gen++; this.stageGen++;
-    if (stage === 'race') this.adjustDamage(rec);
+    if (kind === 'race') this.adjustDamage(rec);
     this.maybeAdvance(rec);
     return rec;
   }
@@ -377,10 +400,11 @@ export class Trainer {
   maybeAdvance(rec) {
     const c = this.cfg;
     if (this.stage === 'race' || rec.paceTeamMedian === undefined) return;
-    this.goodStreak = rec.paceTeamMedian >= c.advancePace ? this.goodStreak + 1 : 0;
-    this.lowStreak = this.stage === 'stint' && rec.paceTeamMedian < (c.fallBackShare ?? 0.5) * c.advancePace ? (this.lowStreak || 0) + 1 : 0;
+    const st = this.stages(), canFall = st.includes('drive');
+    this.goodStreak = rec.paceTeamMedian >= this.target() ? this.goodStreak + 1 : 0;
+    this.lowStreak = canFall && this.stage === 'stint' && rec.paceTeamMedian < (c.fallBackShare ?? 0.5) * c.advancePace ? (this.lowStreak || 0) + 1 : 0;
     if (this.goodStreak >= c.advancePatience) {
-      this.setStage(STAGES[STAGES.indexOf(this.stage) + 1]);
+      this.setStage(st[st.indexOf(this.stage) + 1]);
       rec.advanced = this.stage;
     } else if (c.fallBackGens && this.lowStreak >= c.fallBackGens) {
       this.setStage('drive');

@@ -16,7 +16,7 @@ import {observe, act, OBS_SIZE} from './brain.js';
 import {unpackBrains} from './imitate.js';
 import {TEAMS, COMPOUNDS} from './config.js';
 import {IDX} from './genetics.js';
-import {status as runStatus, tiles as runTiles, timeline, diagnostics} from './progress.js';
+import {status as runStatus, tiles as runTiles, timeline, diagnostics, stageInfo} from './progress.js';
 import * as tracksTab from './tabs/tracks.js';
 import * as physicsTab from './tabs/physics.js';
 import * as brainTab from './tabs/brain.js';
@@ -154,12 +154,14 @@ function refreshStats() {
   const bands = [];
   for (const r of h) {
     const b = bands[bands.length - 1];
-    if (b && b.label === r.stage) b.to = r.gen; else bands.push({from: r.gen, to: r.gen, label: r.stage, alt: bands.length % 2 === 1});
+    const label = stageInfo(trainer, r.stage).short;
+    if (b && b.label === label) b.to = r.gen; else bands.push({from: r.gen, to: r.gen, label, alt: bands.length % 2 === 1});
   }
-  const target = trainer.cfg.advancePace;
-  ui.paceChart.update(h.filter(r => r.paceBest !== undefined).map(r => ({x: r.gen, a: r.paceBest, b: r.paceTeamMedian, t: target, note: trackName(r.track)})), bands);
-  ui.outcomeChart.update(h.filter(r => r.stage === 'race').map(r => ({x: r.gen, a: r.finished, b: r.dnf, d: r.damage, note: trackName(r.track)})), []);
-  ui.raceChart.update(h.filter(r => r.stage === 'race').map(r => ({x: r.gen, a: r.best, b: r.median, note: trackName(r.track)})), []);
+  // the dashed line: the stage's target (Practice 90%, otherwise 85%); in the race stage, the autopilot itself
+  const c = trainer.cfg, target = r => r.trial ? 1 : c.start === 'imitation' && r.stage === 'stint' ? (c.practicePace ?? 0.9) : c.advancePace;
+  ui.paceChart.update(h.filter(r => r.paceBest !== undefined).map(r => ({x: r.gen, a: r.paceBest, b: r.paceTeamMedian, t: target(r), note: trackName(r.track) + (r.trial ? ' (pace trial)' : '')})), bands);
+  ui.outcomeChart.update(h.filter(r => r.stage === 'race' && !r.trial).map(r => ({x: r.gen, a: r.finished, b: r.dnf, d: r.damage, note: trackName(r.track)})), []);
+  ui.raceChart.update(h.filter(r => r.stage === 'race' && !r.trial).map(r => ({x: r.gen, a: r.best, b: r.median, note: trackName(r.track)})), []);
 }
 
 function updateControls() {
@@ -176,7 +178,7 @@ const show = {race: null, speed: 1, acc: 0, last: 0, doneAt: 0, focus: -1, lbAt:
 const ctx = {get trainer() { return trainer; }, get circuits() { return circuits; }, show, trackName, getTrack, frameHooks: []};
 
 function newShow() {
-  const tb = trainer.teamBests(), stage = trainer.stage;
+  const tb = trainer.teamBests(), stage = trainer.genKind();     // in the race stage, every 4th generation is a time trial
   const key = trainer.trackFor(trainer.gen), tr = getTrack(key);
   const rc = stageRaceConfig(stage, trainer.cfg, trainer.damage);
   const n = tb.length, K = stage === 'race' ? n : 1;

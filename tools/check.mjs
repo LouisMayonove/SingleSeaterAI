@@ -182,6 +182,28 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
     `best copy on Monza from 4 starts: ${paces.map(p => (100 * p).toFixed(0) + '%').join(' ')}`);
 }
 
+// 12. runs from autopilot copies: Practice -> Race; race-stage time trials; track records
+{
+  const I = await load('imitate.js'), PR = await load('progress.js');
+  const file = JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'brains', 'imitation.json'), 'utf8'));
+  const tt = new E.Trainer(E.trainConfig({teams: 2, perTeam: 4, elite: 1}), ['real:monza'], I.unpackBrains(file.brains));
+  const startsIn = tt.stage, two = tt.stages().join('>');
+  const step = v => { const r = {paceTeamMedian: v}; tt.stageGen++; tt.maybeAdvance(r); return r; };
+  for (let g = 0; g < 25; g++) step(0.1);                                   // no fall-back: there is no drive stage
+  const stayed = tt.stage === 'stint';
+  [0.88, 0.91, 0.91, 0.91].forEach(step);                                    // 88% is not enough, 90% three times is
+  const passed = tt.stage === 'race';
+  const kinds = Array.from({length: 8}, (_, k) => { tt.stageGen = k; return tt.genKind(); }).join();
+  tt.stageGen = 3; tt.damage = 0.5;
+  const jobs = tt.jobs(), rec = tt.complete(jobs.map(j => E.runJob(j, T.getTrack)));
+  const ok = startsIn === 'stint' && two === 'stint>race' && stayed && passed && kinds === 'race,race,race,drive,race,race,race,drive'
+    && jobs.every(j => j.kind === 'trial') && rec.trial === 'drive' && tt.damage === 0.5 && tt.paceRecords['real:monza'] === +rec.paceBest.toFixed(3);
+  const st = PR.status(tt), tl = PR.tiles(tt), dg = PR.diagnostics(tt, k => k);
+  check('autopilot-copy runs: Practice (90%) then Race; every 4th race generation is a time trial; track records kept',
+    ok && st.steps.length === 2 && tl.some(t => t.k === 'Autopilot beaten on') && dg.includes('track records'),
+    `${two}, kinds ${kinds}, Monza record ${(100 * tt.paceRecords['real:monza']).toFixed(0)}%`);
+}
+
 // 8. the plain-language progress readout: status, timeline and a bounded diagnostics summary
 {
   const P = await load('progress.js');

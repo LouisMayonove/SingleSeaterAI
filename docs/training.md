@@ -133,6 +133,13 @@ other 19 drivers are mutated copies of it. Car setups and strategies are still r
   copied almost perfectly (99-100% when the autopilot works the pedal); braking is the hard part. Rerun it (`npm run imitate`, about 9 minutes on 8 threads) after changing
   the brain's inputs or size; the self-check fails if the file no longer fits the network.
 
+**Curriculum for these runs.** The copies already pass stage 1's target (about 88% on Monza), so
+these runs skip it: they begin with **Practice** (the stint stage: 200 s, tyre wear, 25% damage, two
+rotating start points), which they leave when the median team's best reaches **90%** of autopilot
+pace (instead of 85%) three generations running, and then race. There is no fall-back, since there is
+no drive stage to fall back to. The copies were only ever shown solo driving on fresh tyres, so wear,
+damage, tight tracks like Monaco, rivals, setups and strategy are all still to learn.
+
 The **New runs start** choice next to **New run** picks "copying the autopilot" (default) or "from
 random brains". Runs saved before this existed are unaffected.
 
@@ -142,7 +149,21 @@ random brains". Runs saved before this existed are unaffected.
 |---|---|---|---|
 | 1 · Drive | every car alone on track for 75 s, twice (from two opposite start points), cars are ghosts, no tyre wear, **no damage** (a wall hit only costs speed) | distance covered ÷ the autopilot's distance from the same point, minus the wall penalty, averaged over both runs (−0.1 for crashing) | the median team's best reaches 85% of autopilot pace 3 generations running |
 | 2 · Stint | 200 s alone, twice, with tyre wear and 25% damage | same | same (falls back to stage 1 if it stays under 42.5%) |
-| 3 · Race | two 3-lap races per generation, every grid holds 2 drivers of every team | 4 × share of the race distance covered, +2 for finishing, and for classified cars ½ per car beaten + points; −1.5 per penalty | – |
+| 3 · Race | two 3-lap races per generation, every grid holds 2 drivers of every team; every 4th generation a 75 s time trial (as in stage 1) instead | 4 × share of the race distance covered, +2 for finishing, and for classified cars ½ per car beaten + points; −1.5 per penalty (time trials: pace) | – |
+
+Runs that start from autopilot copies use two stages: Practice (the stint stage, passed at 90%) and
+Race; see [Imitation start](#imitation-start).
+
+**Time trials during racing.** Race scores are relative (beating the other cars), so a field that is
+equally slow can still score well and raw pace can stall. Every 4th generation of the race stage is
+therefore a 75 s time trial (two rotating start points, wall penalty), selected on pace. Damage only
+adjusts after real races.
+
+**Track records: beating the autopilot.** The autopilot drives at 78% of the car's grip, so 100% is
+not a ceiling. For every track the run keeps the best single-driver pace ever reached (from any time
+trial or practice). The **Autopilot beaten on** tile counts the tracks where it is above 100% and
+lists them all, the timeline notes big records (up 3 points, or first past 100%), and the
+diagnostics include the list. Runs saved before this rebuild their records from their history.
 
 **Wall penalty.** In both time-trial stages every m/s of wall impact (the speed into the wall,
 above 2.5 m/s) costs 0.2 points of pace. Without it, stage 1 had a loophole: with no damage, a car
