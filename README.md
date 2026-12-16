@@ -1,8 +1,9 @@
 # SingleSeaterAI
 
 Neural-network drivers that teach themselves to race F1-style cars in a 2D top-down physics
-simulation, entirely in your browser. They start out crashing at the first corner and evolve,
-generation by generation, into drivers that manage tyres, use the slipstream, plan pit stops and
+simulation, entirely in your browser. They start as rough copies of a hand-written autopilot (or,
+if you choose, as random networks that crash at the first corner) and evolve, generation by
+generation, into drivers that manage tyres, use the slipstream, plan pit stops and
 overtake without taking each other out. Their car setups and race strategies evolve with them.
 
 They race on generated tracks and on ten real circuits imported from OpenStreetMap: Monza,
@@ -24,14 +25,15 @@ saved in the browser after every generation, so you can close the page and carry
 | Command | What it does |
 |---|---|
 | `npm run serve` | Serves the app on http://localhost:8000 |
-| `npm run check` | Self-check of the engine: tracks, autopilot, determinism, brain, genetics, trainer (a few seconds) |
+| `npm run check` | Self-check of the engine: tracks, autopilot, determinism, brain, genetics, trainer, imitation brains (a few seconds) |
+| `npm run imitate` | Rebuilds the imitation start, `web/brains/imitation.json` (about 9 minutes; only needed after changing the brain) |
 | `npm run tracks` | Re-imports the real circuits from OpenStreetMap into `web/tracks/circuits.json` |
 
 ## The app
 
 | Tab | What it shows |
 |---|---|
-| Train | Start / pause, which tracks, how many threads; the live race of each team's best driver with timing board; pace, setup and race charts; export and import of runs |
+| Train | Start / pause, which tracks, how many threads, how new runs start; what is happening in plain words; the live race of each team's best driver with timing board; pace, setup and race charts; a timeline and a diagnostics summary to paste into an AI assistant; export and import of runs |
 | Tracks | Every circuit: map, ideal lap, corners, width along the lap and where the width data came from |
 | Physics | Downforce, wing trade-offs, aero balance, corner speed, tyre grip, compounds, wear, dirty air and damage, computed from the simulation's own constants |
 | Brain | Pick a driver: what it sees, its network firing, its decision and every input, live |
@@ -46,7 +48,8 @@ saved in the browser after every generation, so you can close the page and carry
   width varies along the lap, using OpenStreetMap width data where it exists.
 * **Races and training** ([docs/training.md](docs/training.md)): laps, pit stops, stewards and
   points; 10 teams of 20 drivers evolving as separate islands; a curriculum from driving alone, to
-  managing tyres, to racing with damage that ramps up.
+  managing tyres, to racing with damage that follows how many cars finish; time trials from start
+  points that rotate round the lap; a wall penalty; champion sharing between teams.
 * **Drivers:** a 69 → 32 → 16 → 2 neural network that steers and works the pedals, plus genes for
   the car setup (front and rear wing, brake bias, suspension balance, camber) and the race strategy
   (stops, when, which compounds). By default each team's first brains are trained to copy the
@@ -64,9 +67,10 @@ To give visitors a trained run to look at, export one from the app and commit it
 ## Layout
 
 ```
-web/            the app: index.html, css/, js/ (engine, trainer, UI), tracks/circuits.json
+web/            the app: index.html, css/, js/ (engine, trainer, UI), tracks/circuits.json,
+                brains/imitation.json (the imitation start)
 web/js/tabs/    the Tracks, Physics, Brain and Genetics tabs
-tools/          serve.mjs, check.mjs, fetch-tracks.mjs (OpenStreetMap import)
+tools/          serve.mjs, check.mjs, fetch-tracks.mjs (OpenStreetMap import), imitate.mjs
 docs/           physics, tracks, races and training
 ```
 

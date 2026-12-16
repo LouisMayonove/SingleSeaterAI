@@ -125,7 +125,7 @@ export function init(root, ctx) {
     for (const n of nodes) {
       const [x, y] = pos(n), w = colW - 24;
       if (!n.d) {
-        s += `<text class="axis" x="${x + 4}" y="${y}" dominant-baseline="middle">${n.kind === 'random' ? 'random genes and brain (generation 0)' : 'single parent: a mutated copy'}</text>`;
+        s += `<text class="axis" x="${x + 4}" y="${y}" dominant-baseline="middle">${n.kind === 'random' ? (ctx.trainer.cfg.start === 'imitation' ? 'generation 0: random genes, brain copying the autopilot' : 'random genes and brain (generation 0)') : 'single parent: a mutated copy'}</text>`;
         continue;
       }
       const d = n.d, known = d[1] >= 0, tm = known ? TEAMS[d[1] % TEAMS.length] : null;

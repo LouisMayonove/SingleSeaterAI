@@ -53,10 +53,11 @@ Every driver has a genome of three chromosomes ([`web/js/genetics.js`](../web/js
 |---|---|
 | Setup | front wing angle, rear wing angle, brake bias (50–66% front), suspension balance, camber |
 | Strategy | one or two stops, when to stop (15–85% of the race), the compound for each stint |
-| Brain | all 2,674 weights of the network |
+| Brain | all 2,802 weights of the network |
 
-Setup and strategy genes are numbers between 0 and 1, decoded when the car is built. **Generation 0
-is completely random**: random brains, random setups, random strategies.
+Setup and strategy genes are numbers between 0 and 1, decoded when the car is built. In generation 0
+setups and strategies are random. Brains are either copies of the autopilot (the default, see
+[Imitation start](#imitation-start)) or random.
 
 A child of two parents:
 
@@ -66,7 +67,7 @@ A child of two parents:
   are passed on whole;
 * is then **mutated**: each gene has a 15% chance of a small nudge (σ = 0.07) and a 2% chance of a
   brand-new random value; every brain weight gets gaussian noise (σ = 0.03, or 0.12 for one child in
-  five).
+  five). For scale: the weights themselves are typically 0.12-0.24.
 
 Every driver has an id and its parents' ids, so the app can draw the family tree of any driver.
 
@@ -75,13 +76,37 @@ Every driver has an id and its parents' ids, so the app can draw the family tree
 Implemented in [`web/js/evolution.js`](../web/js/evolution.js).
 
 * **Teams as islands.** 10 teams of 20 drivers evolve separately, so different driving styles,
-  setups and strategies survive instead of everyone converging on one answer. Every 15 generations
-  a team may adopt a mutated child of another team's best driver.
+  setups and strategies survive instead of everyone converging on one answer. Teams share good
+  drivers in two ways (below): champion sharing and migration.
 * **Each generation:** every driver is scored; the 3 best of each team survive unchanged; the other
   17 are children of parents picked by tournament (best of 3 random teammates). 70% of children have
   two parents; the rest are mutated copies of one.
 * **Tracks:** each generation runs on the next track of the rotation (all 10 real circuits and 6
   generated tracks by default; the app can restrict it to real, generated or one circuit).
+* **No learning within a life.** A driver's brain never changes while it drives; all learning is
+  selection plus variation across generations (and, before the run, the imitation start).
+
+### How teams share
+
+**Champion sharing.** Every 10 generations the champion, the best driver that has been tested for at
+least 2 generations, is copied exactly (no mutation) into every team whose best driver scores below
+80% of the champion. The copy replaces one of the team's children. The team's own selection decides:
+if the copy is better it survives and breeds; if not, it disappears. Teams close to the leader keep
+their own lineage, so different styles survive. In the Genetics tab the copy appears as a child of
+the champion.
+
+**Migration.** Every 15 generations each team has a 30% chance of taking a lightly mutated child
+(normal mutation only) of another team's best driver.
+
+### Mutation size
+
+**Stagnation boost.** If a team's best driver has not beaten the team's record on the current track
+(and the same pair of trial start points) for 20 generations, half of its children get brain
+mutations twice as large; the other half keep normal mutations so fine-tuning goes on. A boosted
+child never also gets the large mutation. It goes back to normal as soon as the team improves. The
+status panel and the timeline say when this is on. (It used to reach 4×, on every child, on top of
+the large mutation: noise 2-4 times the size of the weights, which turned children into random
+networks and made the median fall.)
 
 ### Imitation start
 
@@ -101,17 +126,22 @@ other 19 drivers are mutated copies of it. Car setups and strategies are still r
 * **Best of many.** The result varies a lot with the random seed, so
   [`tools/imitate.mjs`](../tools/imitate.mjs) trains 24 candidates in parallel, scores each on 7
   tracks from 4 start points (stage-1 pace with the wall penalty), and keeps the best 10, one per
-  team, in `web/brains/imitation.json`. Rerun it (`npm run imitate`, about 15 minutes) after changing
+  team, in `web/brains/imitation.json`.
+* **How good they are** (pace as a share of the autopilot's, 4 start points per track): Monza 61-99%
+  per brain (about 88% on average); Spa, Silverstone, Baku and the generated tracks mostly 70-100%;
+  Monaco poor (most runs fail: its very tight, slow corners are hard to copy). Steering alone is
+  copied almost perfectly (99-100% when the autopilot works the pedal); braking is the hard part. Rerun it (`npm run imitate`, about 9 minutes on 8 threads) after changing
   the brain's inputs or size; the self-check fails if the file no longer fits the network.
 
-Next to **New run**, "New runs start from random brains" turns this off.
+The **New runs start** choice next to **New run** picks "copying the autopilot" (default) or "from
+random brains". Runs saved before this existed are unaffected.
 
 ### Curriculum
 
 | Stage | What runs | Fitness | Moves on when |
 |---|---|---|---|
-| 1 · Drive | every car alone on track for 75 s, cars are ghosts, no tyre wear, **no damage** (a wall hit only costs speed) | distance covered ÷ the autopilot's distance (−0.1 for crashing) | the median team's best reaches 85% of autopilot pace 3 generations running |
-| 2 · Stint | 200 s alone with tyre wear and 25% damage | same | same |
+| 1 · Drive | every car alone on track for 75 s, twice (from two opposite start points), cars are ghosts, no tyre wear, **no damage** (a wall hit only costs speed) | distance covered ÷ the autopilot's distance from the same point, minus the wall penalty, averaged over both runs (−0.1 for crashing) | the median team's best reaches 85% of autopilot pace 3 generations running |
+| 2 · Stint | 200 s alone, twice, with tyre wear and 25% damage | same | same (falls back to stage 1 if it stays under 42.5%) |
 | 3 · Race | two 3-lap races per generation, every grid holds 2 drivers of every team | 4 × share of the race distance covered, +2 for finishing, and for classified cars ½ per car beaten + points; −1.5 per penalty | – |
 
 **Wall penalty.** In both time-trial stages every m/s of wall impact (the speed into the wall,
@@ -139,24 +169,6 @@ counts as good only if it drives well on both halves of the lap. The autopilot b
 the same points, so pace stays comparable. Races always start on the real start/finish line.
 Generations take about twice as long as with one run.
 
-**Stagnation boost.** If a team's best driver has not beaten the team's record on the current track
-(and the same pair of trial start points) for 20 generations, half of its children get brain
-mutations twice as large; the other half keep normal mutations so fine-tuning goes on. A boosted
-child never also gets the large mutation. It goes back to normal as soon as the team improves. The
-status panel and the timeline say when this is on. (It used to reach 4×, on every child, on top of
-the large mutation: noise 2-4 times the size of the weights, which turned children into random
-networks and made the median fall.)
-
-**Champion sharing.** Every 10 generations the champion, the best driver that has been tested for at
-least 2 generations, is copied exactly (no mutation) into every team whose best driver scores below
-80% of the champion. The copy replaces one of the team's children. The team's own selection decides:
-if the copy is better it survives and breeds; if not, it disappears. Teams close to the leader keep
-their own lineage, so different styles survive. In the Genetics tab the copy appears as a child of
-the champion.
-
-**Migration.** Every 15 generations each team has a 30% chance of taking a lightly mutated child
-(normal mutation only) of another team's best driver.
-
 There is **no time limit** on the first two stages: drivers only start racing once they can drive.
 If a stage runs for 100 generations without passing, the log says so (and again every 100), so a
 run that has stopped improving is visible on the pace chart.
@@ -183,9 +195,10 @@ page replays the best driver of every team on the current training track.
 At the top of the Train tab, **What is happening** says in plain words which stage the run is in,
 how close it is to the next one (a bar against the target, and how many of the required generations
 in a row it has managed), and whether it is improving: the average of the key number over the last
-full track rotation compared with the rotation before. The tiles below explain every number. The
-**Timeline** lists milestones (stage passed, new records, damage turning up or down, a stage running
-long), read from the saved history so it survives a reload; tick *Show every generation* for one
+full track rotation compared with the rotation before. The tiles below explain every number (including wall impact per car, whose penalty is part of the
+pace), and the live view says where the trials start. The **Timeline** lists milestones (stage passed
+or fallen back, new records, teams on the mutation boost, champion shares, damage turning up or down,
+a stage running long), read from the saved history so it survives a reload; tick *Show every generation* for one
 line per generation. **Copy diagnostics for an AI** copies a short text summary of the run
 (settings, stage history, sampled key numbers, the last 8 generations, milestones; about 1-2k
 tokens however long the run) to paste into an AI assistant. It is built by
