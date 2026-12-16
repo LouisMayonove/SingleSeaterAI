@@ -33,6 +33,15 @@ Then open `viewer/index.html` in a browser (double-clicking it works, no server 
 | Brain | A driver's network firing in real time, what the driver sees, and every input value |
 | Training | Fitness, pace and each team's evolved wing level over the generations |
 
+## Publishing on GitHub Pages
+
+`.github/workflows/pages.yml` publishes the viewer on every push to `main` (or when run by hand from
+the Actions tab). It runs the simulation on GitHub's servers to generate `data.js`, so no generated
+files need committing. One-time setup: **Settings → Pages → Source: GitHub Actions**.
+
+To show trained drivers on the published page, copy a run's `latest.npz` and `history.jsonl` into a
+`showcase/` folder and commit it. The workflow then replays those drivers and fills the Training tab.
+
 ## How it works
 
 * **Physics** (`physics.py`): bicycle model with magic-formula tyres, downforce and drag that grow
