@@ -101,4 +101,5 @@ the app.
 | `physics.md` | How the car is simulated |
 | `tracks.md` | How tracks are generated and how real circuits are imported |
 | `training.md` | Race rules, what a driver is, how the teams learn (PPO), what the experiments showed, the experiment tools |
+| `status.md` | Hand-off: what has been built, the latest results, the Monaco diagnosis and the next steps; how to set up on another computer |
 | `files.md` | This map of the project |

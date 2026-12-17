@@ -1,0 +1,146 @@
+# Status and hand-off (17 December 2026)
+
+Where the project stands: what has been built, what the experiments showed, and what to do next.
+Everything described here is committed on `dev` and `main`. See [files.md](files.md) for the purpose
+of every file, [training.md](training.md) for how training works, [physics.md](physics.md) and
+[tracks.md](tracks.md) for the simulation.
+
+## Setting up on another computer
+
+```
+git clone https://github.com/LouisMayonove/SingleSeaterAI.git
+cd SingleSeaterAI
+git checkout dev
+node tools/check.mjs          # 8 self-checks, all should pass (Node 18 or later; 24 used so far)
+npm run serve                 # app at http://localhost:8000/, viewer at /experiments/viewer.html
+```
+
+No build step and no dependencies to install. Helper Python scripts are run with `uv`.
+
+**Not in git** (ignored, so they stay on the old computer unless copied by hand):
+
+* `experiments/logs/*.log` and `experiments/checkpoints/*.json`: the experiment logs and saved
+  drivers. Copy the two folders across if you want the viewer to show the old runs. The
+  checkpoints of runs before `reverse-long` cannot be replayed with today's code anyway (different
+  number of inputs or outputs).
+* The run trained in the browser is stored in that browser's IndexedDB. It was made with an older
+  set of inputs, so the app refuses it now; start a fresh run.
+
+## Running experiments
+
+```
+node experiments/ppo-drive.mjs '{"name":"my-run","tracks":["all"],"evalTracks":["real:monza","real:monaco","real:spa","gen:1002"],"iterations":600,"evalEvery":10}'
+```
+
+* Uses the app's training settings (`teamsConfig()` in `web/js/rl/teams.js`) unless the JSON
+  overrides them (`"env": {...}`, `"ppo": {...}`, `"envs"`, `"steps"`, `"seed"`).
+* Writes `experiments/logs/<name>.log` (one line per update, a timed run every `evalEvery` updates)
+  and `experiments/checkpoints/<name>.json` (the latest driver).
+* The quoting above is for bash (Git Bash). In PowerShell, put the JSON in a file or escape the
+  double quotes.
+* One run uses one CPU core and takes about 25 minutes for 600 updates. On a machine with more
+  cores, run several in parallel (different seeds or settings) to compare variants.
+* Watch runs live in the viewer (`/experiments/viewer.html`): charts, latest timed run, and a
+  replay of the latest driver with an overlay of what it sees.
+* `node experiments/runoff-test.mjs <run name>` drives a saved driver (no training) on the
+  generated tracks rebuilt narrower and with less run-off. Log: `experiments/logs/runoff-test.log`.
+
+## What was built in this round of work
+
+**Learning**
+* PPO from scratch ([`web/js/rl/ppo.js`](../web/js/rl/ppo.js)): Gaussian policy, separate critic,
+  GAE, clipped objective, Adam (state saved), running input normalisation, KL early stop. Network
+  103 → 32 → 32 → 3.
+* The app trains 10 teams, each with its own driver and car setup. Every round: practice on random
+  tracks of the pool, one learning update, then a **timed run** from the real start line (2 laps or
+  300 s, no noise). Measures: distance before stopping, then lap times; track records per track.
+  The old genetic algorithm and the hand-written autopilot are gone (a test driver remains only in
+  the self-checks, `tools/testdriver.mjs`).
+* Reward: 0.05 × metres of progress, − 0.3 × wall impact (m/s above 2.5), − 0.05 per decision below
+  3 m/s, − 5 when the episode ends stuck. 10 decisions a second.
+* Practice starts: a quarter on the real start line from standstill; of the rest, 60 % **rolling
+  starts** (30–100 % of the corner-limited speed there, random line across the inner 60 % of the
+  track, nose up to ~7° off), the others from standstill at a random point.
+
+**Physics**
+* Steering lock 0.42 rad (turning circle about 8 m; was 0.30 rad, 11.6 m, which made Monaco's 7.7 m
+  hairpin impossible).
+* Run-off surfaces per side and point: tarmac (75 % grip), grass (50 %, slides), gravel (55 %, stops
+  the car). The surface is judged **under each wheel**; each axle gets the mean grip of its wheels.
+* **Reverse is a separate control**: it engages only after the reverse request is held above 0.5 for
+  1 s at a standstill. Braking never reverses.
+
+**Tracks**
+* Generated tracks get 1–2 teardrop hairpins (drawn 5.5–25 m; the tightest measure 7.4 m, just under
+  Monaco) and 1–3 chicanes (10–40 m). The pool is 10 real circuits + 10 generated (`gen:1000` to
+  `gen:1009`).
+
+**What the driver sees** (103 inputs, [`web/js/brain.js`](../web/js/brain.js)): motion and whether it
+is in reverse; offset from the centre, distance to each edge and wall, surface under each wheel,
+angle to the track; the centreline at 10 points up to 300 m ahead; on each side at 0, 30, 80, 160 and
+300 m ahead the track edge, the wall and the run-off surface; the tightest corner in four windows up
+to 300 m; tyres, damage, rivals (unused while alone), race, car setup.
+
+**Tools**
+* Experiments viewer: runs grouped into running / finished / stopped, timed-run chart as share of a
+  lap (100 % = one lap), replay with a smoothed overlay of what the driver sees (distances drawn
+  along the track normal).
+* `docs/files.md` describes every file.
+
+## Results
+
+Final timed run of each long experiment (start line, no noise, 2 laps at most; lap times, or where
+it stopped):
+
+| Run | What changed | Monza | Monaco | Spa | Generated |
+|---|---|---|---|---|---|
+| `defaults-long` (500 updates) | steering lock 0.30 | 1:43.00 / 1:40.15 | stop 1.20 km | stop 1.21 km | #1001 1:15.05 / 1:14.10 |
+| `lock042-long` (500) | lock 0.42 | 1:50.75 / 1:46.65 | stop 1.22 km | 2:25.55 / 2:21.90 | #1001 1:20.15 / 1:23.30 |
+| `hairpins-long` (600) | + hairpins and chicanes on generated tracks | 1:48.20 / 1:45.65 | stop 1.20 km | 2:24.75 / 2:24.05 | #1005 stop 1.59 km |
+| `wheels-long` (stopped at 276) | + run-off surfaces, per-wheel surface, 300 m sight | 1:50.90 | stop 1.20 km | 2:28.80 / 2:28.85 | #1005 stop 1.58 km |
+| `reverse-long` (600) | + rolling starts, 7 m hairpins, reverse as its own control | 1:47.70 | stop 1.08 km | 2:26.70 / 2:26.45 | #1002 1:43.50 |
+
+Drivers lap the open circuits reliably (Monza, Spa, generated tracks with hairpins down to 7.4 m),
+but **never Monaco**.
+
+## The Monaco diagnosis
+
+1. **Not the hairpin.** With the latest driver, the car brakes to a standstill on a straight at
+   1.08 km, centred, with no wall contact, and holds the brake until the 6 s stuck limit. Started
+   from standstill at 1.20 or 1.35 km it does not move at all; same around 2.8 km. Pushed to 40 km/h
+   by hand, it brakes to a stop again within about 34 m. In 60 noisy practice attempts from 1.0 km,
+   all 60 stopped within about 50 m.
+2. **Not the tight run-off.** `runoff-test.mjs` on the 10 generated tracks: with run-off reduced to
+   0 m (wall at the track edge) the driver still laps 9 of 10 at the normal 14 m width.
+3. **It is the width.** Narrowed to Monaco's 8 m, the same tracks are lapped 1 of 10 times even with
+   generous run-off, and most stops happen with no wall contact. Nearly every training track is
+   13–14 m wide; only Monaco (7.5–8 m) and parts of Baku are narrow, so the driver has never learnt
+   to drive a narrow track and brakes to a stop when its width inputs say "narrow".
+4. Loose end: a copy of Monaco widened to 13 m still stopped at 1.19 km, so the driver may also have
+   memorised "stop here" on that stretch of Monaco. Width is clearly the main cause.
+
+## Next steps
+
+In order of priority:
+
+1. **Variable track width on generated tracks** (proposed, not done): each generated track gets its
+   own width, about 7.5–15 m, varying along the lap; some get street-circuit run-off (walls 0–2 m
+   from the edge). Then a long run, and `runoff-test.mjs` on the new driver to check narrow tracks it
+   has never seen. Expectation: Monaco gets lapped.
+2. **Practice starts just before the hardest corners** (proposed, not done): e.g. a share of
+   episodes starting within 150 m before corners tighter than 15 m, so rare hard cases get practised.
+3. **Steering sawing**: at 230 km/h on Monza's straight the steering swung between −0.89 and +1.00.
+   Possible remedies: a small cost on steering changes, or lower exploration noise on steering.
+   Check whether it remains after the width change.
+4. **Track limits**: tarmac run-off has 75 % grip, so drivers may learn to run wide on purpose.
+   Watch for it; if it happens, add a rule (e.g. a cost for all four wheels off).
+5. **Rivals by distance along the track**: the 3 nearest rivals are picked by straight-line
+   distance, so on a hairpin a car on the other leg counts as near. Fix before racing with traffic
+   (no change in the number of inputs).
+6. **Left/right edges**: today's tracks are symmetric about the centreline, so the left and right
+   edge inputs are equal. They only become useful if tracks get asymmetric widths.
+7. **Later plan**: curriculum (tyre wear and damage, then traffic), a racing league with Elo
+   ratings, and a settings panel in the app.
+
+With a more powerful computer: run variants in parallel (e.g. width ranges, seeds), and consider
+more practice cars per update (`"envs"`) or a larger network once the width problem is solved.
