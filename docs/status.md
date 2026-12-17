@@ -1,7 +1,7 @@
 # Status and hand-off (17 December 2026)
 
 Where the project stands: what has been built, what the experiments showed, and what to do next.
-Everything described here is committed on `dev` and `main`. See [files.md](files.md) for the purpose
+Everything described here is committed on `main` (the only branch). See [files.md](files.md) for the purpose
 of every file, [training.md](training.md) for how training works, [physics.md](physics.md) and
 [tracks.md](tracks.md) for the simulation.
 
@@ -10,7 +10,6 @@ of every file, [training.md](training.md) for how training works, [physics.md](p
 ```
 git clone https://github.com/LouisMayonove/SingleSeaterAI.git
 cd SingleSeaterAI
-git checkout dev
 node tools/check.mjs          # 8 self-checks, all should pass (Node 18 or later; 24 used so far)
 npm run serve                 # app at http://localhost:8000/, viewer at /experiments/viewer.html
 ```
