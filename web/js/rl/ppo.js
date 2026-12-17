@@ -92,7 +92,8 @@ export class RunningNorm {
 }
 
 export const PPO_DEFAULTS = {
-  hidden: [64, 64], lr: 3e-4, gamma: 0.99, lam: 0.95, clip: 0.2, epochs: 6, minibatch: 256,
+  hidden: [64, 64], vfHidden: null, lr: 3e-4,           // vfHidden: the critic's hidden layers (null: same as the policy's)
+  gamma: 0.99, lam: 0.95, clip: 0.2, epochs: 6, minibatch: 256,
   entCoef: 0, vfCoef: 0.5, maxGradNorm: 0.5, logStdInit: -0.5, logStdMin: -3, targetKL: 0.03,
 };
 
@@ -102,7 +103,7 @@ export class PPO {
     const c = this.cfg, rng = this.rng = new Rng(seed);
     this.obsSize = obsSize; this.actSize = actSize;
     this.pi = new MLP([obsSize, ...c.hidden, actSize], rng, 0.01);
-    this.vf = new MLP([obsSize, ...c.hidden, 1], rng, 1);
+    this.vf = new MLP([obsSize, ...(c.vfHidden ?? c.hidden), 1], rng, 1);
     this.logStd = new Float64Array(actSize).fill(c.logStdInit);
     this.norm = new RunningNorm(obsSize);
     this.optPi = new Adam(this.pi.n + actSize, c.lr);
