@@ -130,7 +130,7 @@ overtake into a braking zone.
 
 ## Track surface and walls
 
-* Track width varies along the lap (see [tracks.md](tracks.md)): generated tracks are 14 m wide,
+* Track width varies along the lap (see [tracks.md](tracks.md)): generated tracks 7.5–15 m,
   real circuits use OpenStreetMap widths where they exist (Baku 7.5–15 m, Monaco 7.5–9 m). There
   are 1 m kerbs, then run-off until the barrier: tarmac, grass or gravel, which changes along the lap
   (see [tracks.md](tracks.md)). The run-off varies around

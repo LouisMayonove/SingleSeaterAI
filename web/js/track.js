@@ -21,6 +21,11 @@ const HAIRPIN_R = [5.5, 25];             // drawn radius; measured about 1 m wid
 const CHICANE_R = [10, 40];
 const FAR_SEPARATION = 220.0;
 const MIN_CLEARANCE = 2 * HALF_WIDTH + 12.0;
+// Width of generated tracks (full width, m): each track gets its own range inside these bounds and
+// changes width every 150-600 m, like real circuits (Monaco 7.5-9 m, most circuits 12-15 m).
+const GEN_WIDTH = [7.5, 15];
+const STREET_SHARE = 0.4;               // share of generated tracks with street run-off: walls 0-2 m from the edge, tarmac
+const STREET_RUNOFF = [0, 2];
 
 // ------------------------------------------------------------------ geometry helpers (arrays of [x, y])
 function catmullRomClosed(ctrl, samples = 40) {
@@ -140,6 +145,19 @@ function turtle(steps) {
 }
 const DEG = Math.PI / 180;
 // Teardrop hairpin to one side: turn out, a leg, the hairpin (radius r), a leg, turn back.
+// Half-width per point of a generated track: stretches of 150-600 m, each at the narrowest or widest
+// width of the track's range or in between, blended over about 60 m. The narrowest width leans towards
+// Monaco's, which the drivers otherwise never meet.
+function widthProfile(n, rng) {
+  const lo = GEN_WIDTH[0] + 3.5 * rng.random() ** 2, hi = Math.min(GEN_WIDTH[1], lo + rng.uniform(2, 6)), w = new Float64Array(n);
+  for (let i = 0; i < n;) {
+    const len = Math.round(rng.uniform(150, 600) / SPACING), u = rng.random();
+    const v = (u < 0.3 ? lo : u < 0.6 ? hi : rng.uniform(lo, hi)) / 2;
+    for (let q = 0; q < len && i < n; q++) w[i++] = v;
+  }
+  return smoothCircular(w, 7);
+}
+
 function hairpin(rng, side) {
   const r = rng.uniform(...HAIRPIN_R), a = rng.uniform(15, 35), th = rng.uniform(10, 30) * DEG, D = rng.uniform(25, 70);
   return {r, pts: turtle([{r: a, a: side * (90 * DEG - th)}, {line: D}, {r, a: -side * (180 * DEG - 2 * th)}, {line: D}, {r: a, a: side * (90 * DEG - th)}])};
@@ -246,8 +264,11 @@ export class Track {
       if (Math.min(...clr) < MIN_CLEARANCE) continue;
       if (rng.random() < 0.5) { pts.reverse(); clr = clr.reverse(); }
       [pts, clr] = Track.placeStart(pts, clr);
-      const [wl, wr] = Track.walls(pts, Float64Array.from(clearance(pts, 40), (v, i) => Math.min(v, clr[i])), rng);
-      return new Track(pts, wl, wr, {seed, name: `Track ${seed}`});
+      // width and street run-off from their own generator, so the layout of a seed does not depend on them
+      const wrng = new Rng(seed * 7919 + 29), street = wrng.random() < STREET_SHARE, hw = widthProfile(pts.length, wrng);
+      const [wl, wr] = Track.walls(pts, Float64Array.from(clearance(pts, 40), (v, i) => Math.min(v, clr[i])), rng, hw,
+        ...(street ? STREET_RUNOFF : []));
+      return new Track(pts, wl, wr, {seed, name: `Track ${seed}`, widths: Array.from(hw), street});
     }
     throw new Error('could not generate a valid track');
   }
@@ -265,7 +286,8 @@ export class Track {
     return [roll(pts), Float64Array.from(roll(Array.from(clr)))];
   }
 
-  static walls(pts, clr, rng, runoffMin = 3, runoffMax = 19) {
+  // Distance from the centreline to the wall on each side; hw: half-width per point.
+  static walls(pts, clr, rng, hw, runoffMin = 3, runoffMax = 19) {
     const n = pts.length, L = n * SPACING, k = curvature(pts), out = [];
     for (const side of [1, -1]) {
       const noise = new Float64Array(n);
@@ -277,13 +299,13 @@ export class Track {
       let limit = new Float64Array(n);
       for (let i = 0; i < n; i++) {
         const inside = side * k[i] > 1e-6;
-        const rl = inside ? 0.7 / (side * k[i]) - HALF_WIDTH : Infinity;
-        limit[i] = Math.min(rl, clr[i] / 2 - HALF_WIDTH - 1);
+        const rl = inside ? 0.7 / (side * k[i]) - hw[i] : Infinity;
+        limit[i] = Math.min(rl, clr[i] / 2 - hw[i] - 1);
       }
       limit = windowMin(limit, 8);
-      runoff = runoff.map((v, i) => Math.max(1.5, Math.min(v, limit[i])));
+      runoff = runoff.map((v, i) => Math.max(Math.min(1.5, runoffMin), Math.min(v, limit[i])));
       runoff = smoothCircular(windowMin(runoff, 2), 3);
-      out.push(runoff.map(v => HALF_WIDTH + v));
+      out.push(runoff.map((v, i) => hw[i] + v));
     }
     return out;
   }

@@ -137,16 +137,44 @@ but **never Monaco**.
 4. Loose end: a copy of Monaco widened to 13 m still stopped at 1.19 km, so the driver may also have
    memorised "stop here" on that stretch of Monaco. Width is clearly the main cause.
 
+## Variable track width (17 December 2026)
+
+Generated tracks now get their own width, 7.5–15 m, changing along the lap; 40% get street run-off
+(walls 0–2 m from the edge, tarmac). The layouts are unchanged. See [tracks.md](tracks.md).
+
+Three 600-update runs on the new computer, same settings and timed tracks (11 min each, three at
+once): `base-long` (the code before the change, seed 1), `width-long` (seed 1) and `width-long-s2`
+(seed 2). Final timed run:
+
+| Run | Monza | Monaco | Spa | Baku |
+|---|---|---|---|---|
+| `base-long` | 1:46.85 / 1:42.85 | stop 1.12 km | 2:27.10 / 2:28.40 | 2:16.55 / 2:12.50 |
+| `width-long` | 1:52.95 / 1:46.65 | stop 1.24 km | 2:46.05 / 2:28.40 | 2:10.45 / 2:09.40 |
+| `width-long-s2` | 1:53.50 / 1:49.15 | stop 1.21 km | 2:29.45 / 2:26.85 | 2:12.25 / 2:10.00 |
+
+* **Narrow tracks are solved in general.** `runoff-test.mjs` on the generated tracks rebuilt 8 m
+  wide (run-off as generated): `base-long` laps 0 of 10, `width-long` 7 of 10. On the tracks at their
+  own new widths: 3 of 10 against 8 of 10.
+* **Walls:** the width drivers hit the walls far less on the real circuits (wall impact in the last
+  timed run, Monza / Spa / Baku: 40 / 7 / 4 against 72 / 123 / 147), at the cost of 3–6 s per lap
+  on Monza.
+* **Monaco is still not lapped.** The drivers now get past the 17 m corner at 1.11 km where the old
+  driver stopped, and stop at 1.21–1.24 km, just before the Loews hairpin (8 m radius at 1.24 km,
+  on a 7.5 m wide stretch). The one lap of Monaco in all 180 timed runs was at update 30 of
+  `width-long-s2`, bouncing along the walls (wall 568), and never again.
+* Logs: `experiments/logs/{base,width}-long*.log`; runoff-test results in
+  `experiments/logs/runoff-test-{width,base}-long.txt` (not committed).
+
 ## Next steps
 
 In order of priority:
 
-1. **Variable track width on generated tracks** (proposed, not done): each generated track gets its
-   own width, about 7.5–15 m, varying along the lap; some get street-circuit run-off (walls 0–2 m
-   from the edge). Then a long run, and `runoff-test.mjs` on the new driver to check narrow tracks it
-   has never seen. Expectation: Monaco gets lapped.
-2. **Practice starts just before the hardest corners** (proposed, not done): e.g. a share of
+1. **Practice starts just before the hardest corners** (proposed, not done): e.g. a share of
    episodes starting within 150 m before corners tighter than 15 m, so rare hard cases get practised.
+   Now the first priority: with variable widths, drivers reach Monaco's hairpin and stop in front of
+   it (see "Variable track width" below). Generated hairpins can be just as tight, but the tightest
+   ones rarely come up in practice, and on a narrow stretch even more rarely.
+2. **Variable track width on generated tracks**: done (17 December 2026), see below.
 3. **Steering sawing**: at 230 km/h on Monza's straight the steering swung between −0.89 and +1.00.
    Possible remedies: a small cost on steering changes, or lower exploration noise on steering.
    Check whether it remains after the width change.

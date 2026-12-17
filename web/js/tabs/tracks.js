@@ -41,7 +41,7 @@ export function init(root, ctx) {
     detail.querySelector('h2').textContent = ctx.trackName(key);
     detail.querySelector('.sub').textContent = real
       ? `${meta.country} · real circuit from OpenStreetMap · official lap ${(meta.officialLength / 1000).toFixed(3)} km`
-      : `Generated from seed ${tr.seed}`;
+      : `Generated from seed ${tr.seed}${tr.meta.street ? ' · street circuit: walls close to the track' : ''}`;
     const kv = [['Length', `${(tr.length / 1000).toFixed(3)} km`], ['Corners', s.corners], ['Tightest corner radius', `${s.radius.toFixed(0)} m`], ['Longest straight', `${(s.straight / 1000).toFixed(2)} km`],
       ['Track width', s.wMin === s.wMax ? `${s.wMin.toFixed(1)} m` : `${s.wMin.toFixed(1)} – ${s.wMax.toFixed(1)} m`], ['Narrowest run-off', `${s.runoffMin.toFixed(1)} m`],
       ['Training rotation', ctx.trainer.pool.includes(key) ? 'Yes' : 'No']];

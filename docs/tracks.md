@@ -23,8 +23,22 @@ the extreme case):
 A feature is only kept if the track stays clear of itself. The generator then rejects layouts where
 two parts of the track come too close, puts the start line on the longest straight, and gives each
 side a run-off that varies around the lap (3–19 m, less on the inside of tight corners and between
-the legs of a hairpin). Generated tracks are 14 m wide. The training pool uses 10 of them
-(`gen:1000` to `gen:1009`) alongside the 10 real circuits.
+the legs of a hairpin).
+
+**Width.** Each generated track has its own range of widths, between 7.5 m (Monaco's narrowest) and
+15 m. Its narrowest width leans towards the narrow end, and the range spans 2–6 m. The lap is cut
+into stretches of 150–600 m. Each stretch is at the narrowest width, the widest, or somewhere in
+between, and the changes are blended over about 60 m, like the OpenStreetMap widths of real
+circuits. Without this every generated track was 14 m wide, and drivers that had only seen 13–14 m
+tracks braked to a stop on Monaco's 8 m (see [status.md](status.md)).
+
+**Street circuits.** 40% of generated tracks get street run-off: walls 0–2 m from the track edge,
+tarmac all round, like Monaco and Baku.
+
+Width and street run-off come from their own random generator, so a seed's layout is the same as
+before they were added. The training pool uses 10 generated tracks (`gen:1000` to `gen:1009`)
+alongside the 10 real circuits. Their narrowest widths are 7.5–10.9 m (seven of them reach 8.3 m or
+less). Three of them, `gen:1001`, `gen:1002` and `gen:1008`, are street circuits.
 
 ## Run-off surfaces
 
