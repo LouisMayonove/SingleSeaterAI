@@ -4,22 +4,25 @@
 import {CAR, COMPOUNDS} from './config.js';
 import {SETUP, N_SETUP} from './setup.js';
 
-export const PREVIEW = [10, 20, 35, 55, 80, 110, 150, 200, 260];   // metres ahead (centreline points)
-export const WIDTH_PREVIEW = [0, 30, 80, 160];                    // metres ahead (track width)
+export const PREVIEW = [10, 20, 35, 55, 80, 110, 150, 200, 260, 300];   // metres ahead (centreline points)
+// metres ahead where the driver is told, on each side, the track edge, the wall and the run-off surface
+export const SIDE_PREVIEW = [0, 30, 80, 160, 300];
+export const SIDE_FIELDS = ['edge_left', 'edge_right', 'wall_left', 'wall_right', 'runoff_left', 'runoff_right'];
 // tightest corner (largest curvature) in each window ahead, metres
-export const CORNER_WINDOWS = [[0, 50], [50, 100], [100, 175], [175, 275]];
+export const CORNER_WINDOWS = [[0, 50], [50, 100], [100, 175], [175, 300]];
 export const N_OPP = 3;            // nearest opponents sensed
 export const OPP_RANGE = 80;
 
 export const OBS_LABELS = [
-  'speed', 'lateral_speed', 'yaw_rate', 'steer_angle', 'track_offset', 'room_left', 'room_right',
+  'speed', 'lateral_speed', 'yaw_rate', 'steer_angle',
+  'track_offset', 'edge_left', 'edge_right', 'room_left', 'room_right', 'surface',
   'heading_sin', 'heading_cos',
   ...PREVIEW.flatMap(d => [`preview${d}_x`, `preview${d}_y`]),
-  ...WIDTH_PREVIEW.map(d => `width${d}`),
+  ...SIDE_PREVIEW.flatMap(d => SIDE_FIELDS.map(f => `ahead${d}_${f}`)),
   'wear_front', 'wear_rear', 'temp_front', 'temp_rear', 'compound',
   'dmg_wing', 'dmg_floor', 'puncture', 'dmg_susp', 'dirty_air', 'slipstream',
   ...Array.from({length: N_OPP}, (_, k) => ['x', 'y', 'vx', 'vy', 'present'].map(f => `opp${k}_${f}`)).flat(),
-  'race_progress', 'laps_to_pit', 'offtrack',
+  'race_progress', 'laps_to_pit',
   ...SETUP.map(g => `setup_${g.name}`),          // the driver knows which car it has been given
   ...CORNER_WINDOWS.map(([a, b]) => `corner${a}_${b}`),
 ];
@@ -39,15 +42,26 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
     let k = o;
     const cy = Math.cos(c.yaw[i]), sy = Math.sin(c.yaw[i]), hw = c.hw[i] || tr.halfWidth;
     obs[k++] = c.vx[i] / 90; obs[k++] = c.vy[i] / 10; obs[k++] = c.r[i] / 1.5;
-    obs[k++] = c.delta[i] / CAR.maxSteer; obs[k++] = c.d[i] / hw;
+    obs[k++] = c.delta[i] / CAR.maxSteer;
+    // where the car is across the track: offset, distance to each edge (negative = beyond it) and wall,
+    // and the surface under it (0 track or kerb, then 1/3 tarmac, 2/3 grass, 1 gravel run-off)
+    obs[k++] = c.d[i] / hw; obs[k++] = (hw - c.d[i]) / 10; obs[k++] = (hw + c.d[i]) / 10;
     obs[k++] = (c.wallL[i] - c.d[i]) / 20; obs[k++] = (c.wallR[i] + c.d[i]) / 20;
+    obs[k++] = c.surf[i] / 3;
     const he = wrap(c.yaw[i] - tr.heading[c.seg[i]]);
     obs[k++] = Math.sin(he); obs[k++] = Math.cos(he);
     for (const d of PREVIEW) {
       const p = tr.pointAt(c.s[i] + d), dx = p.x - c.x[i], dy = p.y - c.y[i];
       obs[k++] = (dx * cy + dy * sy) / d; obs[k++] = (-dx * sy + dy * cy) / d;
     }
-    for (const d of WIDTH_PREVIEW) obs[k++] = (tr.hw[tr.pointAt(c.s[i] + d).i] - 6.5) / 2;   // 0 = a 13 m track
+    // each side ahead, from the centreline: track edge, wall, run-off surface (0 tarmac, 0.5 grass, 1 gravel).
+    // Today's tracks are symmetric, so the left and right edges are equal; walls and run-off differ.
+    for (const d of SIDE_PREVIEW) {
+      const j = tr.pointAt(c.s[i] + d).i;
+      obs[k++] = tr.hw[j] / 10; obs[k++] = tr.hw[j] / 10;
+      obs[k++] = tr.wallL[j] / 20; obs[k++] = tr.wallR[j] / 20;
+      obs[k++] = tr.surfL[j] / 2; obs[k++] = tr.surfR[j] / 2;
+    }
     const cmp = COMPOUNDS[c.compound[i]];
     obs[k++] = c.wearF[i]; obs[k++] = c.wearR[i];
     obs[k++] = (c.tempF[i] - cmp.tOpt) / 30; obs[k++] = (c.tempR[i] - cmp.tOpt) / 30;
@@ -83,7 +97,6 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
     k += N_OPP * 5;
     obs[k++] = clip(race.progress[i] / total, 0, 1);
     obs[k++] = Math.min(race.lapsToPit(i), 5) / 5;
-    obs[k++] = c.offtrack[i];
     const genes = race.genes[i];
     for (let g = 0; g < N_SETUP; g++) obs[k++] = genes[g] - 0.5;
     // corners ahead, on a square-root scale like corner speed: 1 = a 40 m radius bend, 2 = 10 m

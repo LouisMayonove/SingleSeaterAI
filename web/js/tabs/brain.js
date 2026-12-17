@@ -1,20 +1,22 @@
 // Brain tab: the selected team's driver in the live run - what it sees, its network firing, its decisions.
-import {OBS_LABELS, OBS_SIZE, PREVIEW, WIDTH_PREVIEW, N_OPP} from '../brain.js';
+import {OBS_LABELS, OBS_SIZE, PREVIEW, SIDE_PREVIEW, N_OPP} from '../brain.js';
 import {TEAMS} from '../config.js';
 import {diverging, SLOTS} from './colors.js';
 
 const GROUPS = [
-  ['Motion', l => /^(speed|lateral_speed|yaw_rate|steer_angle|track_offset|room_|heading_)/.test(l)],
-  ['Track ahead', l => /^(preview|width)/.test(l)],
+  ['Motion', l => /^(speed|lateral_speed|yaw_rate|steer_angle)/.test(l)],
+  ['Where the car is', l => /^(track_offset|edge_|room_|surface|heading_)/.test(l)],
+  ['Track ahead', l => /^preview/.test(l)],
+  ['Edges, walls & run-off ahead', l => /^ahead/.test(l)],
   ['Tyres', l => /^(wear_|temp_|compound)/.test(l)],
   ['Damage & air', l => /^(dmg_|puncture|dirty_air|slipstream)/.test(l)],
   ['Rivals', l => /^opp/.test(l)],
-  ['Race', l => /^(race_progress|laps_to_pit|offtrack)/.test(l)],
+  ['Race', l => /^(race_progress|laps_to_pit)/.test(l)],
   ['Car setup', l => /^setup_/.test(l)],
   ['Corners ahead', l => /^corner/.test(l)],
 ];
 const nice = l => l.replace(/^preview(\d+)_x$/, 'line $1 m ahead, forward').replace(/^preview(\d+)_y$/, 'line $1 m ahead, sideways')
-  .replace(/^width(\d+)$/, 'width $1 m ahead').replace(/^opp(\d)_(\w+)$/, (_, k, f) => `rival ${+k + 1} ${({x: 'ahead', y: 'beside', vx: 'closing', vy: 'sideways speed', present: 'present'})[f]}`)
+  .replace(/^ahead(\d+)_(\w+)_(left|right)$/, '$2 $3, $1 m ahead').replace(/^room_/, 'wall ').replace(/^opp(\d)_(\w+)$/, (_, k, f) => `rival ${+k + 1} ${({x: 'ahead', y: 'beside', vx: 'closing', vy: 'sideways speed', present: 'present'})[f]}`)
   .replace(/^corner(\d+)_(\d+)$/, 'tightest corner $1-$2 m ahead').replace(/^setup_/, 'setup: ').replace(/_/g, ' ');
 
 // The driver's network on one observation: inputs (normalised as the network sees them), hidden
@@ -51,12 +53,13 @@ export function init(root, ctx) {
   function drawSee(o, c, i) {
     const dpr = fitCanvas(see), g = see.getContext('2d'), W = see.width, H = see.height;
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#16201a'; g.fillRect(0, 0, W, H);
-    const s = H * 0.88 / 270, cx = W / 2, cy = H - 30 * dpr;
+    const s = H * 0.88 / 310, cx = W / 2, cy = H - 30 * dpr;
     const P = (fwd, left) => [cx - left * s, cy - fwd * s];
     // track centre ahead (points are stored divided by their distance)
-    const pts = [[0, -c.d[i]], ...PREVIEW.map((d, k) => [o[9 + 2 * k] * d, o[10 + 2 * k] * d])];
-    const hw = WIDTH_PREVIEW.map((d, k) => o[9 + 2 * PREVIEW.length + k] * 2 + 6.5);
-    const hwAt = f => { let w = hw[0]; WIDTH_PREVIEW.forEach((d, k) => { if (f >= d) w = hw[k]; }); return w; };
+    const IP = OBS_LABELS.indexOf(`preview${PREVIEW[0]}_x`), IE = OBS_LABELS.indexOf(`ahead${SIDE_PREVIEW[0]}_edge_left`);
+    const pts = [[0, -c.d[i]], ...PREVIEW.map((d, k) => [o[IP + 2 * k] * d, o[IP + 1 + 2 * k] * d])];
+    const hw = SIDE_PREVIEW.map((d, k) => o[IE + 6 * k] * 10);
+    const hwAt = f => { let w = hw[0]; SIDE_PREVIEW.forEach((d, k) => { if (f >= d) w = hw[k]; }); return w; };
     g.lineWidth = 1.5 * dpr; g.lineJoin = 'round';
     for (const side of [1, -1]) {
       g.strokeStyle = '#d9dde3'; g.beginPath();
@@ -71,7 +74,7 @@ export function init(root, ctx) {
     pts.slice(1).forEach(([f, l]) => { const [x, y] = P(f, l); g.beginPath(); g.arc(x, y, 3.5 * dpr, 0, 7); g.fill(); });
     // walls beside the car
     g.strokeStyle = '#9aa3ad'; g.lineWidth = 3 * dpr;
-    for (const [room, sgn] of [[o[5] * 20, 1], [o[6] * 20, -1]]) {
+    for (const [room, sgn] of [[o[OBS_LABELS.indexOf('room_left')] * 20, 1], [o[OBS_LABELS.indexOf('room_right')] * 20, -1]]) {
       const [x] = P(0, sgn * room); g.beginPath(); g.moveTo(x, cy - 30 * dpr); g.lineTo(x, cy + 20 * dpr); g.stroke();
     }
     // rivals

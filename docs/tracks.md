@@ -25,6 +25,22 @@ side a run-off that varies around the lap (3–19 m, less on the inside of tight
 the legs of a hairpin). Generated tracks are 14 m wide. The training pool uses 10 of them
 (`gen:1000` to `gen:1009`) alongside the 10 real circuits.
 
+## Run-off surfaces
+
+Between the kerb and the barrier, each side of every track has a run-off surface that changes along
+the lap ([`web/js/track.js`](../web/js/track.js), `SURFACES`):
+
+| Surface | Grip | Extra drag | Where |
+|---|---|---|---|
+| Tarmac | 75% | 0.03 g | outside of some corners (40%), some straights (25%), street circuits all round |
+| Grass | 50% | 0.12 g | inside of corners, most straights; a car slides on over it |
+| Gravel | 55% | 0.45 g | outside of the other corners (60%) and 60 m past their exit; it stops a car |
+
+The choice is random per corner and per straight, but fixed for each track (seeded by its name or
+seed). Real circuits get the same rules: OpenStreetMap has no run-off data, so their surfaces are
+invented, except Monaco and Baku (run-off of 3 m or less), which are tarmac all round. The app draws
+each surface in its own colour.
+
 ## Real circuits
 
 Ten circuits come from **OpenStreetMap**: Monza, Silverstone, Red Bull Ring, Monaco, Baku, Mexico

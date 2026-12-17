@@ -9,6 +9,13 @@ import {Rng} from './rng.js';
 export const SPACING = 4.0;
 export const HALF_WIDTH = 7.0;
 export const KERB_WIDTH = 1.0;
+// Run-off surfaces (beyond the kerb, up to the wall). grip: share of the tyres' grip; drag: extra
+// resistance in g. Grass lets a car slide on; gravel stops it.
+export const SURFACES = [
+  {name: 'tarmac', grip: 0.75, drag: 0.03, color: '#3a3d44'},
+  {name: 'grass', grip: 0.5, drag: 0.12, color: '#1f3a26'},
+  {name: 'gravel', grip: 0.55, drag: 0.45, color: '#4d4535'},
+];
 const MIN_RADIUS = 18.0;               // the flowing base layout of a generated track
 const HAIRPIN_R = [10, 25];            // generated hairpins and chicanes: radius ranges (m)
 const CHICANE_R = [10, 40];
@@ -79,6 +86,34 @@ function clearance(pts, farDist = FAR_SEPARATION) {
   }
   return out;
 }
+
+// Run-off surface per point and side: grass on the inside of corners, gravel or tarmac on the
+// outside (chosen per corner), mostly grass along straights. Street circuits are tarmac all round.
+function runoffSurfaces(curv, rng, street) {
+  const n = curv.length, k = smoothCircular(curv, 3), out = [];
+  for (const side of [1, -1]) {
+    const s = new Uint8Array(n);
+    out.push(s);
+    if (street) continue;
+    // 0 straight, 1 inside, 2 outside; the outside zone runs on 60 m past the corner (where cars run wide)
+    const raw = Int8Array.from(k, v => side * v > 1 / 150 ? 1 : side * v < -1 / 150 ? 2 : 0), zone = Int8Array.from(raw);
+    for (let i = 0; i < n; i++) if (raw[i] === 2) for (let q = 1; q <= 15 && raw[(i + q) % n] === 0; q++) zone[(i + q) % n] = 2;
+    const kind = i => zone[i];
+    let start = 0;
+    while (start < n && kind(start) === kind((start - 1 + n) % n)) start++;
+    if (start === n) start = 0;
+    for (let j = 0; j < n;) {
+      const i0 = (start + j) % n, kd = kind(i0);
+      let len = 1;
+      while (j + len < n && kind((start + j + len) % n) === kd) len++;
+      const code = kd === 1 ? 1 : kd === 2 ? (rng.random() < 0.6 ? 2 : 0) : (rng.random() < 0.75 ? 1 : 0);
+      for (let q = 0; q < len; q++) s[(i0 + q) % n] = code;
+      j += len;
+    }
+  }
+  return out;
+}
+const hashSeed = str => { let h = 2166136261; for (const ch of String(str)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h % 1e9; };
 
 // ------------------------------------------------------------------ corner features for generated tracks
 // A feature is a short path in a local frame: it starts at the origin heading +x and ends back on the
@@ -156,6 +191,8 @@ export class Track {
     this.length = this.cum[n];
     this.curv = curvature(pts);
     this.wallL = Float64Array.from(wallL); this.wallR = Float64Array.from(wallR);
+    if (meta.surfL) { this.surfL = Uint8Array.from(meta.surfL); this.surfR = Uint8Array.from(meta.surfR); }
+    else [this.surfL, this.surfR] = runoffSurfaces(this.curv, new Rng(hashSeed(meta.seed ?? meta.id ?? this.name) + 101), !!meta.street);
     this.vnx = new Float64Array(n); this.vny = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       const p = (i - 1 + n) % n, x = this.nx[i] + this.nx[p], y = this.ny[i] + this.ny[p], L = Math.hypot(x, y);
@@ -279,7 +316,8 @@ export class Track {
       w = smoothCircular(windowMin(w, 4), 2);
       out.push(Array.from(w, (v, i) => hws[i] + v));
     }
-    return new Track(pts, out[0], out[1], {...d.meta, name: d.name, real: true, widths: hws, country: d.country, id: d.id});
+    return new Track(pts, out[0], out[1], {...d.meta, name: d.name, real: true, widths: hws, country: d.country, id: d.id,
+      street: (d.runoff ?? 8) <= 3});
   }
 
   // Project point (x, y) onto the centreline searching around segment `seg`. Writes into `o`.
@@ -297,6 +335,8 @@ export class Track {
     const frac = bt / this.segLen[bi], j = (bi + 1) % n;
     o.seg = bi; o.s = this.cum[bi] + bt; o.d = bd;
     o.hw = this.hw[bi] * (1 - frac) + this.hw[j] * frac;
+    const near = frac < 0.5 ? bi : j;
+    o.sl = this.surfL[near]; o.sr = this.surfR[near];
     o.wl = this.wallL[bi] * (1 - frac) + this.wallL[j] * frac;
     o.wr = this.wallR[bi] * (1 - frac) + this.wallR[j] * frac;
     return o;
@@ -321,7 +361,8 @@ export class Track {
   // Serializable form (for workers and saving)
   toData() {
     return {pts: Array.from({length: this.n}, (_, i) => [this.px[i], this.py[i]]), wallL: Array.from(this.wallL),
-      wallR: Array.from(this.wallR), meta: {...this.meta, name: this.name, seed: this.seed, real: this.real, widths: Array.from(this.hw)}};
+      wallR: Array.from(this.wallR), meta: {...this.meta, name: this.name, seed: this.seed, real: this.real, widths: Array.from(this.hw),
+        surfL: Array.from(this.surfL), surfR: Array.from(this.surfR)}};
   }
   static fromSerialized(d) { return new Track(d.pts, d.wallL, d.wallR, d.meta); }
 }

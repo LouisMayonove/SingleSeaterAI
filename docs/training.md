@@ -28,7 +28,7 @@ alone on track (see below). These rules apply when racing is added.
 
 ## What a driver is
 
-A driver is a neural network, the **policy** ([`web/js/rl/ppo.js`](../web/js/rl/ppo.js)): 69 inputs
+A driver is a neural network, the **policy** ([`web/js/rl/ppo.js`](../web/js/rl/ppo.js)): 99 inputs
 → 32 → 32 → 2 neurons (tanh hidden layers), asked 10 times a second for **steering** and **pedal**
 (both −1 … 1; each decision is held for two 20 Hz control steps). The inputs
 ([`web/js/brain.js`](../web/js/brain.js)) are rescaled by running averages of what the driver has
@@ -36,14 +36,16 @@ seen, so every input matters on a similar scale.
 
 | Inputs | What they are |
 |---|---|
-| Motion (9) | speed, sideways speed, yaw rate, steering angle, offset from the centre, room to each wall, angle to the track |
-| Track ahead (22) | where the centreline is 10, 20, 35, 55, 80, 110, 150, 200 and 260 m ahead (in the car's frame); track width now and 30, 80, 160 m ahead |
+| Motion (4) | speed, sideways speed, yaw rate, steering angle |
+| Where the car is (8) | offset from the centre, distance to each track edge and to each wall, the surface under it (track or kerb, tarmac, grass or gravel run-off), angle to the track |
+| Track ahead (20) | where the centreline is 10, 20, 35, 55, 80, 110, 150, 200, 260 and 300 m ahead (in the car's frame) |
+| Edges, walls and run-off ahead (30) | now and 30, 80, 160 and 300 m ahead, on each side: distance from the centreline to the track edge and to the wall, and the run-off surface. Today's tracks are symmetric, so the two edges are equal |
 | Tyres (5) | wear and temperature of each axle, compound |
 | Damage and air (6) | wing, floor and suspension damage, puncture, dirty air, slipstream |
 | Rivals (15) | the three nearest cars: where they are, how fast they are closing, whether they are there |
-| Race (3) | race progress, laps until the planned stop, off track |
+| Race (2) | race progress, laps until the planned stop |
 | Car setup (5) | its team's car setup, so a driver can learn to drive the car it was given |
-| Corners ahead (4) | the tightest bend in the next 0-50, 50-100, 100-175 and 175-275 m (square root of curvature: 1 = 40 m radius, 2 = 10 m) |
+| Corners ahead (4) | the tightest bend in the next 0-50, 50-100, 100-175 and 175-300 m (square root of curvature: 1 = 40 m radius, 2 = 10 m) |
 
 
 The Brain tab of the app shows all of this live for any team's driver.

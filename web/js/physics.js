@@ -10,7 +10,7 @@
 // * Walls and car-to-car contact as rigid-body impulses; damage depends on where and how hard.
 
 import {G, RHO, CAR, COMPOUNDS, MEDIUM} from './config.js';
-import {KERB_WIDTH} from './track.js';
+import {KERB_WIDTH, SURFACES} from './track.js';
 import {SETUP, IDX, DEFAULT_GENES, decode} from './setup.js';
 
 export const WEAR_K = 1.0e-7;     // wear per joule of sliding energy
@@ -28,7 +28,8 @@ const F64 = ['hw', 'x', 'y', 'yaw', 'vx', 'vy', 'r', 'delta', 'steer', 'pedal', 
   'dmgWing', 'dmgFloor', 'dmgSusp', 'dmgChassis', 'punctF', 'punctR', 'steerPull',
   'ghost', 'wake', 'slip', 's', 'd', 'wallL', 'wallR',
   'wallImpact'];      // total wall impact speed above 2.5 m/s (m/s), for the time-trial score
-const U8 = ['active', 'dnf', 'offtrack', 'compound'];
+const U8 = ['active', 'dnf', 'offtrack', 'compound',
+  'surf', 'runL', 'runR'];   // surface under the car (0 track, 1 + run-off surface) and the run-off beside it
 
 export class Cars {
   constructor(n) {
@@ -96,7 +97,9 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     // grip
     const off = Math.abs(c.d[i]) > c.hw[i] + KERB_WIDTH;
     c.offtrack[i] = off ? 1 : 0;
-    const surf = off ? 0.55 : 1;
+    const S = off ? SURFACES[c.d[i] > 0 ? c.runL[i] : c.runR[i]] : null;
+    c.surf[i] = off ? 1 + SURFACES.indexOf(S) : 0;
+    const surf = off ? S.grip : 1;
     const capF = sp.mu * gripFactor(c, i, 0) * surf * fzF;
     const capR = sp.mu * gripFactor(c, i, 1) * surf * fzR * c.rearGrip[i];
 
@@ -127,8 +130,8 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     const fyF = -dyF * Math.sin(sp.mfC * Math.atan(sp.mfB * alphaF)) * w;
     const fyR = -dyR * Math.sin(sp.mfC * Math.atan(sp.mfBRear * alphaR)) * w;
 
-    // resistances (gravel slows the car hard)
-    let resist = drag + sp.rollingResist * m * G + (off ? 0.45 * m * G * Math.min(v / 3, 1) : 0);
+    // resistances (gravel slows the car hard, grass much less)
+    let resist = drag + sp.rollingResist * m * G + (off ? S.drag * m * G * Math.min(v / 3, 1) : 0);
     resist *= Math.sign(vx);
 
     const cd = Math.cos(delta), sd = Math.sin(delta);
@@ -203,6 +206,7 @@ export function walls(c, track, damageScale, rng) {
   for (let i = 0; i < c.n; i++) {
     track.project(c.x[i], c.y[i], c.seg[i], proj);
     c.seg[i] = proj.seg; c.s[i] = proj.s; c.d[i] = proj.d; c.wallL[i] = proj.wl; c.wallR[i] = proj.wr; c.hw[i] = proj.hw;
+    c.runL[i] = proj.sl; c.runR[i] = proj.sr;
     if (!c.active[i]) continue;
     const rel = c.yaw[i] - track.heading[proj.seg];
     const ext = HALF_WID * Math.abs(Math.cos(rel)) + HALF_LEN * Math.abs(Math.sin(rel));

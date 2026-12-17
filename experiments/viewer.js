@@ -7,7 +7,7 @@ import {TrackView} from '/js/render.js';
 import {setCircuits, getTrack, defaultPool} from '/js/tracks.js';
 import {Race} from '/js/race.js';
 import {raceConfig, TEAMS} from '/js/config.js';
-import {observe, OBS_SIZE, OBS_LABELS, PREVIEW, WIDTH_PREVIEW, CORNER_WINDOWS} from '/js/brain.js';
+import {observe, OBS_SIZE, OBS_LABELS, PREVIEW, SIDE_PREVIEW, CORNER_WINDOWS} from '/js/brain.js';
 import {PPO} from '/js/rl/ppo.js';
 import {SLOTS} from '/js/tabs/colors.js';
 
@@ -105,6 +105,11 @@ const replay = {
     if (!run || !key) return;
     let st;
     try { st = await (await fetch(`/experiments/checkpoints/${encodeURIComponent(run)}.json`, {cache: 'no-store'})).json(); } catch { this.race = null; return; }
+    if (st.obsSize !== OBS_SIZE) {      // made before the driver's inputs changed: it cannot drive with today's code
+      this.race = null;
+      $('sight').innerHTML = `<tr><td colspan="4">This run's driver reads ${st.obsSize} inputs; today's code gives ${OBS_SIZE}, so it cannot be replayed.</td></tr>`;
+      return;
+    }
     this.ppo = PPO.fromState(st);
     const env = parsed?.args?.env || {};
     this.repeat = env.repeat || 1;
@@ -129,11 +134,12 @@ const replay = {
 // ---------------------------------------------------------------- what the driver sees
 // Decoded from the driver's own inputs (the same numbers its network reads), drawn over the track
 // in world coordinates. The real track stays visible underneath for comparison.
-const IX = {preview: OBS_LABELS.indexOf(`preview${PREVIEW[0]}_x`), width: OBS_LABELS.indexOf(`width${WIDTH_PREVIEW[0]}`),
+const IX = {preview: OBS_LABELS.indexOf(`preview${PREVIEW[0]}_x`), side: OBS_LABELS.indexOf(`ahead${SIDE_PREVIEW[0]}_edge_left`),
   roomL: OBS_LABELS.indexOf('room_left'), roomR: OBS_LABELS.indexOf('room_right'), corner: OBS_LABELS.indexOf(`corner${CORNER_WINDOWS[0][0]}_${CORNER_WINDOWS[0][1]}`)};
 const seen = new Float32Array(OBS_SIZE);
 const radiusOf = v => v > 0.05 ? 40 / (v * v) : Infinity;            // corner input = sqrt(40 / radius), capped at 3
 const CORNER_COLORS = ['#f2c14e', '#e76624', '#eb6263', '#c25bd6'];
+const RUNOFF_COLORS = ['#c3c8d0', '#5fbf6a', '#d9a35b'];             // tarmac, grass, gravel (overlay)
 
 function viewTransform(view) {      // the same transform TrackView.draw used for this frame
   const W = view.canvas.width, H = view.canvas.height, b = view.bounds;
@@ -173,7 +179,8 @@ function drawSight(r) {
   g.strokeStyle = '#338ced'; g.lineWidth = 2.5 * px; g.setLineDash([6 * px, 4 * px]);
   g.beginPath(); pts.forEach(([f, l], k) => { const [x, y] = W(f, l); if (k) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke();
   g.setLineDash([]);
-  // track width it is told, at 0, 30, 80, 160 m (placed along the seen path)
+  // each side at 0, 30, 80, 160 and 300 m (placed along the seen path): green to the track edge, then
+  // the run-off coloured by its surface out to the wall, which ends in a grey cap
   const along = d => {           // point and direction at distance d along the seen polyline
     const ds = [0, ...PREVIEW];
     let k = 1; while (k < ds.length - 1 && ds[k] < d) k++;
@@ -181,10 +188,17 @@ function drawSight(r) {
     const L = Math.hypot(f1 - f0, l1 - l0) || 1;
     return {f: f0 + (f1 - f0) * t, l: l0 + (l1 - l0) * t, nf: -(l1 - l0) / L, nl: (f1 - f0) / L};
   };
-  g.strokeStyle = '#7fd6a8'; g.lineWidth = 2.5 * px;
-  WIDTH_PREVIEW.forEach((d, k) => {
-    const hw = seen[IX.width + k] * 2 + 6.5, p = along(d), [x1, y1] = W(p.f + p.nf * hw, p.l + p.nl * hw), [x2, y2] = W(p.f - p.nf * hw, p.l - p.nl * hw);
-    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  SIDE_PREVIEW.forEach((d, k) => {
+    const b = IX.side + 6 * k, p = along(d);
+    for (const [sg, edge, wall, surf] of [[1, seen[b] * 10, seen[b + 2] * 20, seen[b + 4]], [-1, seen[b + 1] * 10, seen[b + 3] * 20, seen[b + 5]]]) {
+      const at = off => W(p.f + p.nf * sg * off, p.l + p.nl * sg * off), seg = (a, z, col, w) => {
+        const [x1, y1] = at(a), [x2, y2] = at(z); g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+      };
+      seg(0, edge, '#7fd6a8', 2.5 * px);
+      seg(edge, wall, RUNOFF_COLORS[Math.round(surf * 2)], 4 * px);
+      const [cx1, cy1] = W(p.f + p.nf * sg * wall - p.nl * 3, p.l + p.nl * sg * wall + p.nf * 3), [cx2, cy2] = W(p.f + p.nf * sg * wall + p.nl * 3, p.l + p.nl * sg * wall - p.nf * 3);
+      g.strokeStyle = '#9aa3ad'; g.lineWidth = 3 * px; g.beginPath(); g.moveTo(cx1, cy1); g.lineTo(cx2, cy2); g.stroke();
+    }
   });
   g.fillStyle = '#338ced'; g.strokeStyle = '#0c0d0f'; g.lineWidth = 1.5 * px;
   pts.slice(1).forEach(([f, l]) => { const [x, y] = W(f, l); g.beginPath(); g.arc(x, y, 4 * px, 0, 7); g.fill(); g.stroke(); });

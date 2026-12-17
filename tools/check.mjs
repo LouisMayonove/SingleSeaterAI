@@ -101,6 +101,8 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   const learned = tt.teams.every(t => t.ppo.updates > 0 && t.decisions === 2 * 4 * 32);
   const rec = R.records(tt).rec, text = R.diagnostics(tt, k => k, k => T.getTrack(k).length);
   let oldRejected = false; try { TeamTrainer.fromState({gen: 3}); } catch { oldRejected = true; }
+  const fewer = structuredClone(st); fewer.teams[0].ppo.obsSize = 69;      // a run made with fewer inputs
+  try { TeamTrainer.fromState(fewer); oldRejected = false; } catch {}
   check('team trainer: independent teams learn, timed runs recorded, records, save/restore exact, old runs refused',
     setupsDiffer && learned && same && rec['real:monza']?.lap === 95.5 && /PPO teams run, round 2/.test(text) && oldRejected,
     `${(bytes / 1024 / 3).toFixed(0)} KB of numbers per team`);

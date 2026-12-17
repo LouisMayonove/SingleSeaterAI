@@ -1,3 +1,5 @@
+import {SURFACES} from './track.js';
+
 // Draws a track and cars on a canvas. North is up; 1 unit = 1 metre in world space.
 //
 // Camera modes: 'fit' shows the whole circuit, 'follow' tracks one car (wheel or buttons to zoom).
@@ -47,7 +49,24 @@ export class TrackView {
     this.edgeL = loop(k => tr.hw[k]); this.edgeR = loop(k => -tr.hw[k]);
     this.wallLp = loop(k => tr.wallL[k]); this.wallRp = loop(k => -tr.wallR[k]);
     this.asphalt = ring(this.edgeL, this.edgeR);
-    this.runoffP = ring(this.wallLp, this.wallRp);
+    // run-off between the track edge and the wall, one path per surface, one polygon per stretch
+    this.runoffP = SURFACES.map(() => new Path2D());
+    for (const [side, surf, wall] of [[1, tr.surfL, tr.wallL], [-1, tr.surfR, tr.wallR]]) {
+      const at = (k, d) => [tr.px[k] + tr.vnx[k] * d * side, tr.py[k] + tr.vny[k] * d * side];
+      let a = 0;
+      while (a < n && surf[a] === surf[(a - 1 + n) % n]) a++;
+      if (a === n) a = 0;
+      for (let j = 0; j < n;) {
+        const q = surf[(a + j) % n];
+        let len = 1;
+        while (j + len < n && surf[(a + j + len) % n] === q) len++;
+        const idx = Array.from({length: len + 1}, (_, t) => (a + j + t) % n), p = this.runoffP[q];
+        idx.forEach((k, t) => { const [x, y] = at(k, tr.hw[k]); if (t) p.lineTo(x, y); else p.moveTo(x, y); });
+        for (const k of idx.reverse()) p.lineTo(...at(k, wall[k]));
+        p.closePath();
+        j += len;
+      }
+    }
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (let i = 0; i < n; i++) for (const d of [tr.wallL[i], -tr.wallR[i]]) {
       const x = tr.px[i] + tr.vnx[i] * d, y = tr.py[i] + tr.vny[i] * d;
@@ -78,7 +97,7 @@ export class TrackView {
     }
     const ox = W / 2 - cx * s, oy = H / 2 + cy * s;
     ctx.setTransform(s, 0, 0, -s, ox, oy);
-    ctx.fillStyle = THEME.runoff; ctx.fill(this.runoffP, 'evenodd');
+    SURFACES.forEach((sf, q) => { ctx.fillStyle = sf.color; ctx.fill(this.runoffP[q]); });
     ctx.fillStyle = THEME.asphalt; ctx.fill(this.asphalt, 'evenodd');
     ctx.lineJoin = 'round';
     ctx.strokeStyle = THEME.wall; ctx.lineWidth = Math.max(0.6, 1.5 * dpr / s);

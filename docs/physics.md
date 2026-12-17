@@ -98,7 +98,7 @@ Each axle's grip is
 | Wear (0 = new, 1 = dead) | slow linear loss, then a **cliff** past 70% wear (−25% grip when fully worn) |
 | Temperature | best in the compound's window (soft 95°C, medium 100°C, hard 105°C), down to −20% when far off it |
 | Camber (setup) | up to +3% grip, but tyres run up to 30% hotter and wear up to 50% faster |
-| Surface | gravel / grass beyond the kerbs: 55% grip and heavy drag |
+| Surface | beyond the kerbs, the run-off: tarmac (75% grip, drag 0.03 g), grass (50% grip, drag 0.12 g: the car slides on) or gravel (55% grip, drag 0.45 g: it stops the car) |
 
 ### Wear and temperature
 
@@ -129,7 +129,8 @@ overtake into a braking zone.
 
 * Track width varies along the lap (see [tracks.md](tracks.md)): generated tracks are 14 m wide,
   real circuits use OpenStreetMap widths where they exist (Baku 7.5–15 m, Monaco 7.5–9 m). There
-  are 1 m kerbs, then gravel (low grip, strong drag) until the barrier. The run-off varies around
+  are 1 m kerbs, then run-off until the barrier: tarmac, grass or gravel, which changes along the lap
+  (see [tracks.md](tracks.md)). The run-off varies around
   the lap, from about 1 m on street circuits to about 19 m.
 * Barrier hits are a rigid-body impulse at the car corner that touches the wall (15% restitution,
   with friction). Glancing blows scrape speed; square hits can spin the car and cause damage.

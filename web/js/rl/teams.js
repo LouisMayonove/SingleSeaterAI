@@ -82,7 +82,8 @@ export class TeamTrainer {
         episodes: t.episodes, records: t.records, firstLap: t.firstLap ?? null}))};
   }
   static fromState(s) {
-    if (s?.kind !== 'ppo-teams') throw new Error('This run was made by an older version of the app and cannot be loaded.');
+    if (s?.kind !== 'ppo-teams' || s.teams?.some(t => t.ppo.obsSize !== OBS_SIZE))
+      throw new Error('This run was made by an older version of the app and cannot be loaded.');
     const tt = Object.create(TeamTrainer.prototype);
     Object.assign(tt, {cfg: s.cfg, pool: s.pool, round: s.round, history: s.history, rng: Rng.fromState(s.rng)});
     tt.teams = s.teams.map(t => ({...t, genes: Float32Array.from(t.genes), ppo: PPO.fromState(t.ppo), firstLap: t.firstLap ?? undefined}));
