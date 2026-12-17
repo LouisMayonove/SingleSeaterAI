@@ -122,7 +122,10 @@ the brake is still held, and it backs up until it is stopped.
   `http://localhost:8000/experiments/viewer.html`. It follows the newest run (or the one picked),
   refreshes every 5 s, and shows the latest timed-run results, charts of timed-run distance per
   track, practice distance, stuck share and exploration noise, and replays the latest checkpoint
-  driving from the start line of any of the run's timed tracks.
+  driving from the start line of any of the run's timed tracks. **Show what the driver sees** overlays, decoded from
+  the driver's own inputs, the centreline points it sees, the track widths and wall distances it is
+  told, and the four corner-ahead windows with the radius each input reports (compared with the real
+  tightest radius in a table).
 
 ## Running training in the browser
 

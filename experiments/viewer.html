@@ -35,13 +35,17 @@
         <div><h2>Latest saved driver</h2><p class="muted small">The run's most recent checkpoint (saved at every timed run), driving from the start line without noise, as in the timed run. It reloads the checkpoint each time it starts again.</p></div>
         <label>Track <select id="trackPick"></select></label>
         <div class="seg"><button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="8">8×</button></div>
-        <div class="seg"><button data-cam="fit" class="on">Whole track</button><button data-cam="follow">Follow</button></div>
+        <div class="seg"><button data-cam="fit">Whole track</button><button data-cam="follow" class="on">Follow</button></div>
+        <label class="muted small"><input type="checkbox" id="sightOn" checked> Show what the driver sees</label>
       </div>
       <canvas id="track"></canvas>
+      <p class="muted small">Overlay, decoded from the driver's own inputs: <b style="color:#338ced">blue dots</b> are the 9 centreline points it sees (10 to 260 m ahead), joined as the dashed path its network gets; <b style="color:#7fd6a8">green bars</b> the track width it is told at 0, 30, 80 and 160 m; grey bars its distance to each wall; the <b style="color:#f2c14e">coloured</b> <b style="color:#e76624">bands</b> the four corner-ahead windows, labelled with the tightest radius each input reports. The real track is underneath.</p>
     </div>
     <div class="panel">
       <h2>Now</h2>
       <div id="status" class="muted">Waiting for a checkpoint…</div>
+      <h2 style="margin-top:16px">Corners ahead</h2>
+      <table class="table"><thead><tr><th>Window</th><th class="num">Input</th><th class="num">Radius it reports</th><th class="num">Real tightest</th></tr></thead><tbody id="sight"></tbody></table>
       <h2 style="margin-top:16px">Latest timed run</h2>
       <table id="latest" class="table"></table>
     </div>

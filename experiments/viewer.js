@@ -7,7 +7,7 @@ import {TrackView} from '/js/render.js';
 import {setCircuits, getTrack} from '/js/tracks.js';
 import {Race} from '/js/race.js';
 import {raceConfig, TEAMS} from '/js/config.js';
-import {observe, OBS_SIZE} from '/js/brain.js';
+import {observe, OBS_SIZE, OBS_LABELS, PREVIEW, WIDTH_PREVIEW, CORNER_WINDOWS} from '/js/brain.js';
 import {PPO} from '/js/rl/ppo.js';
 import {SLOTS} from '/js/tabs/colors.js';
 
@@ -122,6 +122,89 @@ const replay = {
   },
 };
 
+// ---------------------------------------------------------------- what the driver sees
+// Decoded from the driver's own inputs (the same numbers its network reads), drawn over the track
+// in world coordinates. The real track stays visible underneath for comparison.
+const IX = {preview: OBS_LABELS.indexOf(`preview${PREVIEW[0]}_x`), width: OBS_LABELS.indexOf(`width${WIDTH_PREVIEW[0]}`),
+  roomL: OBS_LABELS.indexOf('room_left'), roomR: OBS_LABELS.indexOf('room_right'), corner: OBS_LABELS.indexOf(`corner${CORNER_WINDOWS[0][0]}_${CORNER_WINDOWS[0][1]}`)};
+const seen = new Float32Array(OBS_SIZE);
+const radiusOf = v => v > 0.05 ? 40 / (v * v) : Infinity;            // corner input = sqrt(40 / radius), capped at 3
+const CORNER_COLORS = ['#f2c14e', '#e76624', '#eb6263', '#c25bd6'];
+
+function viewTransform(view) {      // the same transform TrackView.draw used for this frame
+  const W = view.canvas.width, H = view.canvas.height, b = view.bounds;
+  let s, cx, cy;
+  if (view.mode === 'follow' && view.cam) { s = view.zoom * view.dpr; cx = view.cam.x; cy = view.cam.y; }
+  else { s = Math.min(W / (b.x1 - b.x0), H / (b.y1 - b.y0)) * 0.94; cx = (b.x0 + b.x1) / 2; cy = (b.y0 + b.y1) / 2; }
+  return {s, ox: W / 2 - cx * s, oy: H / 2 + cy * s};
+}
+
+function drawSight(r) {
+  const view = replay.view, g = view.ctx, c = r.c, tr = r.track, dpr = view.dpr;
+  observe(r, seen);
+  const {s, ox, oy} = viewTransform(view), px = 1 / s * dpr;          // px: one CSS pixel in metres
+  const X = c.x[0], Y = c.y[0], cy = Math.cos(c.yaw[0]), sy = Math.sin(c.yaw[0]);
+  const W = (f, l) => [X + f * cy - l * sy, Y + f * sy + l * cy];     // car frame (forward, left) -> world
+  g.save(); g.setTransform(s, 0, 0, -s, ox, oy); g.lineJoin = 'round'; g.lineCap = 'round';
+  // corner windows: the stretch of track each corner input covers, coloured, with the radius it reports
+  const labels = [];
+  CORNER_WINDOWS.forEach(([a, b], k) => {
+    const v = seen[IX.corner + k], R = radiusOf(v);
+    g.strokeStyle = CORNER_COLORS[k]; g.globalAlpha = 0.25 + 0.25 * Math.min(1, v / 2); g.lineWidth = Math.max(2 * tr.halfWidth, 10 * px);
+    g.beginPath();
+    for (let d = a; d <= b; d += 4) { const p = tr.pointAt(c.s[0] + d); if (d === a) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y); }
+    g.stroke();
+    const m = tr.pointAt(c.s[0] + (a + b) / 2);
+    labels.push([m.x, m.y, `${a}-${b} m: ${Number.isFinite(R) ? `tightest r ${R < 10 ? R.toFixed(1) : R.toFixed(0)} m` : 'straight'}`, CORNER_COLORS[k]]);
+  });
+  g.globalAlpha = 1;
+  // wall distances beside the car
+  g.strokeStyle = '#9aa3ad'; g.lineWidth = 3 * px;
+  for (const [room, side] of [[seen[IX.roomL] * 20, 1], [seen[IX.roomR] * 20, -1]]) {
+    const [a1, b1] = W(-4, side * room), [a2, b2] = W(4, side * room);
+    g.beginPath(); g.moveTo(a1, b1); g.lineTo(a2, b2); g.stroke();
+  }
+  // the centreline points it sees, joined: the path its network gets
+  const pts = [[0, 0], ...PREVIEW.map((d, k) => [seen[IX.preview + 2 * k] * d, seen[IX.preview + 2 * k + 1] * d])];
+  g.strokeStyle = '#338ced'; g.lineWidth = 2.5 * px; g.setLineDash([6 * px, 4 * px]);
+  g.beginPath(); pts.forEach(([f, l], k) => { const [x, y] = W(f, l); if (k) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke();
+  g.setLineDash([]);
+  // track width it is told, at 0, 30, 80, 160 m (placed along the seen path)
+  const along = d => {           // point and direction at distance d along the seen polyline
+    const ds = [0, ...PREVIEW];
+    let k = 1; while (k < ds.length - 1 && ds[k] < d) k++;
+    const t = Math.max(0, Math.min(1, (d - ds[k - 1]) / (ds[k] - ds[k - 1]))), [f0, l0] = pts[k - 1], [f1, l1] = pts[k];
+    const L = Math.hypot(f1 - f0, l1 - l0) || 1;
+    return {f: f0 + (f1 - f0) * t, l: l0 + (l1 - l0) * t, nf: -(l1 - l0) / L, nl: (f1 - f0) / L};
+  };
+  g.strokeStyle = '#7fd6a8'; g.lineWidth = 2.5 * px;
+  WIDTH_PREVIEW.forEach((d, k) => {
+    const hw = seen[IX.width + k] * 2 + 6.5, p = along(d), [x1, y1] = W(p.f + p.nf * hw, p.l + p.nl * hw), [x2, y2] = W(p.f - p.nf * hw, p.l - p.nl * hw);
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  });
+  g.fillStyle = '#338ced'; g.strokeStyle = '#0c0d0f'; g.lineWidth = 1.5 * px;
+  pts.slice(1).forEach(([f, l]) => { const [x, y] = W(f, l); g.beginPath(); g.arc(x, y, 4 * px, 0, 7); g.fill(); g.stroke(); });
+  g.restore();
+  // labels in screen space
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.font = `${11 * dpr}px system-ui, sans-serif`; g.textBaseline = 'middle';
+  if (view.mode === 'follow') PREVIEW.forEach((d, k) => {
+    const [x, y] = W(pts[k + 1][0], pts[k + 1][1]); g.fillStyle = '#cfe3fb'; g.fillText(`${d} m`, ox + x * s + 7 * dpr, oy - y * s);
+  });
+  for (const [x, y, text, col] of labels) {
+    const sx = ox + x * s + 12 * dpr, sy2 = oy - y * s, w = g.measureText(text).width + 8 * dpr;
+    g.fillStyle = 'rgba(12,13,15,0.8)'; g.fillRect(sx, sy2 - 8 * dpr, w, 16 * dpr);
+    g.fillStyle = col; g.fillRect(sx, sy2 - 8 * dpr, 3 * dpr, 16 * dpr);
+    g.fillStyle = '#efefef'; g.fillText(text, sx + 6 * dpr, sy2);
+  }
+  g.restore();
+  // the true tightest radius in each window, for comparison with what the input reports
+  $('sight').innerHTML = CORNER_WINDOWS.map(([a, b], k) => {
+    let kmax = 0; for (let d = a; d <= b; d += 2) kmax = Math.max(kmax, Math.abs(tr.curv[tr.pointAt(c.s[0] + d).i]));
+    const R = radiusOf(seen[IX.corner + k]);
+    return `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${CORNER_COLORS[k]};margin-right:6px"></i>${a}-${b} m</td><td class="num">${seen[IX.corner + k].toFixed(2)}</td><td class="num">${Number.isFinite(R) ? R.toFixed(1) + ' m' : '–'}</td><td class="num">${kmax > 1e-4 ? (1 / kmax).toFixed(1) + ' m' : '–'}</td></tr>`;
+  }).join('');
+}
+
 function frame(t) {
   const dt = Math.min(0.1, (t - replay.last) / 1000 || 0);
   replay.last = t;
@@ -137,6 +220,7 @@ function frame(t) {
     let x = c.x[0], y = c.y[0], yaw = c.yaw[0];
     if (p) { x = p.x + (x - p.x) * a; y = p.y + (y - p.y) * a; let d = yaw - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw = p.yaw + d * a; }
     replay.view.draw([{x, y, yaw, color: TEAMS[0].color, label: '', out: r.stopped[0] && !r.finished[0]}], {focus: 0});
+    if ($('sightOn').checked) drawSight(r);
     const laps = [...Array(r.laps[0]).keys()].length ? `Last lap ${Number.isFinite(r.lastLap[0]) ? fmtLap(r.lastLap[0]) : '–'} · best ${Number.isFinite(r.bestLap[0]) ? fmtLap(r.bestLap[0]) : '–'}` : 'No lap yet';
     $('status').innerHTML = `<b>${(c.speed(0) * 3.6).toFixed(0)} km/h</b> · ${(Math.max(0, r.progress[0]) / 1000).toFixed(2)} km · ${r.t.toFixed(1)} s<br>${laps}<br>`
       + `${r.finished[0] ? 'Finished its 2 laps.' : r.stopped[0] ? 'Stopped: no progress for ' + r.cfg.stuckTimeout + ' s.' : 'Driving.'}<br><span class="small">Checkpoint after ${replay.updates} updates. Steering ${replay.out[0].toFixed(2)}, pedal ${replay.out[1].toFixed(2)}.</span>`;
@@ -147,7 +231,7 @@ function frame(t) {
 async function boot() {
   circuits = await (await fetch('/tracks/circuits.json')).json();
   setCircuits(circuits);
-  replay.view = new TrackView($('track'));
+  replay.view = new TrackView($('track')); replay.view.mode = 'follow';
   $('run').onchange = () => { $('follow').checked = false; refresh(); };
   $('trackPick').onchange = () => replay.start();
   for (const b of document.querySelectorAll('[data-speed]')) b.onclick = () => {
