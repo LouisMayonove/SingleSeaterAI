@@ -113,7 +113,7 @@ function refreshStats() {
   renderTables();
   const med = a => { const q = [...a].sort((x, y) => x - y); return q[q.length >> 1]; };
   ui.distChart.update(h.map(r => {
-    const d = r.teams.map(x => x.dist / 1000);
+    const L = trackLen(r.track), d = r.teams.map(x => Math.max(0, x.dist) / L);      // share of a lap
     return {x: r.round, a: Math.max(...d), b: med(d), note: trackName(r.track)};
   }));
   ui.lapChart.update(h.map(r => ({x: r.round, a: r.teams.filter(x => x.laps.length).length, note: trackName(r.track)})));
@@ -250,8 +250,8 @@ async function boot() {
   ui.trackChoice.add(grp);
 
   ui.view = new TrackView($('race'));
-  ui.distChart = new LineChart($('distChart'), {title: 'Distance covered in the timed run', fmt: v => v.toFixed(2) + ' km', yMin: 0, xName: 'Round',
-    note: 'How far each team\'s driver gets from the start line before it stops (2 laps at most). Each round is timed on the next track of the rotation, so the lines jump with track length; look at the trend. "Median team": the middle one of the ten.',
+  ui.distChart = new LineChart($('distChart'), {title: 'Share of a lap covered in the timed run', fmt: v => (100 * v).toFixed(0) + '%', yMin: 0, yMax: 2, xName: 'Round',
+    note: 'How far each team\'s driver gets from the start line before it stops, as a share of that track\'s lap: 100% = one full lap, 200% = both laps of the timed run. Each round is timed on the next track of the rotation. "Median team": the middle one of the ten.',
     series: [{key: 'a', name: 'Furthest team', color: SERIES.a}, {key: 'b', name: 'Median team', color: SERIES.b}],
     empty: 'Appears after the first round'});
   ui.everyGen.onchange = renderTimeline;

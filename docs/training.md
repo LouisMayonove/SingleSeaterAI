@@ -121,7 +121,7 @@ not turn that tight (steering lock 0.30 rad: an 11.6 m turning circle). The lock
   `experiments/checkpoints/<name>.json` (both folders are not committed).
 * **Live viewer:** with the local server running (`npm run serve`), open
   `http://localhost:8000/experiments/viewer.html`. It follows the newest run (or the one picked),
-  refreshes every 5 s, and shows the latest timed-run results, charts of timed-run distance per
+  refreshes every 5 s, and shows the latest timed-run results, charts of the share of a lap covered per
   track, practice distance, stuck share and exploration noise, and replays the latest checkpoint
   driving from the start line of any of the run's timed tracks. **Show what the driver sees** overlays, decoded from
   the driver's own inputs, the centreline points it sees, the track widths and wall distances it is
@@ -137,7 +137,7 @@ Meanwhile the page replays the latest timed run: every team's driver from the st
 **What is happening** says in a sentence how the latest timed run went, with a badge that compares
 the last 10 rounds with the 10 before. The tiles show the rounds, practice per team, how many teams
 have ever lapped, the furthest distance this round and the number of track records. Two charts plot
-the distance (furthest and median team) and the number of teams that lapped, per round. The
+the share of a lap covered (furthest and median team; 100% = one lap) and the number of teams that lapped, per round. The
 **Teams** table shows each team's wings, practice, exploration noise, last timed run and first lap;
 **Track records** the best lap of every track. The **Timeline** lists first laps and new records,
 read from the saved history so it survives a reload (tick *Show every round* for one line per

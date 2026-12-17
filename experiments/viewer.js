@@ -42,8 +42,8 @@ function parse(text) {
 const charts = {};
 function makeCharts(evalKeys) {
   // timed runs come every N updates: join them (xInteger would treat the skipped updates as gaps)
-  charts.eval = new LineChart($('evalChart'), {title: 'Timed run: distance before stopping', xName: 'Update', xInteger: false, xFmt: v => Math.round(v), fmt: v => v.toFixed(2) + ' km', yMin: 0,
-    note: 'From the start line, no noise, 2 laps at most. A track that completes its 2 laps shows 2 laps of distance.',
+  charts.eval = new LineChart($('evalChart'), {title: 'Timed run: share of a lap covered', xName: 'Update', xInteger: false, xFmt: v => Math.round(v), fmt: v => (100 * v).toFixed(0) + '%', yMin: 0, yMax: 2,
+    note: 'Distance before stopping, as a share of the track\'s lap length, from the start line without noise: 100% = one full lap, 200% = both laps of the timed run completed.',
     series: evalKeys.slice(0, 4).map((k, i) => ({key: k, name: trackName(k), color: SLOTS[i]})), empty: 'Appears at the first timed run'});
   charts.ep = new LineChart($('epChart'), {title: 'Practice: distance per episode', xName: 'Update', fmt: v => v.toFixed(0) + ' m', yMin: 0,
     note: 'Average over the episodes that ended in this update (with exploration noise, from random points).', series: [{key: 'dist', name: 'Distance', color: SLOTS[0]}]});
@@ -80,7 +80,7 @@ async function refresh() {
   $('meta').textContent = p.args ? `Settings: ${JSON.stringify({tracks: p.args.tracks, seed: p.args.seed, env: p.args.env, ppo: p.args.ppo})}` : '';
   charts.eval.update(p.evals.map(e => Object.fromEntries([['x', e.it], ...e.tracks.map(t => {
     const L = getTrack(t.key).length;
-    return [t.key, (t.laps.length ? t.laps.length * L : t.dist * 1000) / 1000];
+    return [t.key, t.laps.length ? t.laps.length : t.dist * 1000 / L];     // laps covered
   })])));
   charts.ep.update(p.its.map(r => ({x: r.it, dist: r.dist})));
   charts.stuck.update(p.its.map(r => ({x: r.it, stuck: r.stuck})));

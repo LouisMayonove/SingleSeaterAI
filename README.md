@@ -32,7 +32,7 @@ in the browser after every round, so you can close the page and carry on later.
 
 | Tab | What it shows |
 |---|---|
-| Train | Start / pause, which tracks, how many threads; what is happening in plain words; the latest timed run of every team's driver with timing board; distance and lap charts; teams and track-record tables; a timeline and a diagnostics summary to paste into an AI assistant; export and import of runs |
+| Train | Start / pause, which tracks, how many threads; what is happening in plain words; the latest timed run of every team's driver with timing board; lap-share and laps-completed charts; teams and track-record tables; a timeline and a diagnostics summary to paste into an AI assistant; export and import of runs |
 | Tracks | Every circuit: map, corners, the speed limit and width along the lap, and where the width data came from |
 | Physics | Downforce, wing trade-offs, aero balance, corner speed, tyre grip, compounds, wear, dirty air and damage, computed from the simulation's own constants |
 | Brain | Pick a team's driver: what it sees, its network firing, its decision and every input, live |
