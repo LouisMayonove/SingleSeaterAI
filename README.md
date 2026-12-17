@@ -81,3 +81,7 @@ The first version of the simulation was written in Python; it is in the git hist
 
 Circuit layouts © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available
 under the Open Database Licence.
+Track widths for eight circuits partly from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database)
+(Technical University of Munich), under the LGPL-3.0: they are kept in their own file,
+`web/tracks/tum-widths.json` (see `web/tracks/LICENSE-TUM-widths.md`). The program code is under the MIT
+licence.

@@ -25,6 +25,44 @@ function stats(tr) {
 export function init(root, ctx) {
   const list = root.querySelector('.track-grid'), detail = root.querySelector('.track-detail');
   const view = new TrackView(detail.querySelector('canvas'));
+  view.enablePanZoom();
+  // aerial photographs under real circuits, for checking them (off until asked for)
+  const aerialBtn = detail.querySelector('.aerial'), alphaBox = detail.querySelector('.track-alpha'), alpha = alphaBox.querySelector('input');
+  let aerialOn = false;
+  const applyAerial = () => {
+    const origin = current && ctx.circuits.circuits.find(c => `real:${c.id}` === current)?.origin;
+    aerialBtn.hidden = !origin;
+    alphaBox.hidden = !(origin && aerialOn);
+    aerialBtn.setAttribute('aria-pressed', String(aerialOn));
+    view.aerial = origin && aerialOn ? {origin, alpha: alpha.value / 100} : null;
+    view.redraw();
+  };
+  aerialBtn.onclick = () => { aerialOn = !aerialOn; applyAerial(); };
+  alpha.oninput = applyAerial;
+  // outlines: OpenStreetMap alone, TUM, and the final edges, each from the centreline of the track shown
+  const OUTLINE_COLORS = {osm: SLOTS[0], tum: SLOTS[1], final: SLOTS[2]}, shown = new Set();
+  const outlineBtns = [...detail.querySelectorAll('[data-outline]')];
+  const applyOutlines = () => {
+    const tr = view.track, meta = current && ctx.circuits.circuits.find(c => `real:${c.id}` === current);
+    if (!tr) return;
+    const sources = {
+      osm: meta?.sides && meta.pts.length === tr.n ? meta.pts.map(p => p[2] / 2) : null,
+      tum: meta?.tum?.tumL?.length === tr.n ? {left: meta.tum.tumL, right: meta.tum.tumR} : null,
+      final: Array.from(tr.hw),
+    };
+    for (const b of outlineBtns) {
+      const k = b.dataset.outline;
+      b.hidden = !sources[k];
+      b.setAttribute('aria-pressed', String(shown.has(k) && !!sources[k]));
+    }
+    view.outlines = [...shown].filter(k => sources[k]).map(k => {
+      const src = sources[k];
+      return {color: OUTLINE_COLORS[k], left: src.left ?? src, right: src.right ?? src};
+    });
+    view.redraw();
+  };
+  for (const b of outlineBtns) b.onclick = () => { const k = b.dataset.outline; if (shown.has(k)) shown.delete(k); else shown.add(k); applyOutlines(); };
+  detail.querySelector('.reset-view').onclick = () => { view.view = null; view.redraw(); };
   const speedChart = new LineChart(detail.querySelector('.speed'), {title: 'Speed limit along the lap: the most the car\'s grip allows, braking in time for every corner',
     series: [{key: 'v', name: 'Speed', color: SLOTS[0]}], xName: 'Distance (km)', xFmt: v => v.toFixed(2), xInteger: false, fmt: v => v.toFixed(0) + ' km/h', yMin: 0, height: 170});
   const widthChart = new LineChart(detail.querySelector('.width'), {title: 'Track width along the lap',
@@ -36,8 +74,12 @@ export function init(root, ctx) {
     current = key;
     const tr = ctx.getTrack(key), s = stats(tr), real = key.startsWith('real:');
     const meta = real ? ctx.circuits.circuits.find(c => `real:${c.id}` === key) : null;
+    if (key !== view.track?.key) view.view = null;
     view.setTrack(tr);
+    view.highlights = [...(meta?.widthFlags ?? []), ...(meta?.tum?.widthFlags ?? [])].map(f => [f.from * 1000, f.to * 1000]);
     view.draw([], {note: real ? 'Circuit layout © OpenStreetMap contributors' : ''});
+    applyOutlines();
+    applyAerial();
     detail.querySelector('h2').textContent = ctx.trackName(key);
     detail.querySelector('.sub').textContent = real
       ? `${meta.country} · real circuit from OpenStreetMap · official lap ${(meta.officialLength / 1000).toFixed(3)} km`
@@ -45,7 +87,13 @@ export function init(root, ctx) {
     const kv = [['Length', `${(tr.length / 1000).toFixed(3)} km`], ['Corners', s.corners], ['Tightest corner radius', `${s.radius.toFixed(0)} m`], ['Longest straight', `${(s.straight / 1000).toFixed(2)} km`],
       ['Track width', s.wMin === s.wMax ? `${s.wMin.toFixed(1)} m` : `${s.wMin.toFixed(1)} – ${s.wMax.toFixed(1)} m`], ['Narrowest run-off', `${s.runoffMin.toFixed(1)} m`],
       ['Training rotation', ctx.trainer.pool.includes(key) ? 'Yes' : 'No']];
-    if (meta?.widthSources) kv.push(['Width data', Object.entries(meta.widthSources).map(([k, v]) => `${v} ${k}`).join(', ')]);
+    const widthSources = meta?.tum?.widthSources ?? meta?.widthSources;
+    if (widthSources) kv.push(['Width data', Object.entries(widthSources).map(([k, v]) => `${v} ${k}`).join(', ')]);
+    if (meta?.runoffSources) kv.push(['Run-off data', `barriers from OSM on ${meta.runoffSources.barriers} of the lap, surfaces on ${meta.runoffSources.surfaces}; estimated elsewhere`]);
+    if (meta?.tum) kv.push(['TUM fit', `${meta.tum.tum}: within ${meta.tum.fit.rms} m of the OSM centreline on average`]);
+    const flags = [...(meta?.widthFlags ?? []), ...(meta?.tum?.widthFlags ?? [])].sort((a, b) => a.from - b.from);
+    if (flags.length) kv.push(['Width sources disagree', flags.map(f => `${f.from.toFixed(2)}–${f.to.toFixed(2)} km: ${f.kind}`
+      + (f.osm || f.tum ? ` (${[f.osm && `OSM ${f.osm} m`, f.tum && `TUM ${f.tum} m`].filter(Boolean).join(', ')})` : '')).join('; ')]);
     if (meta?.startSource) kv.push(['Start line', meta.startSource === 'pit straight' ? 'estimated: beside the pits' : meta.startSource]);
     const esc = v => String(v).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
     detail.querySelector('.kv').innerHTML = kv.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');

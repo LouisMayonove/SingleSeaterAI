@@ -20,7 +20,8 @@ step: what is in `web/` is exactly what the browser runs.
 |---|---|
 | `index.html` | The page: the Train, Tracks, Physics and Brain tabs, with all their fixed text |
 | `css/app.css` | All the styles (dark theme, panels, tables, charts, timing board) |
-| `tracks/circuits.json` | The ten real circuits imported from OpenStreetMap: centrelines, widths, run-off, start lines, attribution. Written by `tools/fetch-tracks.mjs` |
+| `tracks/circuits.json` | The ten real circuits imported from OpenStreetMap (ODbL): centrelines every 4 m, widths, barriers and run-off surfaces, start lines, where each came from, attribution. Written by `tools/fetch-tracks.mjs` |
+| `tracks/tum-widths.json` | Track widths for eight circuits combining OpenStreetMap and the TUM racetrack database, with flags where they disagree; LGPL-3.0 (`tracks/LICENSE-TUM-widths.md`, `tracks/licences/`), kept apart from `circuits.json` for that reason. Written by `tools/fetch-tracks.mjs` |
 
 ### `web/js/`: simulation engine and page
 
@@ -69,6 +70,8 @@ step: what is in `web/` is exactly what the browser runs.
 | `check.mjs` | Self-checks run before publishing (`npm run check`): circuits, drivability of every track, determinism, observations, classification, PPO gradients, the team trainer |
 | `testdriver.mjs` | A hand-written driver used only by the self-checks, to show every track can be driven |
 | `fetch-tracks.mjs` | Imports the real circuits from OpenStreetMap into `web/tracks/circuits.json` (`npm run tracks`); caches downloads in `tools/.cache/` |
+| `track-sides.mjs` | For the import: measures across the track at every point, from OSM, the track edges, the first barrier and the run-off surface |
+| `tum-widths.mjs` | For the import: downloads a track of the TUM racetrack database and fits it onto the OSM centreline, for its edges |
 
 ## `experiments/`: training experiments outside the browser
 

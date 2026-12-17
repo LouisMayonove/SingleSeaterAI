@@ -6,7 +6,15 @@ import {SURFACES} from './track.js';
 
 export const THEME = {
   grass: '#16201a', runoff: '#3b3832', asphalt: '#2d3036', edge: '#d9dde3', wall: '#9aa3ad',
-  start: '#f2f2f2', label: '#efefef', labelBg: 'rgba(16,18,22,0.75)',
+  start: '#f2f2f2', label: '#efefef', labelBg: 'rgba(16,18,22,0.75)', caution: '#f5c518',   // caution: --yellow
+};
+
+// Aerial photographs for checking real circuits (the Tracks tab, off until asked for): Esri World Imagery tiles.
+// Loading them sends requests to Esri; nothing from them is stored or used by the simulation.
+export const AERIAL = {
+  url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  maxZoom: 19,
+  credit: 'Aerial imagery: Esri, Maxar, Earthstar Geographics and the GIS User Community',
 };
 
 export class TrackView {
@@ -16,6 +24,11 @@ export class TrackView {
     this.mode = 'fit';
     this.zoom = 3;                  // pixels per metre in follow mode (CSS pixels)
     this.cam = null;
+    this.view = null;               // fit mode, zoomed or panned by hand: {k: zoom over the fitted scale, cx, cy (m)}
+    this.aerial = null;             // {origin: [lat, lon] of x = y = 0, alpha: opacity of the track drawn over it}
+    this.highlights = [];           // stretches of the lap to mark, [[from, to] (m along the lap), ...]
+    this.outlines = [];             // edges to draw over the track: [{color, left, right}], offsets from the centreline per point (null: none)
+    this.tiles = new Map();
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
     canvas.addEventListener('wheel', e => {
@@ -92,11 +105,14 @@ export class TrackView {
       this.cam.x += (t.x - this.cam.x) * 0.25; this.cam.y += (t.y - this.cam.y) * 0.25;
       cx = this.cam.x; cy = this.cam.y;
     } else {
-      s = Math.min(W / (b.x1 - b.x0), H / (b.y1 - b.y0)) * 0.94;
-      cx = (b.x0 + b.x1) / 2; cy = (b.y0 + b.y1) / 2;
+      s = Math.min(W / (b.x1 - b.x0), H / (b.y1 - b.y0)) * 0.94 * (this.view?.k ?? 1);
+      cx = this.view?.cx ?? (b.x0 + b.x1) / 2; cy = this.view?.cy ?? (b.y0 + b.y1) / 2;
     }
     const ox = W / 2 - cx * s, oy = H / 2 + cy * s;
+    this.xf = {s, ox, oy};
+    if (this.aerial) this.drawAerial(s, ox, oy);
     ctx.setTransform(s, 0, 0, -s, ox, oy);
+    ctx.globalAlpha = this.aerial ? this.aerial.alpha : 1;
     SURFACES.forEach((sf, q) => { ctx.fillStyle = sf.color; ctx.fill(this.runoffP[q]); });
     ctx.fillStyle = THEME.asphalt; ctx.fill(this.asphalt, 'evenodd');
     ctx.lineJoin = 'round';
@@ -104,6 +120,38 @@ export class TrackView {
     ctx.stroke(this.wallLp); ctx.stroke(this.wallRp);
     ctx.strokeStyle = THEME.edge; ctx.lineWidth = Math.max(0.25, 1 * dpr / s);
     ctx.stroke(this.edgeL); ctx.stroke(this.edgeR);
+    ctx.globalAlpha = 1;
+    // marked stretches (flags), just outside both edges
+    if (this.highlights.length) {
+      ctx.strokeStyle = THEME.caution; ctx.lineWidth = Math.max(0.8, 2.5 * dpr / s);
+      for (const [from, to] of this.highlights) for (const sg of [1, -1]) {
+        ctx.beginPath();
+        let first = true;
+        for (let i = 0; i < tr.n; i++) {
+          if (tr.cum[i] < from || tr.cum[i] > to) continue;
+          const d = sg * (tr.hw[i] + 3), x = tr.px[i] + tr.vnx[i] * d, y = tr.py[i] + tr.vny[i] * d;
+          if (first) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          first = false;
+        }
+        ctx.stroke();
+      }
+    }
+    // outlines (sources of the width), each edge a polyline broken where it has no value
+    for (const o of this.outlines) {
+      ctx.strokeStyle = o.color; ctx.lineWidth = Math.max(0.5, 2 * dpr / s);
+      for (const [arr, sg] of [[o.left, 1], [o.right, -1]]) {
+        ctx.beginPath();
+        let pen = false;
+        for (let i = 0; i <= tr.n; i++) {
+          const k = i % tr.n, v = arr[k];
+          if (v == null) { pen = false; continue; }
+          const x = tr.px[k] + tr.vnx[k] * sg * v, y = tr.py[k] + tr.vny[k] * sg * v;
+          if (pen) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+          pen = true;
+        }
+        ctx.stroke();
+      }
+    }
     // start / finish line
     ctx.strokeStyle = THEME.start; ctx.lineWidth = Math.max(1.2, 3 * dpr / s);
     ctx.beginPath();
@@ -150,9 +198,108 @@ export class TrackView {
       ctx.fillStyle = c.color; ctx.fillRect(sx, sy - 8 * dpr, 3 * dpr, 16 * dpr);
       ctx.fillStyle = THEME.label; ctx.fillText(c.label, sx + 6 * dpr, sy);
     }
+    if (this.view || this.aerial) this.scaleBar(s);
+    if (this.aerial) note = [note, AERIAL.credit].filter(Boolean).join(' · ');
     if (note) {
-      ctx.font = `${10 * dpr}px system-ui, sans-serif`; ctx.fillStyle = 'rgba(239,239,239,0.6)';
-      ctx.textBaseline = 'bottom'; ctx.fillText(note, 8 * dpr, H - 6 * dpr);
+      ctx.font = `${10 * dpr}px system-ui, sans-serif`;
+      ctx.textBaseline = 'bottom';
+      if (this.aerial) { ctx.fillStyle = 'rgba(12,13,15,0.7)'; ctx.fillRect(0, H - 20 * dpr, ctx.measureText(note).width + 16 * dpr, 20 * dpr); }
+      ctx.fillStyle = 'rgba(239,239,239,0.75)'; ctx.fillText(note, 8 * dpr, H - 6 * dpr);
     }
+  }
+
+  redraw() { if (this.last) this.draw(...this.last); }
+
+  // a scale bar, bottom right: the roundest length (1, 2 or 5 × 10^n m) about 120 screen pixels long
+  scaleBar(s) {
+    const ctx = this.ctx, d = this.dpr, W = this.canvas.width, H = this.canvas.height;
+    const target = 120 * d / s, p = 10 ** Math.floor(Math.log10(target));
+    const m = [5, 2, 1].map(f => f * p).find(v => v <= target), w = m * s, x1 = W - 12 * d, x0 = x1 - w, y = H - 30 * d;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = 'rgba(12,13,15,0.7)'; ctx.fillRect(x0 - 8 * d, y - 18 * d, w + 16 * d, 26 * d);
+    ctx.strokeStyle = THEME.label; ctx.lineWidth = 2 * d;
+    ctx.beginPath(); ctx.moveTo(x0, y - 4 * d); ctx.lineTo(x0, y); ctx.lineTo(x1, y); ctx.lineTo(x1, y - 4 * d); ctx.stroke();
+    ctx.font = `${11 * d}px system-ui, sans-serif`; ctx.fillStyle = THEME.label; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillText(m >= 1000 ? `${m / 1000} km` : `${m} m`, (x0 + x1) / 2, y - 4 * d);
+    ctx.textAlign = 'left';
+  }
+
+  // Zoom (wheel, pinch) and pan (drag) the fitted view by hand; double-click or double-tap resets it.
+  enablePanZoom() {
+    const cv = this.canvas, pts = new Map();
+    cv.style.touchAction = 'none';
+    const zoomAt = (px, py, f) => {           // px, py in canvas pixels; keep the point under them still
+      if (!this.xf) return;
+      const {s, ox, oy} = this.xf, k0 = this.view?.k ?? 1, k = Math.min(400, Math.max(0.5, k0 * f)), s1 = s * k / k0;
+      const wx = (px - ox) / s, wy = (oy - py) / s, W = cv.width, H = cv.height;
+      this.view = {k, cx: (W / 2 - (px - wx * s1)) / s1, cy: (py + wy * s1 - H / 2) / s1};
+      this.redraw();
+    };
+    const panBy = (dx, dy) => {
+      if (!this.xf) return;
+      const {s} = this.xf, b = this.bounds;
+      const v = this.view ?? {k: 1, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2};
+      this.view = {k: v.k, cx: v.cx - dx / s, cy: v.cy + dy / s};
+      this.redraw();
+    };
+    cv.addEventListener('wheel', e => {
+      if (this.mode !== 'fit') return;
+      e.preventDefault();
+      zoomAt(e.offsetX * this.dpr, e.offsetY * this.dpr, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)));
+    }, {passive: false});
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); });
+    const up = e => pts.delete(e.pointerId);
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId) || this.mode !== 'fit') return;
+      const d = this.dpr, [x0, y0] = pts.get(e.pointerId);
+      if (pts.size === 1) panBy((e.offsetX - x0) * d, (e.offsetY - y0) * d);
+      else if (pts.size === 2) {
+        const [o] = [...pts].filter(([id]) => id !== e.pointerId).map(([, p]) => p);
+        const before = Math.hypot(x0 - o[0], y0 - o[1]), after = Math.hypot(e.offsetX - o[0], e.offsetY - o[1]);
+        if (before > 0) zoomAt((e.offsetX + o[0]) / 2 * d, (e.offsetY + o[1]) / 2 * d, after / before);
+      }
+      pts.set(e.pointerId, [e.offsetX, e.offsetY]);
+    });
+    cv.addEventListener('dblclick', () => { this.view = null; this.redraw(); });
+  }
+
+  // Aerial photographs under the track: web map tiles (AERIAL), placed through the circuit's origin with the
+  // same flat-earth conversion the import uses (tools/fetch-tracks.mjs, toLocal).
+  drawAerial(s, ox, oy) {
+    const ctx = this.ctx, W = this.canvas.width, H = this.canvas.height, [lat0, lon0] = this.aerial.origin;
+    const kx = Math.cos(lat0 * Math.PI / 180) * 111320, ky = 110540;
+    const toLat = y => lat0 + y / ky, toLon = x => lon0 + x / kx;
+    const fromLat = lat => (lat - lat0) * ky, fromLon = lon => (lon - lon0) * kx;
+    // zoom level with tiles about as sharp as the screen (a tile pixel is 156543 cos(lat) / 2^z m; a screen pixel 1 / s)
+    const z = Math.max(3, Math.min(AERIAL.maxZoom, Math.ceil(Math.log2(156543 * Math.cos(lat0 * Math.PI / 180) * s))));
+    const N = 2 ** z, tx = lon => (lon + 180) / 360 * N, ty = lat => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * N;
+    const lonOf = x => x / N * 360 - 180, latOf = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / N))) * 180 / Math.PI;
+    // the screen in metres, then in tiles
+    const x0 = -ox / s, x1 = (W - ox) / s, y1 = oy / s, y0 = (oy - H) / s;
+    const t0x = Math.floor(tx(toLon(x0))), t1x = Math.floor(tx(toLon(x1))), t0y = Math.floor(ty(toLat(y1))), t1y = Math.floor(ty(toLat(y0)));
+    if ((t1x - t0x + 1) * (t1y - t0y + 1) > 150) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (let x = t0x; x <= t1x; x++) for (let y = t0y; y <= t1y; y++) {
+      const img = this.tile(z, x, y);
+      if (!img) continue;
+      const sx0 = ox + fromLon(lonOf(x)) * s, sx1 = ox + fromLon(lonOf(x + 1)) * s;
+      const sy0 = oy - fromLat(latOf(y)) * s, sy1 = oy - fromLat(latOf(y + 1)) * s;
+      ctx.drawImage(img, sx0, sy0, sx1 - sx0 + 0.5, sy1 - sy0 + 0.5);
+    }
+  }
+
+  // a loaded tile image, or null (starting the download; the view redraws when it arrives)
+  tile(z, x, y) {
+    const key = `${z}/${x}/${y}`;
+    let t = this.tiles.get(key);
+    if (!t) {
+      t = {img: new Image(), ok: false};
+      t.img.onload = () => { t.ok = true; this.redraw(); };
+      t.img.src = AERIAL.url.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+      this.tiles.set(key, t);
+      if (this.tiles.size > 600) this.tiles.delete(this.tiles.keys().next().value);
+    }
+    return t.ok ? t.img : null;
   }
 }
