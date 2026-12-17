@@ -188,16 +188,21 @@ one of the 22 corners of the pool tighter than 15 m (4 at Monaco), rolling or fr
 * **New failure:** 3 of the 12 drivers (`corner2-s6`, `corner4-s5`, `corner4-s6`) stop at 0.33 km
   on `gen:1008`: a 14–23 m chicane on a street stretch (13 m wide, walls 2 m from the edge), not
   hard enough to get corner starts. Every earlier driver lapped this track.
+* **A looser bar, 20 m** (`r20-s1` … `s6`, share 0.4): 78 corners instead of 22, but no better.
+  Tracks completed in the last 20 timed runs of the 6 seeds (120 each), 15 m against 20 m: Monaco 36
+  against 23, Spa 111 against 97, Monza 119 against 114, Baku 118 against 120, `gen:1008` 115 against
+  113. Drivers that lap Monaco reliably by the end: 2 of 6 in both. The app keeps 15 m.
 * The open circuits are unchanged: Monza 1:40–2:03, Spa 2:16–2:39, Baku 2:03–2:17.
 
 ## Next steps
 
 In order of priority:
 
-1. **Corner starts**: built (`cornerShare`, see below), on in the app at 0.4. With 12 runs, a third
-   of the drivers lap Monaco reliably by the end, the rest stop before the Loews hairpin. Next: a
-   looser bar than 15 m for a hard corner (20 m), which would also cover the `gen:1008` chicane and
-   Monaco's 2.3–3.0 km section.
+1. **Monaco for every driver**: with corner starts (on in the app at 0.4, see below), a third of the
+   drivers lap Monaco reliably after 600 updates; the rest stop before the Loews hairpin. A looser
+   bar for a hard corner (20 m) did not help. Ideas: longer runs (the app trains for as long as it
+   is left running; 600 updates is about 11 minutes), or check whether the drivers that stop see
+   the hairpin differently from those that get round.
 2. **Variable track width on generated tracks**: done (17 December 2026), see below.
 3. **Steering sawing**: at 230 km/h on Monza's straight the steering swung between −0.89 and +1.00.
    Possible remedies: a small cost on steering changes, or lower exploration noise on steering.
