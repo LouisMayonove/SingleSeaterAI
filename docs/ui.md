@@ -37,6 +37,8 @@ disagree, the mockups show where the app is heading.
 * **No build, no dependencies.** Plain HTML, CSS and ES modules. No frameworks, no CSS
   preprocessors, no web fonts to download, no npm packages, no CDNs. Charts and maps are hand-drawn
   SVG or canvas.
+  One exception: the Tracks tab can show aerial photographs (map tiles from Esri) under a real circuit,
+  off until the person asks for them, to check the track by eye (see [tracks.md](tracks.md)).
 * **Mobile matters.** Every page must work at 390 px wide with touch only. See [Phone](#phone).
 * **UI work stays UI work.** Do not change the physics, training, tracks or saved data to make a
   screen look better. If the screen needs data the engine does not expose, say so.

@@ -126,6 +126,18 @@ table.table, table.spec { width: 100%; border-collapse: collapse; font-size: 13p
 .thumb small { color: var(--text-secondary); }
 .thumb.on { border-color: var(--accent); }
 .td-head p { margin: 2px 0 8px; }
+.td-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.td-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.td-tools button[aria-pressed="false"] { color: var(--text-secondary); }
+.td-tools button[aria-pressed="true"] { background: #3a3e45; border-color: #9aa0a8; color: var(--text-primary); }
+.td-tools button[aria-pressed="false"] i { opacity: 0.4; }
+.td-tools label { display: flex; align-items: center; gap: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+.td-tools input[type="range"] { width: 110px; }
+.td-hint { margin: 0 0 6px; }
+.td-tools .outlines { display: flex; gap: 4px; }
+.td-tools .outlines i { display: inline-block; width: 12px; height: 3px; margin-right: 6px; vertical-align: middle; }
+.td-body canvas { cursor: grab; }
+.td-body canvas:active { cursor: grabbing; }
 .td-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); gap: 14px; }
 @media (max-width: 800px) { .td-body { grid-template-columns: 1fr; } }
 .td-body canvas { width: 100%; height: min(55vh, 520px); border-radius: 6px; display: block; }

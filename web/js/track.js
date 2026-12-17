@@ -55,6 +55,18 @@ export function resampleClosed(pts, spacing) {
   return out;
 }
 
+// OSM centrelines are polylines: smooth out the kinks where segments meet and resample every SPACING m.
+// pts: [[x, y, full width?], ...]; returns [[x, y, half-width], ...]. Shared with tools/fetch-tracks.mjs, which
+// measures what lies beside exactly this centreline.
+export function smoothLoop(raw, hw0 = HALF_WIDTH, passes = 3) {
+  let pts = resampleClosed(raw.map(p => [p[0], p[1], p.length > 2 ? p[2] / 2 : hw0]), 2);
+  for (let pass = 0; pass < passes; pass++) {
+    const cols = [0, 1, 2].map(k => smoothCircular(Float64Array.from(pts, p => p[k]), 4));
+    pts = pts.map((_, i) => [cols[0][i], cols[1][i], cols[2][i]]);
+  }
+  return resampleClosed(pts, SPACING);
+}
+
 const wrap = a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
 
 export function curvature(pts) {
@@ -310,36 +322,43 @@ export class Track {
     return out;
   }
 
-  // Real circuit from data: {name, country, pts: [[x, y, width?], ...] metres, halfWidth (default), runoff}
+  // Real circuit from data: {name, country, pts: [[x, y, width?], ...] metres, halfWidth (default), runoff,
+  // sides?, tum?}. With `sides` (from tools/fetch-tracks.mjs, web/tracks/circuits.json), pts is already the
+  // smoothed centreline every 4 m and sides holds what OpenStreetMap says lies beside it: the distance from
+  // the centreline to the barrier on each side (null where unknown) and the run-off surface (a string, one
+  // character per point: 0 tarmac, 1 grass, 2 gravel, . unknown). `tum` (web/tracks/tum-widths.json, merged in
+  // by tracks.js) sets the width at every point. Whatever is unknown follows the rules used for generated tracks.
   static fromData(d) {
-    // points are [x, y] or [x, y, full width]; OSM centrelines are polylines, so smooth out the kinks
-    // where segments meet, then resample
     const hw0 = d.halfWidth || HALF_WIDTH;
-    let pts = resampleClosed(d.pts.map(p => [p[0], p[1], p.length > 2 ? p[2] / 2 : hw0]), 2);
-    for (let pass = 0; pass < (d.smooth ?? 3); pass++) {
-      const cols = [0, 1, 2].map(k => smoothCircular(Float64Array.from(pts, p => p[k]), 4));
-      pts = pts.map((_, i) => [cols[0][i], cols[1][i], cols[2][i]]);
-    }
-    pts = resampleClosed(pts, SPACING);
+    let pts = d.sides ? d.pts.map(p => [p[0], p[1], p.length > 2 ? p[2] / 2 : hw0]) : smoothLoop(d.pts, hw0, d.smooth);
+    if (d.sides && d.tum?.widths?.length === pts.length) pts = pts.map((p, i) => [p[0], p[1], d.tum.widths[i] / 2]);
     const hws = pts.map(p => p[2]);
     pts = pts.map(p => [p[0], p[1]]);
     const n = pts.length;
     const clr = clearance(pts);
     const k = curvature(pts);
     const out = [];
+    const street = (d.runoff ?? 8) <= 3;
     for (const side of [1, -1]) {
-      const base = d.runoff ?? 8;
+      const base = d.runoff ?? 8, wall = d.sides?.[side > 0 ? 'wallL' : 'wallR'];
       let w = new Float64Array(n);
       for (let i = 0; i < n; i++) {
         const inside = side * k[i] > 1e-6;
         const rl = inside ? 0.7 / (side * k[i]) - hws[i] : Infinity;
-        w[i] = Math.max(1.0, Math.min(base, rl, clr[i] / 2 - hws[i] - 0.5));
+        const m = wall?.[i] == null ? null : wall[i] - hws[i];        // run-off: from the edge to the barrier
+        const runoff = m == null ? base : street ? Math.min(base, m) : m;
+        w[i] = Math.max(1.0, Math.min(runoff, rl, clr[i] / 2 - hws[i] - 0.5));
       }
       w = smoothCircular(windowMin(w, 4), 2);
       out.push(Array.from(w, (v, i) => hws[i] + v));
     }
-    return new Track(pts, out[0], out[1], {...d.meta, name: d.name, real: true, widths: hws, country: d.country, id: d.id,
-      street: (d.runoff ?? 8) <= 3});
+    const meta = {...d.meta, name: d.name, real: true, widths: hws, country: d.country, id: d.id, street};
+    if (d.sides && !street) {
+      // the rules' surfaces, replaced wherever OSM says what is there
+      const rule = runoffSurfaces(k, new Rng(hashSeed(d.id ?? d.name) + 101), false);
+      [meta.surfL, meta.surfR] = [d.sides.surfL, d.sides.surfR].map((str, q) => Array.from(rule[q], (v, i) => str[i] >= '0' && str[i] <= '2' ? +str[i] : v));
+    }
+    return new Track(pts, out[0], out[1], meta);
   }
 
   // Project point (x, y) onto the centreline searching around segment `seg`. Writes into `o`.

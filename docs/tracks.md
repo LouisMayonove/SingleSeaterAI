@@ -52,9 +52,9 @@ the lap ([`web/js/track.js`](../web/js/track.js), `SURFACES`):
 | Gravel | 55% | 0.45 g | outside of the other corners (60%) and 60 m past their exit; it stops a car |
 
 The choice is random per corner and per straight, but fixed for each track (seeded by its name or
-seed). Real circuits get the same rules: OpenStreetMap has no run-off data, so their surfaces are
-invented, except Monaco and Baku (run-off of 3 m or less), which are tarmac all round. The app draws
-each surface in its own colour.
+seed). Real circuits take their surfaces from OpenStreetMap where it maps the ground beside the track
+(see *Run-off* below) and these rules elsewhere; Monaco and Baku (run-off of 3 m or less) are tarmac all
+round. The app draws each surface in its own colour.
 
 ## Real circuits
 
@@ -64,7 +64,9 @@ City, Spa-Francorchamps, Interlagos, Zandvoort and Montreal. They are stored in
 
 > Circuit layouts © OpenStreetMap contributors, available under the
 > [Open Database Licence](https://www.openstreetmap.org/copyright). The app shows this credit
-> wherever a real circuit is drawn.
+> wherever a real circuit is drawn. Track widths partly from the
+> [TUM racetrack database](https://github.com/TUMFTM/racetrack-database) (LGPL-3.0), in their own file,
+> `tum-widths.json`; the app's credit line names both.
 
 ### How they are imported
 
@@ -82,27 +84,102 @@ City, Spa-Francorchamps, Interlagos, Zandvoort and Montreal. They are stored in
 4. Orient the loop in the racing direction and convert latitude/longitude to metres.
 5. Start the lap at the **start/finish line**: a node that OSM marks as the line (the circuit
    relation's `finish` or `start-finish` member, or a node tagged `raceway=start-finish` or named
-   "Finish Line"), else a starter's tower within 80 m of the track. Where OSM has neither (Monza and
-   Montreal today), the line is estimated: the middle of the stretch where the pit lane runs parallel
-   to the track, 8–60 m away. The Tracks tab says which.
-6. Record a width at every point (below).
+   "Finish Line"), else a starter's tower within 80 m of the track. A mark more than 150 m from the
+   main pit lane (the longest; much shorter "pit lanes" belong to something else) is skipped: Spa's
+   kart track has its own start/finish line beside the circuit, 1 km from the pits. Where OSM has
+   no usable mark (Monza, Spa and Montreal today), the line is estimated: the middle of the longest
+   straight where the pit lane runs parallel to the track, 8–60 m away. The Tracks tab says which.
+6. Smooth it, then measure the width, barriers and run-off surfaces at every point (below).
 
-Every imported lap is within 1% of the official length. When the track is built, the polyline is
-smoothed to remove kinks where OSM segments meet, which shortens tight street circuits slightly
-(Monaco by 2.4%).
+Every imported lap is within 1% of the official length. The polyline is then smoothed to remove kinks
+where OSM segments meet, which shortens tight street circuits slightly (Monaco by 2.4%).
 
 ### Widths
 
-The width at each point comes from the OSM way it lies on:
+The import ([`tools/fetch-tracks.mjs`](../tools/fetch-tracks.mjs)) smooths the OSM polyline into the
+centreline the app uses (`smoothLoop` in `track.js`, a point every 4 m) and measures across it, along the
+normal at every point ([`tools/track-sides.mjs`](../tools/track-sides.mjs)). Two sources measure the edges:
 
-1. its `width` tag, if plausible (at least 9 m on a race circuit, 6 m on a street);
-2. on street circuits, its number of lanes × 3.5 m (at least 7.5 m);
-3. otherwise the circuit's default from the table in `fetch-tracks.mjs`.
+* **OSM track outline**: the track surface drawn as an area (`area:highway=raceway`, or a raceway with
+  `area=yes`), traced by hand from aerial images. Few circuits have one.
+* **TUM racetrack database** ([TUMFTM/racetrack-database](https://github.com/TUMFTM/racetrack-database),
+  LGPL-3.0, [`tools/tum-widths.mjs`](../tools/tum-widths.mjs)): the width to each edge, measured on
+  satellite images by image processing, for Monza, Silverstone, Red Bull Ring, Spa, Mexico City, Montreal,
+  Interlagos and Zandvoort. Its tracks have no geographic position, so each is fitted onto the OSM
+  centreline (rotation, shift and scale; the Tracks tab shows how closely, 1.4–3 m on average). TUM is
+  only used where its centreline is within 6 m of ours: elsewhere the layouts differ (Zandvoort was
+  rebuilt in 2020; the TUM data is older). Only its widths are used: its position on the map is known
+  only as well as the fit, so the centreline stays where OSM puts it.
 
-Widths are blended over about 60 m. Result: Baku 7.5–15 m, Monaco 7.5–9 m, Silverstone 14–15 m,
-Zandvoort 10 m; Monza, Red Bull Ring, Mexico City, Spa and Interlagos use a 13 m default and
-Montreal 12 m. Run-off widths are estimates per circuit. The Tracks tab of the app shows where each
-circuit's widths came from.
+Per point:
+
+| Sources | Width used |
+|---|---|
+| both, widths within 2 m of each other | their mean |
+| both, further apart | the OSM outline; **flagged** |
+| one of them | that one; TUM is **flagged** where it differs by over 2 m from an OSM `width` tag or lanes |
+| neither | OSM `width` tag (≥ 9 m on a race circuit, ≥ 6 m on a street), lanes × 3.5 m on street circuits, else the circuit's default |
+
+**Hand corrections.** Where the aerial photos show a corner wider than every source, a circuit's entry in
+`CIRCUITS` (`fetch-tracks.mjs`) can widen it on the outside: `widen: [{at: [lat, lon], outside, span}]`
+adds `outside` metres at the apex nearest `at`, fading out over `span` m each way (or `before` and `after`
+the apex separately, after holding the full amount `hold` m past it); the centreline moves half of it
+outwards, so the inside edge stays put. The width sources say how much of the lap they cover. Today:
+Monaco's hairpin, 7.5 m from OSM's lanes: 1.5 m more on the way in, 2.25 m more from the apex to the exit
+(9.8 m).
+
+A measured width under 10 m on a permanent circuit is not used and is **flagged**: the FIA asks for about
+12 m, and TUM's image processing gives 7.5–9.5 m for most of Monza. Where OSM maps the outline, the
+centreline is moved to its middle (at most 4 m). Widths are median-filtered and blended over about 24 m.
+
+Flags (`widthFlags`: where on the lap, what disagrees, both widths) are printed by the import and listed in
+the Tracks tab. They are the places to check by hand.
+
+**Two files, two licences.** OpenStreetMap data is under the ODbL and the TUM database under the LGPL-3.0,
+two share-alike licences that cannot both apply to one file. So the import writes:
+
+* [`web/tracks/circuits.json`](../web/tracks/circuits.json): OpenStreetMap only (centrelines, OSM widths,
+  barriers, surfaces, start lines, OSM flags), ODbL;
+* [`web/tracks/tum-widths.json`](../web/tracks/tum-widths.json): the combined width at every point of
+  those centrelines, its sources and the flags involving TUM, LGPL-3.0, with
+  [`LICENSE-TUM-widths.md`](../web/tracks/LICENSE-TUM-widths.md) and the licence texts beside it.
+
+Every loader (the app, its workers, the experiments viewer and scripts, the checks) reads both and merges
+them with `withTum` in [`web/js/tracks.js`](../web/js/tracks.js). Without `tum-widths.json` the circuits
+use OSM widths only. The program code stays under the MIT licence.
+
+### Run-off
+
+Along the same normals, beyond the edge, the import finds:
+
+* **the barrier**: the first wall, guard rail, fence, tyre wall, jersey barrier, building or water's
+  edge in OSM, up to 80 m away. Where a pit lane runs beside the track the pit wall is taken to stand
+  6 m before the pit lane's centreline (OSM rarely maps pit walls). Gaps of up to 40 m are bridged.
+* **the surface**: the ground cover most often crossed between the kerb and the barrier (up to 20 m):
+  tarmac (paved areas, parking), grass (`landuse=grass`, meadow, grassland, scrub) or gravel (`natural=sand`,
+  `surface=gravel` and the like), using the smallest OSM area at each spot. Areas over 1 km² are land use
+  around the circuit, not run-off, and are ignored.
+
+Where OSM has nothing, the earlier rules apply: the circuit's typical run-off, less on the inside of tight
+corners, and random surfaces per corner. Street circuits (Monaco, Baku) keep walls at most their typical
+run-off away and tarmac all round, since their temporary barriers are not in OSM. The Tracks tab shows the
+share of each circuit's lap with OSM barriers and surfaces. Barriers (as distances from the centreline,
+so they do not depend on which width is used) and surfaces are stored in `circuits.json` (`sides`), so the
+app does no measuring.
+
+### Checking a circuit against aerial photos
+
+In the Tracks tab, the large map of a circuit zooms (wheel or pinch) and pans (drag); double-click or
+**Whole circuit** shows it all again, and a scale bar appears once it is zoomed. For real circuits,
+**Aerial photo** puts photographs from above under the track (Esri World Imagery map tiles, placed through
+the circuit's `origin` in `circuits.json` with the import's own conversion to metres), and the **Track**
+slider sets how much of the photo shows through. Stretches where the width sources disagree are marked
+in yellow just outside both edges. Three buttons draw the edges of each width source over the map: **OSM**
+(blue: OpenStreetMap alone, from `circuits.json`), **TUM** (orange: TUM's own measured edges, `tumL` and
+`tumR` in `tum-widths.json`, where its layout matches) and **Final** (teal: the edges the simulation uses).
+
+The photos are off until asked for: turning them on sends requests to Esri's tile server. They are only
+for looking; nothing from them is stored or used by the simulation. Esri's terms apply to their use.
 
 ### Adding a circuit
 

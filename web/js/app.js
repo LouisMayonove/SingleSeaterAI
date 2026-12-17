@@ -8,7 +8,7 @@
 
 import {TeamTrainer, teamsConfig} from './rl/teams.js';
 import {status as runStatus, tiles as runTiles, teamRows, records, timeline, diagnostics, fmtLap, fmtKm, teamName} from './rl/report.js';
-import {setCircuits, getTrack, defaultPool, circuitList} from './tracks.js';
+import {setCircuits, withTum, getTrack, defaultPool, circuitList} from './tracks.js';
 import {WorkerPool} from './pool.js';
 import {saveRun, loadRun, exportRun, importRun} from './store.js';
 import {TrackView} from './render.js';
@@ -235,7 +235,8 @@ function drawBoard(order) {
 async function boot() {
   for (const id of ['log', 'progressText', 'progressBar', 'headline', 'trendBadge', 'tiles', 'records', 'teams',
     'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'showTitle', 'showSub']) ui[id] = $(id);
-  circuits = await (await fetch('tracks/circuits.json')).json();
+  const tum = await fetch('tracks/tum-widths.json').then(r => r.ok ? r.json() : null).catch(() => null);
+  circuits = withTum(await (await fetch('tracks/circuits.json')).json(), tum);
   setCircuits(circuits);
   $('attribution').textContent = circuits.attribution;
 

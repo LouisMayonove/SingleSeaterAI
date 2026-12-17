@@ -21,12 +21,46 @@ const check = (name, ok, detail = '') => {
 };
 
 // 1. real circuits
-const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'tracks', 'circuits.json'), 'utf8'));
+const readJson = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+const osmData = readJson(path.join(ROOT, 'web', 'tracks', 'circuits.json')), tumData = readJson(path.join(ROOT, 'web', 'tracks', 'tum-widths.json'));
+const data = T.withTum(osmData, tumData);
 T.setCircuits(data);
 const errs = data.circuits.map(c => Math.abs(T.getTrack(`real:${c.id}`).length - c.officialLength) / c.officialLength);
 check('real circuits load, lap within 3% of the official length', data.circuits.length >= 10 && errs.every(e => e < 0.03),
   `${data.circuits.length} circuits, worst ${(100 * Math.max(...errs)).toFixed(1)}%`);
 check('OpenStreetMap attribution present', /OpenStreetMap contributors/.test(data.attribution));
+check('circuits.json is OpenStreetMap only; TUM widths in their own file, credited, with their licence',
+  !JSON.stringify(osmData).includes('TUM') && (!tumData || (/TUMFTM\/racetrack-database/.test(data.attribution)
+    && fs.existsSync(path.join(ROOT, 'web', 'tracks', 'LICENSE-TUM-widths.md')))));
+{
+  // what OSM / TUM say lies beside the track: one value per centreline point, plausible widths, walls outside the track
+  const bad = data.circuits.filter(c => {
+    if (!c.sides) return false;
+    const tr = T.getTrack(`real:${c.id}`), n = c.pts.length, s = c.sides;
+    const aligned = tr.n === n && [s.wallL, s.wallR, s.surfL, s.surfR, ...(c.tum ? [c.tum.widths] : [])].every(a => a.length === n);
+    const widths = Array.from(tr.hw).every(h => h >= 3.25 && h <= 12);
+    const walls = Array.from(tr.wallL).every((w, i) => w >= tr.hw[i] + 0.9) && Array.from(tr.wallR).every((w, i) => w >= tr.hw[i] + 0.9);
+    return !(aligned && widths && walls);
+  });
+  const measured = data.circuits.filter(c => c.sides).length, tum = data.circuits.filter(c => c.tum).length;
+  check('measured sides line up with the centreline, widths 6.5-24 m, walls beyond the edge', measured > 0 && !bad.length,
+    `${measured} circuits with measured sides, ${tum} with TUM widths${bad.length ? ', bad: ' + bad.map(c => c.id).join(', ') : ''}`);
+  // a smooth centreline: corners counted as in the Tracks tab (bends tighter than 150 m), 5-30 a lap; rounding the
+  // stored points too coarsely shows up here as hundreds of corners
+  const corners = data.circuits.map(c => {
+    const tr = T.getTrack(`real:${c.id}`);
+    let k = 0, inC = false;
+    for (let i = 0; i < tr.n; i++) { const a = Math.abs(tr.curv[i]); if (a > 1 / 150 && !inC) k++; inC = a > 1 / 300 ? (inC || a > 1 / 150) : false; }
+    return [c.id, k];
+  });
+  check('real circuits have smooth centrelines (5-30 corners a lap)', corners.every(([, k]) => k >= 5 && k <= 30),
+    corners.map(([id, k]) => `${id} ${k}`).join(', '));
+  // without the TUM file every circuit still loads and stays drivable-sized (OSM widths only)
+  T.setCircuits(osmData);
+  const plain = osmData.circuits.every(c => { const tr = T.getTrack(`real:${c.id}`); return Array.from(tr.hw).every(h => h >= 3 && h <= 12); });
+  T.setCircuits(data);
+  check('circuits load without tum-widths.json (OpenStreetMap widths only)', plain);
+}
 
 // 2. a hand-written test driver laps every training track cleanly (the physics and tracks are drivable)
 const fails = [];

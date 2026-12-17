@@ -1,5 +1,6 @@
 // Track library: every track has a short key, so workers can rebuild it cheaply.
-//   'real:monza'   a real circuit from web/tracks/circuits.json (call setCircuits first)
+//   'real:monza'   a real circuit from web/tracks/circuits.json (call setCircuits first), with the widths of
+//                  web/tracks/tum-widths.json where that file has them (withTum)
 //   'gen:1003'     a generated track from a seed
 
 import {Track} from './track.js';
@@ -7,6 +8,16 @@ import {Track} from './track.js';
 let circuits = [];
 let attribution = '';
 const cache = new Map();
+
+// The circuits of circuits.json (OpenStreetMap, ODbL) with the widths of tum-widths.json (TUM racetrack
+// database, LGPL-3.0) merged in, as `tum` on each circuit it covers. The files stay separate because of
+// their licences; without tum-widths.json (tum null) the circuits use OSM widths only.
+export function withTum(data, tum) {
+  if (!tum?.circuits?.length) return data;
+  const byId = new Map(tum.circuits.map(t => [t.id, t]));
+  return {...data, attribution: `${data.attribution}. ${tum.attribution}`,
+    circuits: data.circuits.map(c => byId.has(c.id) ? {...c, tum: byId.get(c.id)} : c)};
+}
 
 export function setCircuits(data) {
   circuits = data.circuits || [];
