@@ -57,11 +57,17 @@ Proximal policy optimisation, in plain JavaScript with no libraries
 
 * **Practice** ([`env.js`](../web/js/rl/env.js), [`rollout.js`](../web/js/rl/rollout.js)): every
   round, the team's driver drives 32 cars at once, each alone on a random track of the pool (10 real circuits, 10 generated with hairpins and chicanes) from a random point
-  of the lap (a quarter of the episodes start on the real start line from standstill, like the timed
-  run), for 256 decisions each (8,192 decisions, about 23 minutes of driving). Its outputs are
+  of the lap, for 256 decisions each (8,192 decisions, about 23 minutes of driving). Its outputs are
   the middle of a bell curve; the actual steering and pedal are drawn from it, so it keeps trying
   small variations (the exploration noise, which it learns to shrink). An episode ends when the car
   makes no progress for 6 s, or is cut off after 40 s; the car then restarts somewhere else.
+  Starts: a quarter of the episodes start on the real start line from standstill, like the timed
+  run. Of the others, 60% are **rolling starts**: the car is already moving at 30–100% of the
+  fastest speed it could carry there (braking in time for what comes next, at most 306 km/h),
+  anywhere across the inner 60% of the track, with its nose up to about 7° off the track
+  direction. The rest start from standstill in the middle of the track. Rolling starts put the
+  driver into situations it would otherwise only reach after driving there, such as arriving at
+  a hairpin at speed.
 * **Reward:** 0.05 per metre of progress along the track, minus 0.3 per m/s of every wall impact
   above 2.5 m/s, minus 0.05 for every decision spent below 3 m/s (11 km/h), minus 5 (the reward of
   100 m) when the episode ends because the car got stuck or crashed out. Nothing else: no target
