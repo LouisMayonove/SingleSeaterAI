@@ -15,7 +15,8 @@ corners, so drivers meet the kind of corner they will find on real circuits (Mon
 the extreme case):
 
 * **1–2 hairpins**, teardrop-shaped: the track turns out, runs up a leg, turns back through a
-  hairpin of radius 10–25 m and returns to where it left. Each is built from arcs and lines, with
+  hairpin of radius 5.5–25 m as drawn (about 1 m wider once the track is smoothed, so the tightest
+  measure just under Monaco's 7.7 m) and returns to where it left. Each is built from arcs and lines, with
   its own random radius, leg length and leg angle.
 * **1–3 chicanes**: three bends, left-right-left or the mirror, each of radius 10–40 m.
 

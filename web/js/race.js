@@ -4,6 +4,7 @@
 // positions) with their own group, so many independent races - or many ghost cars in a time
 // trial (K = 1) - run in one simulation.
 
+import {N_ACT} from './brain.js';
 import {raceConfig, COMPOUNDS, POINTS} from './config.js';
 import {Cars, integrate, walls, collide, wake, T_BLANKET} from './physics.js';
 import {GENES, IDX, N_GENES, DEFAULT_GENES, decode} from './setup.js';
@@ -99,10 +100,10 @@ export class Race {
     return nxt > this.laps[i] ? nxt - this.laps[i] : 99;
   }
 
-  // actions: Float32Array/Array of length 2n (steer, pedal per car)
+  // actions: Float32Array/Array of length N_ACT * n (steer, pedal, reverse request per car)
   step(actions) {
     const c = this.c, cfg = this.cfg, tr = this.track, L = tr.length;
-    for (let i = 0; i < this.n; i++) { c.steer[i] = actions[2 * i]; c.pedal[i] = actions[2 * i + 1]; }
+    for (let i = 0; i < this.n; i++) { const b = N_ACT * i; c.steer[i] = actions[b]; c.pedal[i] = actions[b + 1]; c.revReq[i] = actions[b + 2]; }
     for (let k = 0; k < cfg.controlEvery; k++) {
       integrate(c, tr, cfg.dt, cfg.tyreWear, this.fuelBurn);
       walls(c, tr, cfg.damageScale, this.rng);

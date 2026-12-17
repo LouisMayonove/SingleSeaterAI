@@ -7,7 +7,7 @@ import {TrackView} from '/js/render.js';
 import {setCircuits, getTrack, defaultPool} from '/js/tracks.js';
 import {Race} from '/js/race.js';
 import {raceConfig, TEAMS} from '/js/config.js';
-import {observe, OBS_SIZE, OBS_LABELS, PREVIEW, SIDE_PREVIEW, CORNER_WINDOWS} from '/js/brain.js';
+import {observe, OBS_SIZE, N_ACT, OBS_LABELS, PREVIEW, SIDE_PREVIEW, CORNER_WINDOWS} from '/js/brain.js';
 import {PPO} from '/js/rl/ppo.js';
 import {SLOTS} from '/js/tabs/colors.js';
 
@@ -98,16 +98,16 @@ async function refresh() {
 // ---------------------------------------------------------------- the replay
 const STEP = 0.05;
 const replay = {
-  view: null, race: null, ppo: null, speed: 1, acc: 0, last: 0, tick: 0, doneAt: 0, repeat: 2, obs: new Float32Array(OBS_SIZE), out: new Float32Array(2),
+  view: null, race: null, ppo: null, speed: 1, acc: 0, last: 0, tick: 0, doneAt: 0, repeat: 2, obs: new Float32Array(OBS_SIZE), out: new Float32Array(N_ACT),
   stop() { this.race = null; },
   async start() {
     const key = $('trackPick').value;
     if (!run || !key) return;
     let st;
     try { st = await (await fetch(`/experiments/checkpoints/${encodeURIComponent(run)}.json`, {cache: 'no-store'})).json(); } catch { this.race = null; return; }
-    if (st.obsSize !== OBS_SIZE) {      // made before the driver's inputs changed: it cannot drive with today's code
+    if (st.obsSize !== OBS_SIZE || st.actSize !== N_ACT) {      // made before the driver's inputs changed: it cannot drive with today's code
       this.race = null;
-      $('sight').innerHTML = `<tr><td colspan="4">This run's driver reads ${st.obsSize} inputs; today's code gives ${OBS_SIZE}, so it cannot be replayed.</td></tr>`;
+      $('sight').innerHTML = `<tr><td colspan="4">This run's driver has ${st.obsSize} inputs and ${st.actSize} outputs; today's code has ${OBS_SIZE} and ${N_ACT}, so it cannot be replayed.</td></tr>`;
       return;
     }
     this.ppo = PPO.fromState(st);
@@ -125,7 +125,7 @@ const replay = {
     if (this.tick++ % this.repeat === 0) {
       observe(r, this.obs);
       const d = this.ppo.act(this.obs, 0, null, 0, true);
-      this.out[0] = Math.max(-1, Math.min(1, d.a[0])); this.out[1] = Math.max(-1, Math.min(1, d.a[1]));
+      for (let j = 0; j < N_ACT; j++) this.out[j] = Math.max(-1, Math.min(1, d.a[j]));
     }
     r.step(this.out);
   },

@@ -15,7 +15,7 @@ import {TrackView} from './render.js';
 import {LineChart} from './chart.js';
 import {Race} from './race.js';
 import {raceConfig, TEAMS, COMPOUNDS} from './config.js';
-import {observe, OBS_SIZE} from './brain.js';
+import {observe, OBS_SIZE, N_ACT} from './brain.js';
 import * as tracksTab from './tabs/tracks.js';
 import * as physicsTab from './tabs/physics.js';
 import * as brainTab from './tabs/brain.js';
@@ -154,7 +154,7 @@ function newShow() {
     pitstops: false, damageScale: 0, stuckTimeout: cfg.env.stuckTimeout});
   const race = new Race(tr, n, 1, rc, {genes: trainer.teams.map(t => t.genes), seed: 1, names: trainer.teams.map(t => teamName(t.id)), timing: true});
   Object.assign(show, {race, key, round: trainer.round, teams: trainer.teams.map(t => t.id), ppos: trainer.teams.map(t => t.ppo),
-    obs: new Float32Array(n * OBS_SIZE), out: new Float32Array(2 * n), repeat: cfg.env.repeat || 1, tick: 0, prev: null, acc: 0, doneAt: 0});
+    obs: new Float32Array(n * OBS_SIZE), out: new Float32Array(N_ACT * n), repeat: cfg.env.repeat || 1, tick: 0, prev: null, acc: 0, doneAt: 0});
   ui.view.setTrack(tr);
   ui.showTitle.textContent = trainer.round === 0 ? `${trackName(key)} · untrained drivers, one per team` : `${trackName(key)} · every team's driver after round ${trainer.round - 1}`;
   ui.showSub.textContent = `The timed run: ${cfg.evalLaps} laps from the start line, alone on track (cars are ghosts), no exploration noise. A car that makes no progress for ${cfg.env.stuckTimeout} s is stopped where it is: the distance it reached is its score until it completes laps.`;
@@ -167,7 +167,7 @@ function stepShow() {
     observe(r, show.obs);
     for (let i = 0; i < n; i++) {
       const d = show.ppos[i].act(show.obs, i * OBS_SIZE, null, 0, true);
-      show.out[2 * i] = Math.max(-1, Math.min(1, d.a[0])); show.out[2 * i + 1] = Math.max(-1, Math.min(1, d.a[1]));
+      for (let j = 0; j < N_ACT; j++) show.out[N_ACT * i + j] = Math.max(-1, Math.min(1, d.a[j]));
     }
   }
   r.step(show.out);

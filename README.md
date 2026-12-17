@@ -48,7 +48,7 @@ in the browser after every round, so you can close the page and carry on later.
   with its own policy, critic and random car setup. Every round each team practises on 32 cars at
   random points of random tracks, learns from it, then is timed from the start line without noise.
   Race rules (laps, pit stops, stewards, points) exist in the engine; racing comes later.
-* **Drivers:** a 102 → 32 → 32 → 2 neural network that decides steering and pedal 10 times a second,
+* **Drivers:** a 103 → 32 → 32 → 3 neural network that decides steering, pedal and reverse 10 times a second,
   from what the car senses (motion, the track ahead, corners ahead, tyres, damage, rivals, its own
   car setup).
 * **Experiments** ([experiments/](experiments/)): `node experiments/ppo-drive.mjs '{...}'` trains

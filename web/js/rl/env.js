@@ -7,7 +7,7 @@
 
 import {Race} from '../race.js';
 import {raceConfig} from '../config.js';
-import {OBS_SIZE, observe} from '../brain.js';
+import {OBS_SIZE, N_ACT, observe} from '../brain.js';
 import {N_GENES} from '../setup.js';
 import {speedProfile} from '../limits.js';
 
@@ -31,7 +31,7 @@ export class DriveEnv {
     this.tracks = tracks; this.rng = rng;
     this.genes = genes || new Float32Array(N_GENES).fill(0.5);
     this.obs = new Float32Array(OBS_SIZE);
-    this.act = new Float32Array(2);
+    this.act = new Float32Array(N_ACT);
     this.rc = raceConfig({mode: 'time', timeLimit: this.cfg.episodeTime, collisions: false, dirtyAir: false,
       tyreWear: this.cfg.tyreWear, fuelKg: 0, pitstops: false, damageScale: this.cfg.damage, stuckTimeout: this.cfg.stuckTimeout});
     this.episodes = 0;
@@ -55,11 +55,11 @@ export class DriveEnv {
     c.x[0] = p.x; c.y[0] = p.y; c.yaw[0] = p.heading + rng.normal(0, 0.06);
     c.vx[0] = rng.uniform(0.3, 1) * Math.min(vmax[j], 85);
   }
-  // action: [steer, pedal] (clipped to -1..1). Returns {reward, done, truncated, info}; this.obs is
+  // action: [steer, pedal, reverse] (clipped to -1..1). Returns {reward, done, truncated, info}; this.obs is
   // the next observation (after a reset, the new episode's first one).
-  step(a0, a1) {
+  step(a) {
     const c = this.cfg, race = this.race;
-    this.act[0] = Math.max(-1, Math.min(1, a0)); this.act[1] = Math.max(-1, Math.min(1, a1));
+    for (let j = 0; j < N_ACT; j++) this.act[j] = Math.max(-1, Math.min(1, a[j]));
     let finished = false;
     for (let k = 0; k < c.repeat && !finished; k++) {
       finished = race.step(this.act);

@@ -17,7 +17,7 @@ export const SURFACES = [
   {name: 'gravel', grip: 0.55, drag: 0.45, color: '#4d4535'},
 ];
 const MIN_RADIUS = 18.0;               // the flowing base layout of a generated track
-const HAIRPIN_R = [10, 25];            // generated hairpins and chicanes: radius ranges (m)
+const HAIRPIN_R = [5.5, 25];             // drawn radius; measured about 1 m wider after smoothing, so the tightest are just under Monaco's 7.7 m
 const CHICANE_R = [10, 40];
 const FAR_SEPARATION = 220.0;
 const MIN_CLEARANCE = 2 * HALF_WIDTH + 12.0;

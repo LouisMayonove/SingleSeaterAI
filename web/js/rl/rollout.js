@@ -7,21 +7,22 @@
 
 import {Race} from '../race.js';
 import {raceConfig} from '../config.js';
-import {OBS_SIZE, observe} from '../brain.js';
+import {OBS_SIZE, N_ACT, observe} from '../brain.js';
 import {gae} from './ppo.js';
 
 // envs: DriveEnv[]; steps per env. Returns statistics of the round.
 export function trainRound(ppo, envs, steps) {
   const S = OBS_SIZE, Ne = envs.length, N = Ne * steps;
-  const X = new Float32Array(N * S), RAW = new Float32Array(N * S), A = new Float64Array(N * 2), LOGP = new Float64Array(N),
+  const X = new Float32Array(N * S), RAW = new Float32Array(N * S), A = new Float64Array(N * N_ACT), LOGP = new Float64Array(N),
     V = new Float64Array(N), R = new Float64Array(N), DONE = new Uint8Array(N);
   const episodes = [];
   for (let t = 0; t < steps; t++) for (let e = 0; e < Ne; e++) {
     const i = t * Ne + e, env = envs[e];
     RAW.set(env.obs, i * S);
     const d = ppo.act(env.obs, 0, X, i * S);
-    A[i * 2] = d.a[0]; A[i * 2 + 1] = d.a[1]; LOGP[i] = d.logp; V[i] = d.v;
-    const r = env.step(d.a[0], d.a[1]);
+    for (let j = 0; j < N_ACT; j++) A[i * N_ACT + j] = d.a[j];
+    LOGP[i] = d.logp; V[i] = d.v;
+    const r = env.step(d.a);
     R[i] = r.reward;
     if (r.done) {
       DONE[i] = 1; episodes.push(r.info);
@@ -43,12 +44,12 @@ export function evaluate(ppo, track, genes, {laps = 2, timeCap = 300, stuckTimeo
   const rc = raceConfig({mode: 'laps', nLaps: laps, timeLimit: timeCap, collisions: false, dirtyAir: false, tyreWear: 0, fuelKg: 0,
     pitstops: false, damageScale: 0, stuckTimeout});
   const race = new Race(track, 1, 1, rc, {genes: [genes], seed: 1});
-  const obs = new Float32Array(OBS_SIZE), a = new Float32Array(2), times = [];
+  const obs = new Float32Array(OBS_SIZE), a = new Float32Array(N_ACT), times = [];
   let lapsSeen = 0, done = false;
   while (!done) {
     observe(race, obs);
     const d = ppo.act(obs, 0, null, 0, true);
-    a[0] = Math.max(-1, Math.min(1, d.a[0])); a[1] = Math.max(-1, Math.min(1, d.a[1]));
+    for (let j = 0; j < N_ACT; j++) a[j] = Math.max(-1, Math.min(1, d.a[j]));
     for (let k = 0; k < repeat && !done; k++) {
       done = race.step(a);
       if (race.laps[0] > lapsSeen) { lapsSeen = race.laps[0]; times.push(+race.lastLap[0].toFixed(3)); }

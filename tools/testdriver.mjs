@@ -16,7 +16,7 @@ export class TestDriver {
     this.skill = skill || new Float64Array(n).fill(1);
     this.home = Float64Array.from({length: n}, () => centre ? 0 : rng.uniform(-2, 2));
     this.offset = Float64Array.from(this.home);
-    this.out = new Float32Array(2 * n);
+    this.out = new Float32Array(3 * n);           // steer, pedal, reverse request (never)
   }
 
   act(race) {
@@ -56,7 +56,7 @@ export class TestDriver {
         if (v < 40) pedal = Math.min(pedal, 1 - 0.5 * Math.abs(steer));
       }
       if (rearSlip > 0.05) steer = Math.max(-1, Math.min(1, steer - 1.2 * Math.atan2(c.vy[i], Math.max(c.vx[i], 5))));
-      this.out[2 * i] = steer; this.out[2 * i + 1] = pedal;
+      this.out[3 * i] = steer; this.out[3 * i + 1] = pedal; this.out[3 * i + 2] = -1;
     }
     return this.out;
   }

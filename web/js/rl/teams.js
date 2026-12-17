@@ -10,7 +10,7 @@
 import {PPO, PPO_DEFAULTS} from './ppo.js';
 import {DriveEnv, ENV_DEFAULTS} from './env.js';
 import {trainRound, evaluate} from './rollout.js';
-import {OBS_SIZE} from '../brain.js';
+import {OBS_SIZE, N_ACT} from '../brain.js';
 import {Rng} from '../rng.js';
 import {N_GENES, IDX, randomGenes} from '../setup.js';
 
@@ -40,7 +40,7 @@ export class TeamTrainer {
     if (!pool.length) throw new Error('empty track pool');
     const rng = this.rng = new Rng(cfg.seed);
     this.teams = Array.from({length: cfg.teams}, (_, t) => ({
-      id: t, genes: teamGenes(rng), ppo: new PPO(OBS_SIZE, 2, cfg.ppo, rng.int(1, 1e9)), envSeed: rng.int(1, 1e9),
+      id: t, genes: teamGenes(rng), ppo: new PPO(OBS_SIZE, N_ACT, cfg.ppo, rng.int(1, 1e9)), envSeed: rng.int(1, 1e9),
       decisions: 0, episodes: 0, records: {},          // records: per track, best lap time (s) and best distance (m)
     }));
     this.round = 0;
@@ -82,7 +82,7 @@ export class TeamTrainer {
         episodes: t.episodes, records: t.records, firstLap: t.firstLap ?? null}))};
   }
   static fromState(s) {
-    if (s?.kind !== 'ppo-teams' || s.teams?.some(t => t.ppo.obsSize !== OBS_SIZE))
+    if (s?.kind !== 'ppo-teams' || s.teams?.some(t => t.ppo.obsSize !== OBS_SIZE || t.ppo.actSize !== N_ACT))
       throw new Error('This run was made by an older version of the app and cannot be loaded.');
     const tt = Object.create(TeamTrainer.prototype);
     Object.assign(tt, {cfg: s.cfg, pool: s.pool, round: s.round, history: s.history, rng: Rng.fromState(s.rng)});

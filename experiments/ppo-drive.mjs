@@ -12,7 +12,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const load = m => import(pathToFileURL(path.join(ROOT, 'web', 'js', m)).href);
-const T = await load('tracks.js'), {OBS_SIZE} = await load('brain.js'), {teamsConfig} = await load('rl/teams.js');
+const T = await load('tracks.js'), {OBS_SIZE, N_ACT} = await load('brain.js'), {teamsConfig} = await load('rl/teams.js');
 const {PPO} = await load('rl/ppo.js'), {DriveEnv} = await load('rl/env.js'), {trainRound, evaluate} = await load('rl/rollout.js');
 const {Rng} = await load('rng.js'), {N_GENES} = await load('setup.js');
 T.setCircuits(JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'tracks', 'circuits.json'), 'utf8')));
@@ -28,7 +28,7 @@ log(`# ${new Date().toISOString()} ${args.name}: ${JSON.stringify(args)}`);
 // "all" = every training track; timed runs then on 4 of them unless evalTracks says otherwise
 const keys = args.tracks.flatMap(k => k === 'all' ? T.defaultPool() : [k]);
 const tracks = keys.map(k => T.getTrack(k)), evalTracks = (args.evalTracks || (args.tracks.includes('all') ? ['real:monza', 'real:monaco', 'real:spa', 'gen:1001'] : keys)).map(k => T.getTrack(k));
-const rng = new Rng(args.seed), ppo = new PPO(OBS_SIZE, 2, args.ppo, args.seed + 7), genes = new Float32Array(N_GENES).fill(0.5);
+const rng = new Rng(args.seed), ppo = new PPO(OBS_SIZE, N_ACT, args.ppo, args.seed + 7), genes = new Float32Array(N_GENES).fill(0.5);
 const envs = Array.from({length: args.envs}, () => new DriveEnv(tracks, rng, args.env, genes));
 const fmtLap = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
 const plain = x => JSON.stringify(x, (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v);

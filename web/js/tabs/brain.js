@@ -20,7 +20,7 @@ const nice = l => l.replace(/^preview(\d+)_x$/, 'line $1 m ahead, forward').repl
   .replace(/^corner(\d+)_(\d+)$/, 'tightest corner $1-$2 m ahead').replace(/^setup_/, 'setup: ').replace(/_/g, ' ');
 
 // The driver's network on one observation: inputs (normalised as the network sees them), hidden
-// layers (tanh) and the two outputs (steering, pedal; clipped to -1..1 when applied).
+// layers (tanh) and the three outputs (steering, pedal, reverse request; clipped to -1..1 when applied).
 function activations(ppo, raw) {
   const x = ppo.norm.apply(raw, new Float64Array(raw.length), 0, 0), net = ppo.pi;
   net.forward(x);
@@ -121,7 +121,7 @@ export function init(root, ctx) {
       g.fillStyle = diverging(Math.max(-1, Math.min(1, l === 0 ? acts[l][k] / 2 : acts[l][k]))); g.strokeStyle = '#555'; g.lineWidth = 1;
       g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
       if (l === 0) { g.fillStyle = '#9c9c9c'; g.textAlign = 'right'; g.fillText(nice(OBS_LABELS[k]).slice(0, 26), x - 7 * dpr, y); }
-      if (l === LAYERS.length - 1) { g.fillStyle = '#efefef'; g.textAlign = 'left'; g.font = `${12 * dpr}px system-ui`; g.fillText(['steer', 'pedal'][k], x + 12 * dpr, y); g.font = `${9 * dpr}px system-ui`; }
+      if (l === LAYERS.length - 1) { g.fillStyle = '#efefef'; g.textAlign = 'left'; g.font = `${12 * dpr}px system-ui`; g.fillText(['steer', 'pedal', 'reverse'][k], x + 12 * dpr, y); g.font = `${9 * dpr}px system-ui`; }
     }));
   }
 
@@ -135,7 +135,8 @@ export function init(root, ctx) {
     drawNet(acts, ppo.pi.p, ppo.pi.sizes);
     const status = c.dnf[i] ? 'retired' : r.finished[i] ? 'finished' : r.stopped[i] ? 'stopped' : 'driving';
     outEl.innerHTML = [['Steering', out[0], out[0] < -0.05 ? 'right' : out[0] > 0.05 ? 'left' : 'straight'],
-      ['Pedal', out[1], out[1] >= 0 ? 'throttle' : 'brake']].map(([k, v, w]) =>
+      ['Pedal', out[1], out[1] >= 0 ? 'throttle' : 'brake'],
+      ['Reverse', out[2], c.reverse[i] ? 'in reverse gear' : out[2] > 0.5 ? 'asking for reverse' : 'forward gear']].map(([k, v, w]) =>
       `<div class="out-row"><span>${k}</span><i><b style="left:${v < 0 ? 50 + 50 * v : 50}%;width:${50 * Math.abs(v)}%;background:${diverging(v)}"></b></i><em>${v.toFixed(2)} ${w}</em></div>`).join('')
       + `<p class="muted">${r.names[i]} is ${status}${c.dnf[i] ? '' : ` at ${(c.speed(i) * 3.6).toFixed(0)} km/h`}.</p>`;
     for (const row of rows) {

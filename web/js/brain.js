@@ -10,11 +10,15 @@ export const SIDE_PREVIEW = [0, 30, 80, 160, 300];
 export const SIDE_FIELDS = ['edge_left', 'edge_right', 'wall_left', 'wall_right', 'runoff_left', 'runoff_right'];
 // tightest corner (largest curvature) in each window ahead, metres
 export const CORNER_WINDOWS = [[0, 50], [50, 100], [100, 175], [175, 300]];
+// what the driver controls: steering (-1 right .. 1 left), pedal (-1 full brake .. 1 full throttle) and
+// the reverse-gear request (see physics.js: held above 0.5 for 1 s at a standstill)
+export const ACTIONS = ['steer', 'pedal', 'reverse'];
+export const N_ACT = ACTIONS.length;
 export const N_OPP = 3;            // nearest opponents sensed
 export const OPP_RANGE = 80;
 
 export const OBS_LABELS = [
-  'speed', 'lateral_speed', 'yaw_rate', 'steer_angle',
+  'speed', 'lateral_speed', 'yaw_rate', 'steer_angle', 'reverse_gear',
   'track_offset', 'edge_left', 'edge_right', 'room_left', 'room_right',
   'surface_front_left', 'surface_front_right', 'surface_rear_left', 'surface_rear_right',
   'heading_sin', 'heading_cos',
@@ -43,7 +47,7 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
     let k = o;
     const cy = Math.cos(c.yaw[i]), sy = Math.sin(c.yaw[i]), hw = c.hw[i] || tr.halfWidth;
     obs[k++] = c.vx[i] / 90; obs[k++] = c.vy[i] / 10; obs[k++] = c.r[i] / 1.5;
-    obs[k++] = c.delta[i] / CAR.maxSteer;
+    obs[k++] = c.delta[i] / CAR.maxSteer; obs[k++] = c.reverse[i];
     // where the car is across the track: offset, distance to each edge (negative = beyond it) and wall,
     // and the surface under each wheel (0 track or kerb, then 1/3 tarmac, 2/3 grass, 1 gravel run-off)
     obs[k++] = c.d[i] / hw; obs[k++] = (hw - c.d[i]) / 10; obs[k++] = (hw + c.d[i]) / 10;

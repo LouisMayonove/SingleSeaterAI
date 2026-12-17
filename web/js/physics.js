@@ -29,10 +29,12 @@ const F64 = ['hw', 'x', 'y', 'yaw', 'vx', 'vy', 'r', 'delta', 'steer', 'pedal', 
   'wearF', 'wearR', 'tempF', 'tempR', 'slideF', 'slideR', 'fuel',
   'dmgWing', 'dmgFloor', 'dmgSusp', 'dmgChassis', 'punctF', 'punctR', 'steerPull',
   'ghost', 'wake', 'slip', 's', 'd', 'wallL', 'wallR',
-  'wallImpact'];      // total wall impact speed above 2.5 m/s (m/s), for the time-trial score
+  'wallImpact',
+  'revReq', 'revHold'];   // reverse-gear request (driver's third output) and how long it has been held at a standstill      // total wall impact speed above 2.5 m/s (m/s), for the time-trial score
 const U8 = ['active', 'dnf', 'offtrack', 'compound',
   'surfFL', 'surfFR', 'surfRL', 'surfRR',   // surface under each wheel: 0 track or kerb, 1 + run-off surface
-  'runL', 'runR'];                          // run-off surface beside the car on each side
+  'runL', 'runR',
+  'reverse'];                               // 1 in reverse gear                          // run-off surface beside the car on each side
 
 export class Cars {
   constructor(n) {
@@ -123,12 +125,19 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     // longitudinal forces
     const pedal = Math.max(-1, Math.min(1, c.pedal[i]));
     const throttle = Math.max(pedal, 0), brake = Math.max(-pedal, 0);
-    const fwd = vx > 0.5, reversing = !fwd && pedal < -0.3;
-    const fDrive = throttle * Math.min(sp.power / Math.max(vx, 5), sp.maxDriveForce);
-    const fBrake = fwd ? brake * sp.maxBrakeForce : 0;
-    const fxF = -Math.min(fBrake * c.brakeBias[i], 0.98 * capF);
+    // Reverse is its own gear, not part of the brake: it engages only after the reverse request has been
+    // held above 0.5 for 1 s at a standstill, and disengages when the request is released at a standstill.
+    // In reverse the throttle drives backwards; the brake always works against the motion.
+    const still = Math.abs(vx) < 0.5;
+    if (c.reverse[i]) { if (still && c.revReq[i] <= 0) c.reverse[i] = 0; c.revHold[i] = 0; }
+    else if (still && c.revReq[i] > 0.5) { c.revHold[i] += dt; if (c.revHold[i] >= 1) { c.reverse[i] = 1; c.revHold[i] = 0; } }
+    else c.revHold[i] = 0;
+    const rev = c.reverse[i] === 1, dir = vx > 0.5 ? 1 : vx < -0.5 ? -1 : 0;
+    const fDrive = rev ? -3500 * throttle : throttle * Math.min(sp.power / Math.max(vx, 5), sp.maxDriveForce);
+    const fBrake = brake * sp.maxBrakeForce * Math.abs(dir);
+    const fxF = -dir * Math.min(fBrake * c.brakeBias[i], 0.98 * capF);
     const rearBrake = Math.min(fBrake * (1 - c.brakeBias[i]), 0.75 * capR);
-    let fxR = fDrive - rearBrake - (reversing ? 3500 * brake : 0);
+    let fxR = fDrive - dir * rearBrake;
     fxR = Math.max(-0.98 * capR, Math.min(0.98 * capR, fxR));
 
     // lateral forces
@@ -154,7 +163,8 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     let vyN = vy + (ay - vx * r) * dt;
     let rN = r + mz / sp.iz * dt;
     const slow = v < 3;
-    if (slow && ((vx >= 0 && vxN < 0 && !reversing) || (vx <= 0 && vxN > 0 && throttle <= 0))) vxN = 0;
+    // at walking pace the car stops rather than roll the other way, unless the engine drives it that way
+    if (slow && (vx >= 0 ? vxN < 0 : vxN > 0) && Math.sign(vxN) !== (throttle > 0 ? (rev ? -1 : 1) : 0)) vxN = 0;
     vxN = Math.max(vxN, -5);
     const rKin = vxN * Math.tan(delta) / L;
     vyN = w * vyN + (1 - w) * rKin * sp.b;
