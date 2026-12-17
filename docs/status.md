@@ -173,28 +173,31 @@ one of the 22 corners of the pool tighter than 15 m (4 at Monaco), rolling or fr
 | Run | Monaco lapped (of 60 timed runs) | in the last 20 | Final timed run at Monaco |
 |---|---|---|---|
 | `width-long` / `-s2` (no corner starts) | 0 / 1 | 0 / 0 | stop 1.24 / 1.21 km |
-| `corner2-s1` (0.2) | 11 | 0 | stop 1.23 km |
-| `corner2-s2` (0.2) | 16 | 16 | 1:34.65 |
-| `corner4-s1` (0.4) | 39 | 16 | 1:36.95 / 1:36.90 |
-| `corner4-s2` (0.4) | 6 | 0 | stop 1.23 km |
+| `corner2-s1` … `s6` (share 0.2) | 11, 16, 10, 0, 15, 2 | 0, 16, 0, 0, 8, 0 | laps in s2 and s5; the others stop at 1.17–1.23 km |
+| `corner4-s1` … `s6` (share 0.4) | 39, 6, 0, 3, 5, 48 | 16, 0, 0, 0, 0, 20 | laps in s1 and s6; the others stop at 1.22–1.24 km |
 
-* **Corner starts get Monaco lapped**, which no run managed before (72 laps in 240 timed runs against
-  1 in 120). But it depends a lot on the seed: two runs lap it reliably by the end, two have lost it
-  again and stop at the hairpin, as before.
-* **The Monaco laps scrape the walls**: wall impact 36–545 per lap run, about 180 typically (Monza and
-  Spa: 0–10). The 1.5 m run-off leaves no margin; the laps look like the wall-bouncing laps of the
-  early wall-cost tests.
-* The open circuits are unchanged or better: Monza 1:46–1:54 with almost no wall contact, Spa and Baku
-  as before.
-* 0.2 against 0.4 cannot be told apart with two seeds each.
+* **Corner starts get Monaco lapped**, which no run managed before: 155 of 720 timed runs against
+  1 of 120. By the end, 4 of the 12 drivers lap it reliably (2 per share); the other 8 stop in front
+  of the Loews hairpin, as before. Some had lapped it earlier and lost it again.
+* **0.4 against 0.2**: 101 against 54 laps over all timed runs, 36 against 24 in the last 20 of each
+  run. Slightly better, but within the spread between seeds.
+* **The Monaco laps scrape the walls**: wall impact about 160–360 for the two laps of the final
+  timed run (Monza and Spa: mostly 0–20). One lap of `corner4-s1`'s driver (97.8 s, wall 114): most contact
+  is at 2.3–3.0 km, a run of 12–27 m corners on 8–9 m wide stretches; the Loews hairpin itself costs
+  only 8.
+* **New failure:** 3 of the 12 drivers (`corner2-s6`, `corner4-s5`, `corner4-s6`) stop at 0.33 km
+  on `gen:1008`: a 14–23 m chicane on a street stretch (13 m wide, walls 2 m from the edge), not
+  hard enough to get corner starts. Every earlier driver lapped this track.
+* The open circuits are unchanged: Monza 1:40–2:03, Spa 2:16–2:39, Baku 2:03–2:17.
 
 ## Next steps
 
 In order of priority:
 
-1. **Corner starts**: built (`cornerShare`, see below), not yet on in the app. They get Monaco
-   lapped, but only in 2 of 4 runs, and with heavy wall contact. Next: more seeds to choose the share,
-   then look at where the Monaco laps hit the walls.
+1. **Corner starts**: built (`cornerShare`, see below), not yet on in the app. With 12 runs, a third
+   of the drivers lap Monaco reliably by the end, the rest stop before the Loews hairpin. Decide
+   whether to turn them on in the app (0.4 looks slightly better than 0.2). Then the drivers that
+   still stop: e.g. more corner starts at Monaco itself, or a lower bar than 15 m for "hard".
 2. **Variable track width on generated tracks**: done (17 December 2026), see below.
 3. **Steering sawing**: at 230 km/h on Monza's straight the steering swung between −0.89 and +1.00.
    Possible remedies: a small cost on steering changes, or lower exploration noise on steering.
