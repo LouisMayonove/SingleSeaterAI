@@ -54,7 +54,7 @@ Proximal policy optimisation, in plain JavaScript with no libraries
 ([`web/js/rl/`](../web/js/rl/)).
 
 * **Practice** ([`env.js`](../web/js/rl/env.js), [`rollout.js`](../web/js/rl/rollout.js)): every
-  round, the team's driver drives 32 cars at once, each alone on a random track from a random point
+  round, the team's driver drives 32 cars at once, each alone on a random track of the pool (10 real circuits, 10 generated with hairpins and chicanes) from a random point
   of the lap (a quarter of the episodes start on the real start line from standstill, like the timed
   run), for 256 decisions each (8,192 decisions, about 23 minutes of driving). Its outputs are
   the middle of a bell curve; the actual steering and pedal are drawn from it, so it keeps trying

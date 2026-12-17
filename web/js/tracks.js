@@ -31,7 +31,7 @@ export function getTrack(key) {
   return tr;
 }
 
-// Default training pool: every real circuit plus a few generated tracks.
-export function defaultPool(generated = 6) {
+// Default training pool: every real circuit plus 10 generated tracks (with hairpins and chicanes).
+export function defaultPool(generated = 10) {
   return [...circuits.map(c => `real:${c.id}`), ...Array.from({length: generated}, (_, i) => `gen:${1000 + i}`)];
 }

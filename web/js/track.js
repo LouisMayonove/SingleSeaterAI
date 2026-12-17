@@ -9,7 +9,9 @@ import {Rng} from './rng.js';
 export const SPACING = 4.0;
 export const HALF_WIDTH = 7.0;
 export const KERB_WIDTH = 1.0;
-const MIN_RADIUS = 18.0;
+const MIN_RADIUS = 18.0;               // the flowing base layout of a generated track
+const HAIRPIN_R = [10, 25];            // generated hairpins and chicanes: radius ranges (m)
+const CHICANE_R = [10, 40];
 const FAR_SEPARATION = 220.0;
 const MIN_CLEARANCE = 2 * HALF_WIDTH + 12.0;
 
@@ -67,8 +69,8 @@ function smoothCircular(a, half) {
 const perimeter = pts => pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + Math.hypot(q[0] - p[0], q[1] - p[1]); }, 0);
 
 // distance to the nearest point that is far away along the track (detects near self-intersections)
-function clearance(pts) {
-  const n = pts.length, out = new Float64Array(n).fill(Infinity), far = Math.round(FAR_SEPARATION / SPACING);
+function clearance(pts, farDist = FAR_SEPARATION) {
+  const n = pts.length, out = new Float64Array(n).fill(Infinity), far = Math.round(farDist / SPACING);
   for (let i = 0; i < n; i++) for (let j = i + far; j < n; j++) {
     if (n - (j - i) < far) continue;
     const d = Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]);
@@ -76,6 +78,58 @@ function clearance(pts) {
     if (d < out[j]) out[j] = d;
   }
   return out;
+}
+
+// ------------------------------------------------------------------ corner features for generated tracks
+// A feature is a short path in a local frame: it starts at the origin heading +x and ends back on the
+// x axis heading +x, so it can replace a straight of the same length. Built from lines and arcs.
+function turtle(steps) {
+  let x = 0, y = 0, h = 0;
+  const pts = [[0, 0]];
+  for (const st of steps) {
+    if (st.line) {
+      const n = Math.max(1, Math.ceil(st.line));
+      for (let k = 1; k <= n; k++) pts.push([x + Math.cos(h) * st.line * k / n, y + Math.sin(h) * st.line * k / n]);
+      x += Math.cos(h) * st.line; y += Math.sin(h) * st.line;
+    } else {                               // arc: radius r, signed angle a (+ = left)
+      const n = Math.max(2, Math.ceil(Math.abs(st.a) * st.r)), sg = Math.sign(st.a);
+      const cx = x - sg * Math.sin(h) * st.r, cy = y + sg * Math.cos(h) * st.r, h0 = h;
+      for (let k = 1; k <= n; k++) {
+        const hk = h0 + st.a * k / n;
+        pts.push([cx + sg * Math.sin(hk) * st.r, cy - sg * Math.cos(hk) * st.r]);
+      }
+      h = h0 + st.a; [x, y] = pts[pts.length - 1];
+    }
+  }
+  return pts;
+}
+const DEG = Math.PI / 180;
+// Teardrop hairpin to one side: turn out, a leg, the hairpin (radius r), a leg, turn back.
+function hairpin(rng, side) {
+  const r = rng.uniform(...HAIRPIN_R), a = rng.uniform(15, 35), th = rng.uniform(10, 30) * DEG, D = rng.uniform(25, 70);
+  return {r, pts: turtle([{r: a, a: side * (90 * DEG - th)}, {line: D}, {r, a: -side * (180 * DEG - 2 * th)}, {line: D}, {r: a, a: side * (90 * DEG - th)}])};
+}
+// Chicane: three bends, left-right-left or the mirror (the middle bend turns twice as far).
+function chicane(rng, side) {
+  const r1 = rng.uniform(...CHICANE_R), r2 = rng.uniform(...CHICANE_R), al = rng.uniform(30, 65) * DEG, gap = rng.uniform(0, 15);
+  return {r: Math.min(r1, r2), pts: turtle([{r: r1, a: side * al}, {line: gap}, {r: r2, a: -side * 2 * al}, {line: gap}, {r: r1, a: side * al}])};
+}
+// Put a feature in place of a random straight stretch of the track; null if no straight is long enough.
+function insertFeature(pts, feat, rng) {
+  const n = pts.length, k = curvature(pts), W = feat.pts[feat.pts.length - 1][0];
+  const need = Math.ceil((W + 60) / SPACING), runs = [];
+  let start = -1;
+  for (let i = 0; i <= n; i++) {
+    const straight = i < n && Math.abs(k[i]) < 1 / 300;
+    if (straight && start < 0) start = i;
+    if (!straight && start >= 0) { if (i - start >= need) runs.push([start, i]); start = -1; }
+  }
+  if (!runs.length) return null;
+  const [a, b] = rng.choice(runs), span = Math.round(W / SPACING);
+  const i0 = rng.int(a + 7, b - span - 7 + 1), i1 = i0 + span;
+  const p0 = pts[i0], p1 = pts[i1], hx = p1[0] - p0[0], hy = p1[1] - p0[1], C = Math.hypot(hx, hy), cx = hx / C, cy = hy / C, sx = C / W;
+  const placed = feat.pts.slice(1, -1).map(([x, y]) => [p0[0] + cx * x * sx - cy * y, p0[1] + cy * x * sx + cx * y]);
+  return [...pts.slice(0, i0 + 1), ...placed, ...pts.slice(i1)];
 }
 
 // ------------------------------------------------------------------ the track
@@ -138,11 +192,24 @@ export class Track {
       if (!ok) continue;
       pts = resampleClosed(pts, SPACING);
       if (Math.max(...curvature(pts).map(Math.abs)) > 1.15 / MIN_RADIUS) continue;
+      // tight corners: 1-2 hairpins and 1-3 chicanes in place of straights, radii drawn per feature
+      const feats = [...Array(rng.int(1, 3)).fill(hairpin), ...Array(rng.int(1, 4)).fill(chicane)];
+      let placedAll = true;
+      for (const make of feats) {
+        let done = false;
+        for (let t = 0; t < 6 && !done; t++) {
+          const next = insertFeature(pts, make(rng, rng.random() < 0.5 ? 1 : -1), rng);
+          if (next && Math.min(...clearance(next)) >= MIN_CLEARANCE) { pts = next; done = true; }
+        }
+        if (!done) { placedAll = false; break; }
+      }
+      if (!placedAll) continue;
+      pts = resampleClosed(pts, SPACING);
       let clr = clearance(pts);
       if (Math.min(...clr) < MIN_CLEARANCE) continue;
       if (rng.random() < 0.5) { pts.reverse(); clr = clr.reverse(); }
       [pts, clr] = Track.placeStart(pts, clr);
-      const [wl, wr] = Track.walls(pts, clr, rng);
+      const [wl, wr] = Track.walls(pts, Float64Array.from(clearance(pts, 40), (v, i) => Math.min(v, clr[i])), rng);
       return new Track(pts, wl, wr, {seed, name: `Track ${seed}`});
     }
     throw new Error('could not generate a valid track');

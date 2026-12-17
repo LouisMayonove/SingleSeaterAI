@@ -9,10 +9,21 @@ Every track has a short key: `real:monza` for a real circuit, `gen:1003` for a g
 
 ## Generated tracks
 
-`Track.generate(seed)` makes a random closed spline 3.6–4.8 km long, smooths away corners tighter
-than an 18 m radius, rejects layouts where two parts of the track come too close, puts the start
-line on the longest straight, and gives each side a run-off that varies around the lap (3–19 m,
-less on the inside of tight corners). Generated tracks are 14 m wide.
+`Track.generate(seed)` makes a random closed spline 3.6–4.8 km long and smooths away corners tighter
+than an 18 m radius: a flowing base layout. Then it replaces some of its straights with tight
+corners, so drivers meet the kind of corner they will find on real circuits (Monaco's 7.7 m hairpin is
+the extreme case):
+
+* **1–2 hairpins**, teardrop-shaped: the track turns out, runs up a leg, turns back through a
+  hairpin of radius 10–25 m and returns to where it left. Each is built from arcs and lines, with
+  its own random radius, leg length and leg angle.
+* **1–3 chicanes**: three bends, left-right-left or the mirror, each of radius 10–40 m.
+
+A feature is only kept if the track stays clear of itself. The generator then rejects layouts where
+two parts of the track come too close, puts the start line on the longest straight, and gives each
+side a run-off that varies around the lap (3–19 m, less on the inside of tight corners and between
+the legs of a hairpin). Generated tracks are 14 m wide. The training pool uses 10 of them
+(`gen:1000` to `gen:1009`) alongside the 10 real circuits.
 
 ## Real circuits
 

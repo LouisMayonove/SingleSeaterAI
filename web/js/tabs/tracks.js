@@ -2,6 +2,7 @@
 import {TrackView} from '../render.js';
 import {LineChart} from '../chart.js';
 import {speedProfile} from '../limits.js';
+import {defaultPool} from '../tracks.js';
 import {SLOTS} from './colors.js';
 
 function stats(tr) {
@@ -57,8 +58,8 @@ export function init(root, ctx) {
 
   function build() {
     built = true;
-    const keys = [...ctx.circuits.circuits.map(c => `real:${c.id}`), ...ctx.trainer.pool.filter(k => k.startsWith('gen:')),
-      ...['gen:1006', 'gen:1007']].filter((k, i, a) => a.indexOf(k) === i);
+    const keys = [...ctx.circuits.circuits.map(c => `real:${c.id}`), ...defaultPool().filter(k => k.startsWith('gen:')),
+      ...ctx.trainer.pool.filter(k => k.startsWith('gen:'))].filter((k, i, a) => a.indexOf(k) === i);
     for (const key of keys) {
       const el = document.createElement('button'); el.className = 'thumb';
       el.innerHTML = `<canvas></canvas><span>${ctx.trackName(key)}</span><small></small>`;

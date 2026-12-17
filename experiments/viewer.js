@@ -4,7 +4,7 @@
 
 import {LineChart} from '/js/chart.js';
 import {TrackView} from '/js/render.js';
-import {setCircuits, getTrack} from '/js/tracks.js';
+import {setCircuits, getTrack, defaultPool} from '/js/tracks.js';
 import {Race} from '/js/race.js';
 import {raceConfig, TEAMS} from '/js/config.js';
 import {observe, OBS_SIZE, OBS_LABELS, PREVIEW, WIDTH_PREVIEW, CORNER_WINDOWS} from '/js/brain.js';
@@ -72,7 +72,10 @@ async function refresh() {
   if (want !== run || !charts.eval || charts.keys !== keys.join()) {
     if (want !== run) replay.stop();
     run = want; makeCharts(keys); charts.keys = keys.join();
-    $('trackPick').innerHTML = keys.map(k => `<option value="${k}">${esc(trackName(k))}</option>`).join('');
+    // the replay can drive any track: the timed ones first, then the rest of the run's training tracks
+    const pool = (p.args?.tracks || []).flatMap(k => k === 'all' ? defaultPool() : [k]), rest = pool.filter(k => !keys.includes(k));
+    $('trackPick').innerHTML = `<optgroup label="Timed in this run">${keys.map(k => `<option value="${k}">${esc(trackName(k))}</option>`).join('')}</optgroup>`
+      + (rest.length ? `<optgroup label="Also trained on">${rest.map(k => `<option value="${k}">${esc(trackName(k))}</option>`).join('')}</optgroup>` : '');
   }
   parsed = p;
   const last = p.its.at(-1), total = p.args?.iterations;
