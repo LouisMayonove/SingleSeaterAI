@@ -217,13 +217,13 @@ the median wall impact of those runs:
 * **The new layouts alone help Monaco a lot:** with the app's settings, 62 of 100 against 36 of 120
   on the old layouts (`corner4`), and the laps scrape less (`osm-base-s1`'s final timed run: 1:34.30
   / 1:32.65, wall 46).
-* **The ramp is worse everywhere:** fewer laps on every circuit, and 2–100 times the wall contact on
-  the open circuits. Learning to drive with free walls left habits that 150 updates at the full cost
+* **The ramp is worse everywhere:** fewer laps on every circuit, and 30 times the wall contact on
+  Monza, over 100 times on Spa (from almost none). Learning to drive with free walls left habits that 150 updates at the full cost
   did not undo. Monaco is lapped in the final timed run of 4 of 5 ramp drivers, but bouncing off the
   walls (wall 140–214).
 * **A constant 0.1 laps Monaco most** (88 of 100; 3 of 5 drivers in all of their last 20), with no
-  loss elsewhere, but by bouncing: about 2–3 times the wall contact of 0.3 on every track, and 13
-  times on Monza. Training has no damage; in a race, with damage on, these drivers would retire.
+  loss elsewhere, but by bouncing: 1.5–3 times the wall contact of 0.3 on Monaco, Baku and `gen:1008`,
+  13 times on Monza, and Spa goes from almost none to 77. Training has no damage; in a race, with damage on, these drivers would retire.
 * So the reward is not what stops the drivers: wall cost 0.3 still gets most of them round, and the
   laps that lower costs buy are paid for in wall contact. The app keeps 0.3, without a ramp.
 
