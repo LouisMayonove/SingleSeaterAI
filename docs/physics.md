@@ -28,7 +28,8 @@ A **dynamic bicycle model**: one front and one rear axle, with state
 | `delta` | front wheel steering angle (rate-limited actuator) |
 
 Controls are two numbers in [-1, 1]: **steering** and **pedal** (positive = throttle,
-negative = brake, held negative at a standstill = reverse).
+negative = brake). Below 0.5 m/s, a pedal under −0.3 engages reverse, so a driver that brakes
+hard to a standstill starts backing up.
 
 Below about 2–5 m/s the tyre model is numerically stiff, so the car blends into a simple kinematic
 model (it goes where the wheels point). Above 5 m/s it is fully dynamic.
@@ -37,14 +38,14 @@ model (it goes where the wheels point). Above 5 m/s it is fully dynamic.
 
 ```
 q        = ½ · ρ · v²
-front downforce = q · ClA_front     ClA_front 1.4 → 2.4 (front wing gene)
-rear downforce  = q · ClA_rear      ClA_rear  2.0 → 3.0 (rear wing gene)
+front downforce = q · ClA_front     ClA_front 1.4 → 2.4 (front wing setting)
+rear downforce  = q · ClA_rear      ClA_rear  2.0 → 3.0 (rear wing setting)
 drag            = q · CdA           CdA 0.95 → 1.45 (grows with both wings, mostly the rear)
 ```
 
 * Downforce is added to the tyre normal loads, so **grip grows with speed²**. Slow corners rely on
   mechanical grip; fast corners can be taken nearly flat.
-* The **front and rear wing angles are separate genes** (0–1). Together they trade downforce for
+* The **front and rear wing angles are separate setup settings** (0–1), chosen at random for each team. Together they trade downforce for
   drag (low wings: fast on straights; high wings: fast in corners), and their ratio sets the **aero
   balance**: more front makes the car turn in sharply but go loose at speed, more rear makes it
   stable but lazy.
@@ -61,7 +62,7 @@ Fy = −D · sin(C · atan(B · α))
 `α` is the slip angle, `D` the available grip. The force peaks around 6° of slip and falls to about
 75% when the tyre is fully sliding, so slides can be caught but not ignored.
 
-* **Rear tyres are wider and stiffer.** The suspension-balance gene adds 0–16% rear grip: 0 makes
+* **Rear tyres are wider and stiffer.** The suspension-balance setting adds 0–16% rear grip: 0 makes
   the car pointy and oversteery, 1 stable and understeery. The car is front-heavy (CG 1.6 m behind
   the front axle on a 3.6 m wheelbase), so the fronts usually give up first in medium-speed corners.
 * **Friction circle:** grip used for braking or traction is not available for cornering:
@@ -70,7 +71,7 @@ Fy = −D · sin(C · atan(B · α))
 
 ### Braking and traction
 
-* Brake bias is a gene, 50–66% front. The **fronts can lock** (understeer).
+* Brake bias is a setup setting, 50–66% front. The **fronts can lock** (understeer).
 * Rear braking is **brake-by-wire** limited (as on real F1 cars), so the rears never lock under
   braking.
 * There is **no traction control**: too much throttle at low speed spins the rear tyres and the
@@ -91,7 +92,7 @@ Each axle's grip is
 | Compound | soft 1.000, medium 0.975, hard 0.950 |
 | Wear (0 = new, 1 = dead) | slow linear loss, then a **cliff** past 70% wear (−25% grip when fully worn) |
 | Temperature | best in the compound's window (soft 95°C, medium 100°C, hard 105°C), down to −20% when far off it |
-| Camber (gene) | up to +3% grip, but tyres run up to 30% hotter and wear up to 50% faster |
+| Camber (setup) | up to +3% grip, but tyres run up to 30% hotter and wear up to 50% faster |
 | Surface | gravel / grass beyond the kerbs: 55% grip and heavy drag |
 
 ### Wear and temperature

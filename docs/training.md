@@ -107,6 +107,23 @@ Experiments run outside the browser with [`experiments/ppo-drive.mjs`](../experi
 In the browser, with 10 teams and all tracks, the first teams complete laps after about a dozen
 rounds.
 
+Still open: at Monaco every driver so far stops about 1.2 km in. It brakes to a standstill some
+40 m before the Loews hairpin (the slowest corner of the calendar), the reverse gear engages because
+the brake is still held, and it backs up until it is stopped.
+
+### Experiment tools
+
+* **Runner:** `node experiments/ppo-drive.mjs '<json options>'` trains one team with the app's code
+  and settings. Options: `name`, `tracks` (track keys, or `"all"`), `evalTracks`, `iterations`,
+  `evalEvery`, `seed`, and `ppo` / `env` objects that override parts of the app's settings. Every
+  update is logged to `experiments/logs/<name>.log`; at every timed run the policy is saved to
+  `experiments/checkpoints/<name>.json` (both folders are not committed).
+* **Live viewer:** with the local server running (`npm run serve`), open
+  `http://localhost:8000/experiments/viewer.html`. It follows the newest run (or the one picked),
+  refreshes every 5 s, and shows the latest timed-run results, charts of timed-run distance per
+  track, practice distance, stuck share and exploration noise, and replays the latest checkpoint
+  driving from the start line of any of the run's timed tracks.
+
 ## Running training in the browser
 
 The Train tab ([`web/js/app.js`](../web/js/app.js)) runs every round as one job per team on Web

@@ -24,7 +24,7 @@ in the browser after every round, so you can close the page and carry on later.
 
 | Command | What it does |
 |---|---|
-| `npm run serve` | Serves the app on http://localhost:8000 |
+| `npm run serve` | Serves the app on http://localhost:8000, and the experiment viewer at /experiments/viewer.html |
 | `npm run check` | Self-check: tracks, drivability (a hand-written test driver laps every track), determinism, PPO gradients, the team trainer (a few seconds) |
 | `npm run tracks` | Re-imports the real circuits from OpenStreetMap into `web/tracks/circuits.json` |
 
@@ -52,7 +52,9 @@ in the browser after every round, so you can close the page and carry on later.
   from what the car senses (motion, the track ahead, corners ahead, tyres, damage, rivals, its own
   car setup).
 * **Experiments** ([experiments/](experiments/)): `node experiments/ppo-drive.mjs '{...}'` trains
-  one team outside the browser with the same code and logs every update to `experiments/logs/`.
+  one team outside the browser with the same code and logs every update to `experiments/logs/`;
+  `http://localhost:8000/experiments/viewer.html` (with `npm run serve`) shows runs live: charts,
+  latest results and a replay of the latest saved driver. See [docs/training.md](docs/training.md).
 
 ## Publishing on GitHub Pages
 
@@ -67,7 +69,8 @@ web/            the app: index.html, css/, js/ (engine, UI), tracks/circuits.jso
 web/js/rl/      reinforcement learning: PPO, the driving environment, teams, the progress readout
 web/js/tabs/    the Tracks, Physics and Brain tabs
 tools/          serve.mjs, check.mjs, testdriver.mjs, fetch-tracks.mjs (OpenStreetMap import)
-experiments/    ppo-drive.mjs (headless training experiments; logs/ and checkpoints/ not committed)
+experiments/    ppo-drive.mjs (headless training experiments), viewer.html/.js (live viewer);
+                logs/ and checkpoints/ are not committed
 docs/           physics, tracks, races and training
 ```
 
