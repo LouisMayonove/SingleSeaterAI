@@ -204,6 +204,22 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
     `${two}, kinds ${kinds}, Monza record ${(100 * tt.paceRecords['real:monza']).toFixed(0)}%`);
 }
 
+// 13. PPO: network gradients match finite differences; GAE on a known case
+{
+  const {MLP, gae} = await load('rl/ppo.js'), {Rng: R3} = await load('rng.js');
+  const net = new MLP([5, 7, 3], new R3(2), 0.5), x = [0.3, -1.2, 0.5, 2.0, -0.4], w = [0.7, -1.1, 0.4];
+  const loss = () => { const y = net.forward(x); return y[0] * w[0] + y[1] * w[1] + y[2] * w[2]; };
+  const g = new Float64Array(net.n); net.forward(x); net.backward(w, g);
+  let worst = 0;
+  for (let i = 0; i < net.n; i++) {
+    const keep = net.p[i]; net.p[i] = keep + 1e-6; const up = loss(); net.p[i] = keep - 1e-6; const dn = loss(); net.p[i] = keep;
+    worst = Math.max(worst, Math.abs((up - dn) / 2e-6 - g[i]));
+  }
+  // 3 steps, 1 env, gamma 0.5, lambda 1, values 0, episode ends after step 2: returns are 1+0.5*1, 1, then 1 + 0.5*lastV
+  const {RET} = gae(Float64Array.from([1, 1, 1]), Uint8Array.from([0, 1, 0]), new Float64Array(3), [2], 3, 1, 0.5, 1);
+  check('PPO: backprop matches finite differences; GAE returns', worst < 1e-6 && RET.join() === '1.5,1,2', `max gradient error ${worst.toExponential(1)}`);
+}
+
 // 8. the plain-language progress readout: status, timeline and a bounded diagnostics summary
 {
   const P = await load('progress.js');

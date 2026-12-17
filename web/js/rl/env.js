@@ -1,0 +1,61 @@
+// The driving world as reinforcement learning sees it: one car alone on a track.
+//
+// Each step (20 per second) the driver sees its observation, chooses steering and pedal, and gets a
+// reward: metres of progress along the track, minus costs for its mistakes (hitting a wall, standing
+// still). Nothing tells it how to drive. An episode ends when the car is stuck (no progress for a
+// few seconds) or crashes out, or is cut off at the time limit.
+
+import {Race} from '../race.js';
+import {raceConfig} from '../config.js';
+import {OBS_SIZE, observe} from '../brain.js';
+import {N_GENES} from '../genetics.js';
+
+export const ENV_DEFAULTS = {
+  episodeTime: 40,        // s; then the episode is cut off (not a failure: the critic estimates the rest)
+  stuckTimeout: 3,        // s without progress ends the episode
+  progressScale: 0.05,    // reward per metre of progress (20 m = 1)
+  wallCost: 0.1,          // reward lost per m/s of wall impact above 2.5 m/s
+  tyreWear: 0, damage: 0,
+};
+
+export class DriveEnv {
+  constructor(tracks, rng, opts = {}, genes = null) {
+    this.cfg = {...ENV_DEFAULTS, ...opts};
+    this.tracks = tracks; this.rng = rng;
+    this.genes = genes || new Float32Array(N_GENES).fill(0.5);
+    this.obs = new Float32Array(OBS_SIZE);
+    this.act = new Float32Array(2);
+    this.rc = raceConfig({mode: 'time', timeLimit: this.cfg.episodeTime, collisions: false, dirtyAir: false,
+      tyreWear: this.cfg.tyreWear, fuelKg: 0, pitstops: false, damageScale: this.cfg.damage, stuckTimeout: this.cfg.stuckTimeout});
+    this.episodes = 0;
+    this.reset();
+  }
+  reset() {
+    this.track = this.tracks[this.rng.int(0, this.tracks.length)];
+    this.race = new Race(this.track, 1, 1, this.rc, {genes: [this.genes], seed: this.rng.int(0, 1e9), startFrac: this.rng.random()});
+    this.lastProgress = this.race.progress[0]; this.lastImpact = 0; this.epReturn = 0; this.epSteps = 0;
+    observe(this.race, this.obs);
+    return this.obs;
+  }
+  // action: [steer, pedal] (clipped to -1..1). Returns {reward, done, truncated, info}; this.obs is
+  // the next observation (after a reset, the new episode's first one).
+  step(a0, a1) {
+    const c = this.cfg, race = this.race;
+    this.act[0] = Math.max(-1, Math.min(1, a0)); this.act[1] = Math.max(-1, Math.min(1, a1));
+    const finished = race.step(this.act);
+    const prog = race.progress[0], impact = race.c.wallImpact[0];
+    const reward = c.progressScale * (prog - this.lastProgress) - c.wallCost * (impact - this.lastImpact);
+    this.lastProgress = prog; this.lastImpact = impact;
+    this.epReturn += reward; this.epSteps++;
+    const failed = race.stuck[0] === 1 || race.c.dnf[0] === 1;
+    const done = failed || finished, truncated = finished && !failed;
+    let info = null;
+    if (done) {
+      if (truncated) { observe(race, this.obs); this.termObs = Float32Array.from(this.obs); }   // for the critic's estimate
+      info = {ret: this.epReturn, dist: prog, impact, seconds: race.t, failed, track: this.track.key, lapShare: prog / this.track.length};
+      this.episodes++;
+      this.reset();
+    } else observe(race, this.obs);
+    return {reward, done, truncated, info};
+  }
+}
