@@ -81,16 +81,24 @@ export async function overpass(c, kind = '') {
 // The start/finish line, as an index into the loop `pts` (local metres), and where it came from:
 //   1. the circuit relation's finish (or start-finish) node, or a node tagged as a finish line
 //      (raceway=start-finish, name=Finish Line, ...); then a start node or the starter's tower;
-//   2. else the middle of the stretch where the pit lane runs beside the track (F1 lines are by the pits).
+//      Either must lie within 150 m of the main pit lane, where there is one;
+//   2. else the middle of the stretch where the pit lane runs beside the track (race start lines are by the pits).
 const PIT_LANE = /pit ?lane|pitstraat|boxenstra|voie des stands|puits/i, NOT_MAIN_PIT = /support|\bnational|exit|sortie|entry|entr[ée]e/i;
-// The circuit's main pit lane ways: from the circuit data, else the raceways in the bbox.
+// The circuit's main pit lane ways: from the circuit data, else the raceways in the bbox; only ways at least
+// 30% as long as the longest.
 async function pitLanes(c, data) {
   const isPit = w => w.type === 'way' && w.geometry && (w.tags?.raceway === 'pit_lane' || PIT_LANE.test([w.tags?.name, w.tags?.['name:en'], w.tags?.['name:fr']].join(' ')))
     && !NOT_MAIN_PIT.test(w.tags?.name || '');
-  const pit = data.elements.filter(isPit);
-  return pit.length ? pit : (await overpass(c, 'raceways')).elements.filter(isPit);
+  let pit = data.elements.filter(isPit);
+  if (!pit.length) pit = (await overpass(c, 'raceways')).elements.filter(isPit);
+  // the main pit lane is the long one: a much shorter "pit lane" belongs to something else (Spa's kart track)
+  const len = w => w.geometry.reduce((s, q, k) => k ? s + Math.hypot((q.lat - w.geometry[k - 1].lat) * 110540,
+    (q.lon - w.geometry[k - 1].lon) * 111320 * Math.cos(q.lat * Math.PI / 180)) : 0, 0);
+  const longest = Math.max(0, ...pit.map(len));
+  return pit.filter(w => len(w) >= 0.3 * longest);
 }
 
+const PIT_REACH = 150;   // m
 async function startLine(c, pts, data, lat0, lon0) {
   const nearest = (x, y) => {
     let bi = -1, bd = Infinity;
@@ -106,12 +114,18 @@ async function startLine(c, pts, data, lat0, lon0) {
       : /start.?line/i.test(name) ? 3 : /tower/.test(e.tags?.man_made) && /\bd[ée]part\b|\bstart/i.test(name) ? 4 : 9;
     return {e, rank, role: role || (rank === 4 ? `"${e.tags.name}" (starter's tower)` : name)};
   }).filter(m => m.rank < 9).sort((a, b) => a.rank - b.rank);
-  for (const m of marks) {
-    const [i, d] = nearest(...toLocal(m.e.lat, m.e.lon, lat0, lon0));
-    if (d < (m.rank === 4 ? 80 : 30)) return {i, source: `OSM ${m.role}${m.rank === 4 ? '' : ' node'}`};
-  }
   // pit lane: ways of the relation if it has them, else the raceways in the bbox
   const pit = await pitLanes(c, data);
+  // a start line is on the pit straight: a mark further than PIT_REACH m from the main pit lane is something
+  // else (Spa's kart track has its own start/finish line beside the circuit, 1 km from the pits) and is skipped
+  const pitPts = pit.flatMap(w => w.geometry.map(q => toLocal(q.lat, q.lon, lat0, lon0)));
+  for (const m of marks) {
+    const p = toLocal(m.e.lat, m.e.lon, lat0, lon0), [i, d] = nearest(...p);
+    if (d >= (m.rank === 4 ? 80 : 30)) continue;
+    const toPit = pitPts.length ? Math.min(...pitPts.map(q => Math.hypot(q[0] - p[0], q[1] - p[1]))) : 0;
+    if (toPit > PIT_REACH) { console.log(`  start/finish: skipped OSM ${m.role} ${m.e.id}, ${toPit.toFixed(0)} m from the pit lane`); continue; }
+    return {i, source: `OSM ${m.role}${m.rank === 4 ? '' : ' node'}`};
+  }
   // sample the pit lane every 2 m; a track point is "beside the pits" when a stretch of pit lane runs
   // parallel to it 8-60 m away (closer is an entry or exit lane merging); the line is put in the middle
   // of the longest run of such points
@@ -124,18 +138,28 @@ async function startLine(c, pts, data, lat0, lon0) {
       for (let t = 0; t < len; t += 2) samples.push([g[k - 1][0] + dx * t / len, g[k - 1][1] + dy * t / len, dx / len, dy / len]);
     }
   }
-  const beside = pts.map((p, i) => {
-    const q = pts[(i + 1) % n], tx = q[0] - p[0], ty = q[1] - p[1], tl = Math.hypot(tx, ty) || 1;
-    return samples.some(([x, y, ux, uy]) => {
+  // on the loop resampled every 2 m, so runs count metres: a point is beside the pits when a pit lane runs
+  // parallel to it 8-60 m away, and on a straight when the track turns less than 8 degrees within 30 m each way
+  // (Spa's pit lane also runs beside the Bus Stop chicane, which it bypasses)
+  const R = resampleClosed(pts, 2), m = R.length;
+  const beside = R.map((p, i) => {
+    const q = R[(i + 1) % m], tx = q[0] - p[0], ty = q[1] - p[1], tl = Math.hypot(tx, ty) || 1;
+    const a = R[(i - 15 + m) % m], b = R[(i + 15) % m];
+    const h1 = Math.atan2(p[1] - a[1], p[0] - a[0]), h2 = Math.atan2(b[1] - p[1], b[0] - p[0]);
+    const straight = Math.abs(Math.atan2(Math.sin(h2 - h1), Math.cos(h2 - h1))) < 8 * Math.PI / 180;
+    return straight && samples.some(([x, y, ux, uy]) => {
       const d = Math.hypot(x - p[0], y - p[1]);
       return d >= 8 && d <= 60 && Math.abs((ux * tx + uy * ty) / tl) > 0.94;
     });
   });
   let best = 0, bestEnd = -1, run = 0;
-  for (let i = 0; i < 2 * n; i++) {
-    if (beside[i % n]) { run++; if (run > best && run <= n) { best = run; bestEnd = i; } } else run = 0;
+  for (let i = 0; i < 2 * m; i++) {
+    if (beside[i % m]) { run++; if (run > best && run <= m) { best = run; bestEnd = i; } } else run = 0;
   }
-  if (best >= 3) return {i: ((bestEnd - Math.floor(best / 2)) % n + n) % n, source: 'pit straight'};
+  if (best >= 10) {
+    const mid = R[((bestEnd - Math.floor(best / 2)) % m + m) % m];
+    return {i: nearest(mid[0], mid[1])[0], source: 'pit straight'};
+  }
   return {i: 0, source: 'unknown'};
 }
 

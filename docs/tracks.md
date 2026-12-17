@@ -84,9 +84,11 @@ City, Spa-Francorchamps, Interlagos, Zandvoort and Montreal. They are stored in
 4. Orient the loop in the racing direction and convert latitude/longitude to metres.
 5. Start the lap at the **start/finish line**: a node that OSM marks as the line (the circuit
    relation's `finish` or `start-finish` member, or a node tagged `raceway=start-finish` or named
-   "Finish Line"), else a starter's tower within 80 m of the track. Where OSM has neither (Monza and
-   Montreal today), the line is estimated: the middle of the stretch where the pit lane runs parallel
-   to the track, 8–60 m away. The Tracks tab says which.
+   "Finish Line"), else a starter's tower within 80 m of the track. A mark more than 150 m from the
+   main pit lane (the longest; much shorter "pit lanes" belong to something else) is skipped: Spa's
+   kart track has its own start/finish line beside the circuit, 1 km from the pits. Where OSM has
+   no usable mark (Monza, Spa and Montreal today), the line is estimated: the middle of the longest
+   straight where the pit lane runs parallel to the track, 8–60 m away. The Tracks tab says which.
 6. Smooth it, then measure the width, barriers and run-off surfaces at every point (below).
 
 Every imported lap is within 1% of the official length. The polyline is then smoothed to remove kinks
