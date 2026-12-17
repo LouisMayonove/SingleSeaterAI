@@ -55,12 +55,15 @@ Proximal policy optimisation, in plain JavaScript with no libraries
 
 * **Practice** ([`env.js`](../web/js/rl/env.js), [`rollout.js`](../web/js/rl/rollout.js)): every
   round, the team's driver drives 32 cars at once, each alone on a random track from a random point
-  of the lap, for 256 decisions each (8,192 decisions, about 23 minutes of driving). Its outputs are
+  of the lap (a quarter of the episodes start on the real start line from standstill, like the timed
+  run), for 256 decisions each (8,192 decisions, about 23 minutes of driving). Its outputs are
   the middle of a bell curve; the actual steering and pedal are drawn from it, so it keeps trying
   small variations (the exploration noise, which it learns to shrink). An episode ends when the car
   makes no progress for 6 s, or is cut off after 40 s; the car then restarts somewhere else.
-* **Reward:** 0.05 per metre of progress along the track, minus 0.1 per m/s of every wall impact
-  above 2.5 m/s. Nothing else: no target speed, no reference driver.
+* **Reward:** 0.05 per metre of progress along the track, minus 0.3 per m/s of every wall impact
+  above 2.5 m/s, minus 0.05 for every decision spent below 3 m/s (11 km/h), minus 5 (the reward of
+  100 m) when the episode ends because the car got stuck or crashed out. Nothing else: no target
+  speed, no reference driver.
 * **Learning:** a second network, the **critic** (same shape, one output), learns how much reward
   to expect from each situation over the next few seconds (discount 0.99 per decision, about 10 s).
   For every decision, the advantage is how much better things went than the critic expected
@@ -94,6 +97,12 @@ Experiments run outside the browser with [`experiments/ppo-drive.mjs`](../experi
   from all 4 start points without stopping within 1.2 M decisions (about 5 minutes on one thread).
 * A 32-32 network with 3 passes per round learns as well as 64-64 with 6, at a fifth of the cost.
 * A 6 s stuck timeout (instead of 3 s) lets cars recover after a mistake, and learns as fast.
+* From the start line, drivers kept stopping at the same spots (Monza's first chicane, Monaco's
+  Loews hairpin): they braked to a standstill or spun, because standing still cost nothing in
+  practice, where the exploration noise always got the car going again. Without noise, in the timed
+  run, the car stayed put. A standing-still cost and a stuck cost, together, gave the most laps.
+* Wall cost: 0.1 let a driver lap Monaco bouncing along the walls; 1.0 made drivers too timid to
+  complete a lap; 0.3 kept wall impact low and still lapped.
 
 In the browser, with 10 teams and all tracks, the first teams complete laps after about a dozen
 rounds.
