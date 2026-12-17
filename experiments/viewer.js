@@ -4,7 +4,7 @@
 
 import {LineChart} from '/js/chart.js';
 import {TrackView} from '/js/render.js';
-import {setCircuits, getTrack, defaultPool} from '/js/tracks.js';
+import {setCircuits, withTum, getTrack, defaultPool} from '/js/tracks.js';
 import {Race} from '/js/race.js';
 import {raceConfig, TEAMS} from '/js/config.js';
 import {observe, OBS_SIZE, N_ACT, OBS_LABELS, PREVIEW, SIDE_PREVIEW, CORNER_WINDOWS} from '/js/brain.js';
@@ -272,7 +272,8 @@ function frame(t) {
 }
 
 async function boot() {
-  circuits = await (await fetch('/tracks/circuits.json')).json();
+  const tum = await fetch('/tracks/tum-widths.json').then(r => r.ok ? r.json() : null).catch(() => null);
+  circuits = withTum(await (await fetch('/tracks/circuits.json')).json(), tum);
   setCircuits(circuits);
   replay.view = new TrackView($('track')); replay.view.mode = 'follow';
   $('run').onchange = () => { $('follow').checked = false; refresh(); };

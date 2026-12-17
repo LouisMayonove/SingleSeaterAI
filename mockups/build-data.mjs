@@ -4,13 +4,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {setCircuits, getTrack} from '../web/js/tracks.js';
+import {setCircuits, withTum, getTrack} from '../web/js/tracks.js';
 import {speedProfile} from '../web/js/limits.js';
 import {G, RHO, CAR, COMPOUNDS} from '../web/js/config.js';
 import {T_BLANKET} from '../web/js/physics.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const circuits = JSON.parse(fs.readFileSync(path.join(here, '../web/tracks/circuits.json'), 'utf8'));
+const readJson = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+const circuits = withTum(readJson(path.join(here, '../web/tracks/circuits.json')), readJson(path.join(here, '../web/tracks/tum-widths.json')));
 setCircuits(circuits);
 const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
 

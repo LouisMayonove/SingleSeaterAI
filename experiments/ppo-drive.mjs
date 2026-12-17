@@ -15,7 +15,8 @@ const load = m => import(pathToFileURL(path.join(ROOT, 'web', 'js', m)).href);
 const T = await load('tracks.js'), {OBS_SIZE, N_ACT} = await load('brain.js'), {teamsConfig} = await load('rl/teams.js');
 const {PPO} = await load('rl/ppo.js'), {DriveEnv} = await load('rl/env.js'), {trainRound, evaluate} = await load('rl/rollout.js');
 const {Rng} = await load('rng.js'), {N_GENES} = await load('setup.js');
-T.setCircuits(JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'tracks', 'circuits.json'), 'utf8')));
+const readJson = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+T.setCircuits(T.withTum(readJson(path.join(ROOT, 'web', 'tracks', 'circuits.json')), readJson(path.join(ROOT, 'web', 'tracks', 'tum-widths.json'))));
 
 const app = teamsConfig(), given = JSON.parse(process.argv[2] || '{}');
 const args = {name: 'ppo', tracks: ['real:monza'], evalTracks: null, envs: app.envs, steps: app.steps, iterations: 60, evalEvery: 5, seed: 1,
