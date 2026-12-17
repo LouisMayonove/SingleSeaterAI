@@ -124,17 +124,22 @@ const replay = {
       pitstops: false, damageScale: 0, stuckTimeout: env.stuckTimeout ?? 6});
     this.race = new Race(tr, 1, 1, rc, {seed: 1, names: ['driver'], timing: true});
     Object.assign(this, {acc: 0, tick: 0, doneAt: 0, prev: null, updates: st.updates});
+    observe(this.race, this.seenNow); this.seenBefore.set(this.seenNow);
     this.view.setTrack(tr);
   },
+  // the overlay's inputs after the last step and the one before, blended for drawing between steps
+  seenNow: new Float32Array(OBS_SIZE), seenBefore: new Float32Array(OBS_SIZE),
   step() {
     const r = this.race, c = r.c;
-    this.prev = {x: c.x[0], y: c.y[0], yaw: c.yaw[0]};
+    this.prev = {x: c.x[0], y: c.y[0], yaw: c.yaw[0], s: c.s[0]};
+    this.seenBefore.set(this.seenNow);
     if (this.tick++ % this.repeat === 0) {
       observe(r, this.obs);
       const d = this.ppo.act(this.obs, 0, null, 0, true);
       for (let j = 0; j < N_ACT; j++) this.out[j] = Math.max(-1, Math.min(1, d.a[j]));
     }
     r.step(this.out);
+    observe(r, this.seenNow);
   },
 };
 
@@ -145,7 +150,7 @@ const IX = {preview: OBS_LABELS.indexOf(`preview${PREVIEW[0]}_x`), side: OBS_LAB
   roomL: OBS_LABELS.indexOf('room_left'), roomR: OBS_LABELS.indexOf('room_right'), edgeL: OBS_LABELS.indexOf('edge_left'),
   edgeR: OBS_LABELS.indexOf('edge_right'), hs: OBS_LABELS.indexOf('heading_sin'), hc: OBS_LABELS.indexOf('heading_cos'), corner: OBS_LABELS.indexOf(`corner${CORNER_WINDOWS[0][0]}_${CORNER_WINDOWS[0][1]}`)};
 const seen = new Float32Array(OBS_SIZE);
-const radiusOf = v => v > 0.05 ? 40 / (v * v) : Infinity;            // corner input = sqrt(40 / radius), capped at 3
+const radiusOf = v => v > 0.2 ? 40 / (v * v) : Infinity;             // corner input = sqrt(40 / radius), capped at 3; wider than 1 km = straight
 const CORNER_COLORS = ['#f2c14e', '#e76624', '#eb6263', '#c25bd6'];
 const RUNOFF_COLORS = ['#c3c8d0', '#5fbf6a', '#d9a35b'];             // tarmac, grass, gravel (overlay)
 
@@ -157,11 +162,12 @@ function viewTransform(view) {      // the same transform TrackView.draw used fo
   return {s, ox: W / 2 - cx * s, oy: H / 2 + cy * s};
 }
 
-function drawSight(r) {
-  const view = replay.view, g = view.ctx, c = r.c, tr = r.track, dpr = view.dpr;
-  observe(r, seen);
+// pose: where the car is drawn this frame (between two physics steps, a = how far from the previous one)
+function drawSight(r, pose) {
+  const view = replay.view, g = view.ctx, c = r.c, tr = r.track, dpr = view.dpr, S0 = pose.s;
+  for (let k = 0; k < OBS_SIZE; k++) seen[k] = replay.seenBefore[k] + (replay.seenNow[k] - replay.seenBefore[k]) * pose.a;
   const {s, ox, oy} = viewTransform(view), px = 1 / s * dpr;          // px: one CSS pixel in metres
-  const X = c.x[0], Y = c.y[0], cy = Math.cos(c.yaw[0]), sy = Math.sin(c.yaw[0]);
+  const X = pose.x, Y = pose.y, cy = Math.cos(pose.yaw), sy = Math.sin(pose.yaw);
   const W = (f, l) => [X + f * cy - l * sy, Y + f * sy + l * cy];     // car frame (forward, left) -> world
   g.save(); g.setTransform(s, 0, 0, -s, ox, oy); g.lineJoin = 'round'; g.lineCap = 'round';
   // corner windows: the stretch of track each corner input covers, coloured, with the radius it reports
@@ -170,9 +176,9 @@ function drawSight(r) {
     const v = seen[IX.corner + k], R = radiusOf(v);
     g.strokeStyle = CORNER_COLORS[k]; g.globalAlpha = 0.25 + 0.25 * Math.min(1, v / 2); g.lineWidth = Math.max(2 * tr.halfWidth, 10 * px);
     g.beginPath();
-    for (let d = a; d <= b; d += 4) { const p = tr.pointAt(c.s[0] + d); if (d === a) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y); }
+    for (let d = a; d <= b; d += 4) { const p = tr.pointAt(S0 + d); if (d === a) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y); }
     g.stroke();
-    const m = tr.pointAt(c.s[0] + (a + b) / 2);
+    const m = tr.pointAt(S0 + (a + b) / 2);
     labels.push([m.x, m.y, `${a}-${b} m: ${Number.isFinite(R) ? `tightest r ${R < 10 ? R.toFixed(1) : R.toFixed(0)} m` : 'straight'}`, CORNER_COLORS[k]]);
   });
   g.globalAlpha = 1;
@@ -232,7 +238,7 @@ function drawSight(r) {
   g.restore();
   // the true tightest radius in each window, for comparison with what the input reports
   $('sight').innerHTML = CORNER_WINDOWS.map(([a, b], k) => {
-    let kmax = 0; for (let d = a; d <= b; d += 2) kmax = Math.max(kmax, Math.abs(tr.curv[tr.pointAt(c.s[0] + d).i]));
+    let kmax = 0; for (let d = a; d <= b; d += 2) kmax = Math.max(kmax, Math.abs(tr.curv[tr.pointAt(S0 + d).i]));
     const R = radiusOf(seen[IX.corner + k]);
     return `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${CORNER_COLORS[k]};margin-right:6px"></i>${a}-${b} m</td><td class="num">${seen[IX.corner + k].toFixed(2)}</td><td class="num">${Number.isFinite(R) ? R.toFixed(1) + ' m' : '–'}</td><td class="num">${kmax > 1e-4 ? (1 / kmax).toFixed(1) + ' m' : '–'}</td></tr>`;
   }).join('');
@@ -250,10 +256,14 @@ function frame(t) {
     } else if (!replay.doneAt) replay.doneAt = t;
     else if (t - replay.doneAt > 3000) replay.start();
     const c = r.c, a = r.done ? 1 : Math.min(1, replay.acc / STEP), p = replay.prev;
-    let x = c.x[0], y = c.y[0], yaw = c.yaw[0];
-    if (p) { x = p.x + (x - p.x) * a; y = p.y + (y - p.y) * a; let d = yaw - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw = p.yaw + d * a; }
+    let x = c.x[0], y = c.y[0], yaw = c.yaw[0], sNow = c.s[0];
+    if (p) {
+      x = p.x + (x - p.x) * a; y = p.y + (y - p.y) * a; let d = yaw - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw = p.yaw + d * a;
+      let ds = sNow - p.s; if (Math.abs(ds) > r.track.length / 2) ds -= Math.sign(ds) * r.track.length;   // across the line
+      sNow = p.s + ds * a;
+    }
     replay.view.draw([{x, y, yaw, color: TEAMS[0].color, label: '', out: r.stopped[0] && !r.finished[0]}], {focus: 0});
-    if ($('sightOn').checked) drawSight(r);
+    if ($('sightOn').checked) drawSight(r, {x, y, yaw, s: sNow, a: p ? a : 1});
     const laps = [...Array(r.laps[0]).keys()].length ? `Last lap ${Number.isFinite(r.lastLap[0]) ? fmtLap(r.lastLap[0]) : '–'} · best ${Number.isFinite(r.bestLap[0]) ? fmtLap(r.bestLap[0]) : '–'}` : 'No lap yet';
     $('status').innerHTML = `<b>${(c.speed(0) * 3.6).toFixed(0)} km/h</b> · ${(Math.max(0, r.progress[0]) / 1000).toFixed(2)} km · ${r.t.toFixed(1)} s<br>${laps}<br>`
       + `${r.finished[0] ? 'Finished its 2 laps.' : r.stopped[0] ? 'Stopped: no progress for ' + r.cfg.stuckTimeout + ' s.' : 'Driving.'}<br><span class="small">Checkpoint after ${replay.updates} updates. Steering ${replay.out[0].toFixed(2)}, pedal ${replay.out[1].toFixed(2)}.</span>`;
