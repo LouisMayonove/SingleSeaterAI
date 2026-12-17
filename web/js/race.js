@@ -6,7 +6,7 @@
 
 import {raceConfig, COMPOUNDS, POINTS} from './config.js';
 import {Cars, integrate, walls, collide, wake, T_BLANKET} from './physics.js';
-import {GENES, IDX, N_GENES, DEFAULT_GENES, decode} from './genetics.js';
+import {GENES, IDX, N_GENES, DEFAULT_GENES, decode} from './setup.js';
 import {Rng} from './rng.js';
 
 export const CLASSIFY = 0.9;   // share of the leader's distance needed to be classified

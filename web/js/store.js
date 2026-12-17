@@ -1,4 +1,4 @@
-// Saving training runs: IndexedDB (automatic, every generation) and export/import as a file.
+// Saving training runs: IndexedDB (automatic, every round) and export/import as a file.
 
 const DB = 'singleseater', STORE = 'runs', KEY = 'current';
 

@@ -1,6 +1,7 @@
-// Web Worker: runs training jobs (time trials and races) off the main thread.
+// Web Worker: trains one team for a round (driving with exploration, then a PPO update) and
+// evaluates its driver, off the main thread.
 import {setCircuits, getTrack} from './tracks.js';
-import {runJob} from './evolution.js';
+import {runTeamJob} from './rl/teams.js';
 
 self.onmessage = e => {
   const m = e.data;
@@ -8,7 +9,7 @@ self.onmessage = e => {
   if (m.type === 'job') {
     try {
       const t0 = performance.now();
-      const result = runJob(m.job, getTrack);
+      const result = runTeamJob(m.job, getTrack);
       result.ms = performance.now() - t0;
       self.postMessage({type: 'result', id: m.id, result});
     } catch (err) {

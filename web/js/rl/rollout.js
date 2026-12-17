@@ -1,0 +1,60 @@
+// Driving and learning, shared by the app's workers and the experiment scripts.
+//
+// trainRound: the team's cars drive with the current policy (with exploration noise), then the
+// policy and critic are updated from what happened. evaluate: the policy drives alone from the real
+// start line without noise; the measures are the distance it covers and, once it completes laps,
+// its lap times.
+
+import {Race} from '../race.js';
+import {raceConfig} from '../config.js';
+import {OBS_SIZE, observe} from '../brain.js';
+import {gae} from './ppo.js';
+
+// envs: DriveEnv[]; steps per env. Returns statistics of the round.
+export function trainRound(ppo, envs, steps) {
+  const S = OBS_SIZE, Ne = envs.length, N = Ne * steps;
+  const X = new Float32Array(N * S), RAW = new Float32Array(N * S), A = new Float64Array(N * 2), LOGP = new Float64Array(N),
+    V = new Float64Array(N), R = new Float64Array(N), DONE = new Uint8Array(N);
+  const episodes = [];
+  for (let t = 0; t < steps; t++) for (let e = 0; e < Ne; e++) {
+    const i = t * Ne + e, env = envs[e];
+    RAW.set(env.obs, i * S);
+    const d = ppo.act(env.obs, 0, X, i * S);
+    A[i * 2] = d.a[0]; A[i * 2 + 1] = d.a[1]; LOGP[i] = d.logp; V[i] = d.v;
+    const r = env.step(d.a[0], d.a[1]);
+    R[i] = r.reward;
+    if (r.done) {
+      DONE[i] = 1; episodes.push(r.info);
+      if (r.truncated) R[i] += ppo.cfg.gamma * ppo.value(env.termObs);   // cut off, not failed: the critic estimates the rest
+    }
+  }
+  const lastV = envs.map(env => ppo.value(env.obs));
+  const {ADV, RET} = gae(R, DONE, V, lastV, steps, Ne, ppo.cfg.gamma, ppo.cfg.lam);
+  const st = ppo.update({X, A, LOGP, ADV, RET, rows: N});
+  ppo.norm.update(RAW, N);
+  const mean = k => episodes.length ? episodes.reduce((s, e) => s + +e[k], 0) / episodes.length : NaN;
+  return {decisions: N, episodes: episodes.length, epDist: mean('dist'), epStuck: mean('failed'), epWall: mean('impact'),
+    rewardPerStep: R.reduce((a, b) => a + b, 0) / N, std: st.std, kl: st.kl, clipFrac: st.clipFrac, vLoss: st.vLoss};
+}
+
+// The team's driver alone from the real start line, no exploration noise, until it stops making
+// progress or completes `laps` laps (or timeCap seconds). Returns {dist, laps: [lap times, s], stuck, time, wall}.
+export function evaluate(ppo, track, genes, {laps = 2, timeCap = 300, stuckTimeout = 3, repeat = 1, onStep = null} = {}) {
+  const rc = raceConfig({mode: 'laps', nLaps: laps, timeLimit: timeCap, collisions: false, dirtyAir: false, tyreWear: 0, fuelKg: 0,
+    pitstops: false, damageScale: 0, stuckTimeout});
+  const race = new Race(track, 1, 1, rc, {genes: [genes], seed: 1});
+  const obs = new Float32Array(OBS_SIZE), a = new Float32Array(2), times = [];
+  let lapsSeen = 0, done = false;
+  while (!done) {
+    observe(race, obs);
+    const d = ppo.act(obs, 0, null, 0, true);
+    a[0] = Math.max(-1, Math.min(1, d.a[0])); a[1] = Math.max(-1, Math.min(1, d.a[1]));
+    for (let k = 0; k < repeat && !done; k++) {
+      done = race.step(a);
+      if (race.laps[0] > lapsSeen) { lapsSeen = race.laps[0]; times.push(+race.lastLap[0].toFixed(3)); }
+      if (onStep) onStep(race);
+    }
+  }
+  if (race.finished[0] && times.length < laps) times.push(+(race.finishTime[0] - times.reduce((s, v) => s + v, 0)).toFixed(3));
+  return {dist: +Math.max(0, race.progress[0]).toFixed(1), laps: times, stuck: !!race.stuck[0], time: +race.t.toFixed(2), wall: +race.c.wallImpact[0].toFixed(1)};
+}

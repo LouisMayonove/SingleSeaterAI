@@ -23,12 +23,6 @@ button.primary.active { background: var(--surface-2); border-color: var(--accent
 button.danger { color: var(--danger); }
 .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .controls label { color: var(--text-secondary); display: flex; gap: 6px; align-items: center; }
-.settings { margin-top: 10px; }
-.settings summary { cursor: pointer; font-weight: 600; }
-.settings summary small { font-weight: 400; color: var(--text-secondary); margin-left: 8px; }
-.settings-grid { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 10px; }
-.settings-grid label { color: var(--text-secondary); display: flex; gap: 8px; align-items: center; }
-.settings-grid input { width: 4.5em; }
 .progress { position: relative; flex: 1 1 260px; height: 30px; background: var(--surface-1); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .progress div { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(51, 140, 237, 0.25); transition: width 0.2s; }
 .progress span { position: relative; display: block; padding: 6px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); }
@@ -62,7 +56,7 @@ table.board { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
 .board tr.focus td { background: #26303b; }
 .board tr.out td { color: var(--text-secondary); }
 .board .pos { color: var(--text-secondary); width: 22px; text-align: right; }
-.board .team i, .board .tyre i, .legend i, .tip i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.board .team i, .board .tyre i, .table .team i, .legend i, .tip i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 .board .tyre i { border-radius: 50%; }
 .board .num { text-align: right; }
 .board .pen { color: var(--danger); font-size: 11px; }
@@ -163,18 +157,8 @@ canvas.net { width: 100%; height: 640px; display: block; }
 .in-row { display: grid; grid-template-columns: 1fr 90px 44px; gap: 8px; align-items: center; font-size: 12px; padding: 1px 0; }
 .in-row em { font-style: normal; text-align: right; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
-/* genetics */
-.gen-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
-.gen-grid .chart { padding: 6px 0 0; }
-svg.scatter, svg.tree { width: 100%; display: block; overflow: visible; }
 svg .grid { stroke: var(--grid); }
 svg .axis { fill: var(--text-secondary); font-size: 11px; }
-.child-table td.hl { color: var(--text-primary); font-weight: 600; }
-.child-again { margin-top: 10px; }
-.tree-node { fill: var(--surface-2); stroke: var(--line); }
-.tree-node.root { stroke: var(--accent); }
-.tree-name { fill: var(--text-primary); font-size: 12px; font-weight: 600; }
-.tree-link { fill: none; stroke: #4a4d52; stroke-width: 1.5; }
 
 /* ---------------------------------------------------------------- training status */
 .status { display: grid; gap: 10px; }
@@ -184,25 +168,6 @@ svg .axis { fill: var(--text-secondary); font-size: 11px; }
 .badge.good { color: #7fd6a8; border-color: #2c6b4a; }
 .badge.warn { color: #e2b45a; border-color: #7a5d22; }
 .badge.bad { color: #f08a8b; border-color: #8a3a3b; }
-.stepper { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-@media (max-width: 900px) { .stepper { grid-template-columns: 1fr; } }
-.stepper li { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 6px; background: var(--surface-2); border: 1px solid transparent; opacity: 0.6; }
-.stepper li.current { opacity: 1; border-color: var(--accent); }
-.stepper li.done { opacity: 0.85; }
-.stepper li.done b::after { content: ' ✓'; color: #7fd6a8; }
-.stepper span { font-size: 13px; color: var(--text-secondary); }
-.stepper small { font-size: 12px; color: var(--text-secondary); }
-.meter { display: grid; gap: 6px; max-width: 720px; }
-.meter-label { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.meter-label b { font-size: 18px; font-variant-numeric: tabular-nums; }
-.meter-label small { color: var(--text-secondary); }
-.meter-bar { position: relative; height: 10px; border-radius: 5px; background: var(--surface-2); }
-.meter-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: #e76624; }
-.meter-bar i.ok { background: #338ced; }
-.meter-bar em { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text-primary); }
-.pips { display: flex; gap: 6px; }
-.pips i { width: 22px; height: 6px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--line); }
-.pips i.on { background: #338ced; border-color: #338ced; }
 .warning { margin: 0; padding: 8px 12px; border-radius: 6px; background: #3a2e17; color: #f0d08a; font-size: 13px; }
 .tiles > div.key { border-color: var(--accent); }
 .tiles small { line-height: 1.4; }
@@ -218,4 +183,8 @@ svg .axis { fill: var(--text-secondary); font-size: 11px; }
 #log li.share { color: var(--text-secondary); }
 #log li.session { color: var(--text-secondary); font-style: italic; }
 .diag { width: 100%; height: 220px; margin-top: 8px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--line); border-radius: 6px; font: 12px ui-monospace, Consolas, monospace; }
-.meter:empty, #warnings:empty, #trendText:empty { display: none; }
+
+.tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
+.tables h2 { margin: 0 0 8px; font-size: 15px; }
+.table td.num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+#log li.good { color: #7fd6a8; }

@@ -1,5 +1,5 @@
 // Small, fast, seedable random number generator (sfc32 seeded with splitmix32).
-// Every random choice in the simulation and in evolution goes through one of these, so a run
+// Every random choice in the simulation and in training goes through one of these, so a run
 // can be reproduced from its seed.
 
 function splitmix32(a) {

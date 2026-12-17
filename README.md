@@ -1,10 +1,10 @@
 # SingleSeaterAI
 
-Neural-network drivers that teach themselves to race F1-style cars in a 2D top-down physics
-simulation, entirely in your browser. They start as rough copies of a hand-written autopilot (or,
-if you choose, as random networks that crash at the first corner) and evolve, generation by
-generation, into drivers that manage tyres, use the slipstream, plan pit stops and
-overtake without taking each other out. Their car setups and race strategies evolve with them.
+Neural-network drivers that teach themselves to drive F1-style cars in a 2D top-down physics
+simulation, entirely in your browser. Ten teams start from nothing, random networks that crash at
+the first corner, and learn by reinforcement learning (PPO), each on its own, from what their own
+driving earns them: metres of progress, minus a cost for hitting the walls. Progress is measured
+the plain way: how far a driver gets, and its lap time once it gets round.
 
 They race on generated tracks and on ten real circuits imported from OpenStreetMap: Monza,
 Silverstone, Red Bull Ring, Monaco, Baku, Mexico City, Spa, Interlagos, Zandvoort and Montreal.
@@ -19,25 +19,23 @@ npm run serve        # then open http://localhost:8000
 ```
 
 Any static file server pointed at `web/` works too. Press **Start training**: the browser trains
-on all its cores and shows the best driver of every team racing live while they learn. The run is
-saved in the browser after every generation, so you can close the page and carry on later.
+on all its cores and replays every team's latest timed run live while they learn. The run is saved
+in the browser after every round, so you can close the page and carry on later.
 
 | Command | What it does |
 |---|---|
 | `npm run serve` | Serves the app on http://localhost:8000 |
-| `npm run check` | Self-check of the engine: tracks, autopilot, determinism, brain, genetics, trainer, imitation brains (a few seconds) |
-| `npm run imitate` | Rebuilds the imitation start, `web/brains/imitation.json` (about 9 minutes; only needed after changing the brain) |
+| `npm run check` | Self-check: tracks, drivability (a hand-written test driver laps every track), determinism, PPO gradients, the team trainer (a few seconds) |
 | `npm run tracks` | Re-imports the real circuits from OpenStreetMap into `web/tracks/circuits.json` |
 
 ## The app
 
 | Tab | What it shows |
 |---|---|
-| Train | Start / pause, which tracks, how many threads, how new runs start; what is happening in plain words; the live race of each team's best driver with timing board; pace, setup and race charts; a timeline and a diagnostics summary to paste into an AI assistant; export and import of runs |
-| Tracks | Every circuit: map, ideal lap, corners, width along the lap and where the width data came from |
+| Train | Start / pause, which tracks, how many threads; what is happening in plain words; the latest timed run of every team's driver with timing board; distance and lap charts; teams and track-record tables; a timeline and a diagnostics summary to paste into an AI assistant; export and import of runs |
+| Tracks | Every circuit: map, corners, the speed limit and width along the lap, and where the width data came from |
 | Physics | Downforce, wing trade-offs, aero balance, corner speed, tyre grip, compounds, wear, dirty air and damage, computed from the simulation's own constants |
-| Brain | Pick a driver: what it sees, its network firing, its decision and every input, live |
-| Genetics | The genes, how they spread across the population, how a child is made, the family tree of each team's best driver |
+| Brain | Pick a team's driver: what it sees, its network firing, its decision and every input, live |
 
 ## How it works
 
@@ -46,16 +44,15 @@ saved in the browser after every generation, so you can close the page and carry
   wall and car-to-car collisions with damage that depends on where the car is hit.
 * **Tracks** ([docs/tracks.md](docs/tracks.md)): generated closed splines, and real circuits whose
   width varies along the lap, using OpenStreetMap width data where it exists.
-* **Races and training** ([docs/training.md](docs/training.md)): laps, pit stops, stewards and
-  points; 10 teams of 20 drivers evolving as separate islands; a curriculum from driving alone, to
-  managing tyres, to racing with damage that follows how many cars finish (runs from autopilot copies
-  skip straight to practice with tyres and damage); time trials from start points that rotate round
-  the lap, also every 4th race generation; a wall penalty; champion sharing between teams; per-track
-  records against the autopilot, which can be beaten.
-* **Drivers:** a 69 → 32 → 16 → 2 neural network that steers and works the pedals, plus genes for
-  the car setup (front and rear wing, brake bias, suspension balance, camber) and the race strategy
-  (stops, when, which compounds). By default each team's first brains are trained to copy the
-  hand-written autopilot (imitation learning), then evolution takes over; car setups start random.
+* **Training** ([docs/training.md](docs/training.md)): 10 independent teams, each a PPO learner
+  with its own policy, critic and random car setup. Every round each team practises on 32 cars at
+  random points of random tracks, learns from it, then is timed from the start line without noise.
+  Race rules (laps, pit stops, stewards, points) exist in the engine; racing comes later.
+* **Drivers:** a 69 → 32 → 32 → 2 neural network that decides steering and pedal 10 times a second,
+  from what the car senses (motion, the track ahead, corners ahead, tyres, damage, rivals, its own
+  car setup).
+* **Experiments** ([experiments/](experiments/)): `node experiments/ppo-drive.mjs '{...}'` trains
+  one team outside the browser with the same code and logs every update to `experiments/logs/`.
 
 ## Publishing on GitHub Pages
 
@@ -63,16 +60,14 @@ saved in the browser after every generation, so you can close the page and carry
 `main` (or when run by hand from the Actions tab). One-time setup: **Settings → Pages → Source:
 GitHub Actions**.
 
-To give visitors a trained run to look at, export one from the app and commit it as
-`web/showcase.json.gz`. The Train tab then offers a **Load trained showcase run** button.
-
 ## Layout
 
 ```
-web/            the app: index.html, css/, js/ (engine, trainer, UI), tracks/circuits.json,
-                brains/imitation.json (the imitation start)
-web/js/tabs/    the Tracks, Physics, Brain and Genetics tabs
-tools/          serve.mjs, check.mjs, fetch-tracks.mjs (OpenStreetMap import), imitate.mjs
+web/            the app: index.html, css/, js/ (engine, UI), tracks/circuits.json
+web/js/rl/      reinforcement learning: PPO, the driving environment, teams, the progress readout
+web/js/tabs/    the Tracks, Physics and Brain tabs
+tools/          serve.mjs, check.mjs, testdriver.mjs, fetch-tracks.mjs (OpenStreetMap import)
+experiments/    ppo-drive.mjs (headless training experiments; logs/ and checkpoints/ not committed)
 docs/           physics, tracks, races and training
 ```
 

@@ -180,16 +180,19 @@ export class PPO {
     return {piLoss: piLoss / e, vLoss: vLoss / e, kl: kl / e, clipFrac: clipFrac / e, epochs: epochsRun, std: Array.from(this.logStd, Math.exp)};
   }
 
-  // Everything needed to carry on later (plain arrays: JSON-friendly).
+  // Everything needed to carry on later, optimiser memory included. Numbers are kept as Float32Arrays:
+  // compact in IndexedDB, in messages to workers and in exported files.
   state() {
-    return {cfg: this.cfg, obsSize: this.obsSize, actSize: this.actSize, pi: Array.from(this.pi.p), vf: Array.from(this.vf.p),
-      logStd: Array.from(this.logStd), norm: {mean: Array.from(this.norm.mean), var: Array.from(this.norm.var), count: this.norm.count},
+    const f = a => Float32Array.from(a), adam = o => ({m: f(o.m), v: f(o.v), t: o.t});
+    return {cfg: this.cfg, obsSize: this.obsSize, actSize: this.actSize, pi: f(this.pi.p), vf: f(this.vf.p), logStd: f(this.logStd),
+      norm: {mean: f(this.norm.mean), var: f(this.norm.var), count: this.norm.count}, optPi: adam(this.optPi), optV: adam(this.optV),
       updates: this.updates, rng: this.rng.state()};
   }
   static fromState(s) {
     const p = new PPO(s.obsSize, s.actSize, s.cfg);
     p.pi.p.set(s.pi); p.vf.p.set(s.vf); p.logStd.set(s.logStd);
     p.norm.mean.set(s.norm.mean); p.norm.var.set(s.norm.var); p.norm.count = s.norm.count;
+    for (const k of ['optPi', 'optV']) if (s[k]) { p[k].m.set(s[k].m); p[k].v.set(s[k].v); p[k].t = s[k].t; }
     p.updates = s.updates; p.rng = Rng.fromState(s.rng);
     return p;
   }

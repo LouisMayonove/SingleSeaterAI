@@ -1,11 +1,11 @@
 // Tracks tab: every track in the library, with a detail view (map, stats, speed and width along the lap).
 import {TrackView} from '../render.js';
 import {LineChart} from '../chart.js';
-import {speedProfile} from '../bots.js';
+import {speedProfile} from '../limits.js';
 import {SLOTS} from './colors.js';
 
 function stats(tr) {
-  const n = tr.n, prof = speedProfile(tr, 0.78);   // the grip the autopilot assumes
+  const n = tr.n, prof = speedProfile(tr, 1);
   let lap = 0, kmax = 0, corners = 0, inCorner = false, straight = 0, run = 0;
   let wMin = Infinity, wMax = 0, rMin = Infinity;
   for (let i = 0; i < n; i++) {
@@ -24,7 +24,7 @@ function stats(tr) {
 export function init(root, ctx) {
   const list = root.querySelector('.track-grid'), detail = root.querySelector('.track-detail');
   const view = new TrackView(detail.querySelector('canvas'));
-  const speedChart = new LineChart(detail.querySelector('.speed'), {title: 'Ideal speed along the lap (autopilot target)',
+  const speedChart = new LineChart(detail.querySelector('.speed'), {title: 'Speed limit along the lap: the most the car\'s grip allows, braking in time for every corner',
     series: [{key: 'v', name: 'Speed', color: SLOTS[0]}], xName: 'Distance (km)', xFmt: v => v.toFixed(2), xInteger: false, fmt: v => v.toFixed(0) + ' km/h', yMin: 0, height: 170});
   const widthChart = new LineChart(detail.querySelector('.width'), {title: 'Track width along the lap',
     series: [{key: 'w', name: 'Width', color: SLOTS[0]}], xName: 'Distance (km)', xFmt: v => v.toFixed(2), xInteger: false, fmt: v => v.toFixed(1) + ' m', yMin: 0, height: 140});
@@ -41,8 +41,7 @@ export function init(root, ctx) {
     detail.querySelector('.sub').textContent = real
       ? `${meta.country} · real circuit from OpenStreetMap · official lap ${(meta.officialLength / 1000).toFixed(3)} km`
       : `Generated from seed ${tr.seed}`;
-    const kv = [['Length', `${(tr.length / 1000).toFixed(3)} km`], ['Ideal lap (autopilot target)', `${Math.floor(s.lap / 60)}:${(s.lap % 60).toFixed(1).padStart(4, '0')}`],
-      ['Corners', s.corners], ['Tightest corner radius', `${s.radius.toFixed(0)} m`], ['Longest straight', `${(s.straight / 1000).toFixed(2)} km`],
+    const kv = [['Length', `${(tr.length / 1000).toFixed(3)} km`], ['Corners', s.corners], ['Tightest corner radius', `${s.radius.toFixed(0)} m`], ['Longest straight', `${(s.straight / 1000).toFixed(2)} km`],
       ['Track width', s.wMin === s.wMax ? `${s.wMin.toFixed(1)} m` : `${s.wMin.toFixed(1)} – ${s.wMax.toFixed(1)} m`], ['Narrowest run-off', `${s.runoffMin.toFixed(1)} m`],
       ['Training rotation', ctx.trainer.pool.includes(key) ? 'Yes' : 'No']];
     if (meta?.widthSources) kv.push(['Width data', Object.entries(meta.widthSources).map(([k, v]) => `${v} ${k}`).join(', ')]);

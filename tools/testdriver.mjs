@@ -1,26 +1,14 @@
-// A hand-written autopilot: physics test driver, the "100% pace" benchmark for the AI, and
-// simple opponents. Not used for training.
+// A hand-written test driver for the self-checks: it follows a speed profile at 78% of the car's
+// grip, so it shows the physics and every track are drivable. Not part of the app.
+import {pathToFileURL, fileURLToPath} from 'node:url';
+import path from 'node:path';
 
-import {G, RHO, CAR} from './config.js';
-import {Rng} from './rng.js';
+const load = m => import(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'js', m)).href);
+const {CAR} = await load('config.js');
+const {Rng} = await load('rng.js');
+const {speedProfile} = await load('limits.js');
 
-export function speedProfile(track, grip = 0.86, frontWing = 0.5, rearWing = 0.5) {
-  const mu = CAR.mu * grip, m = CAR.mass + 20;
-  const cla = CAR.clfBase + CAR.clfRange * frontWing + CAR.clrBase + CAR.clrRange * rearWing;
-  const n = track.n, v = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    const k = Math.max(Math.abs(track.curv[i]), Math.abs(track.curv[(i + 1) % n]), Math.abs(track.curv[(i - 1 + n) % n]));
-    const denom = k - mu * 0.5 * RHO * cla / m;
-    v[i] = Math.min(denom > 1e-6 ? Math.sqrt(mu * G / denom) : 120, 100);
-  }
-  for (let pass = 0; pass < 3; pass++) for (let i = n - 1; i >= 0; i--) {   // braking zones
-    const nxt = v[(i + 1) % n], a = mu * (G + 0.5 * RHO * cla * nxt * nxt / m) * 0.85;
-    v[i] = Math.min(v[i], Math.sqrt(nxt * nxt + 2 * a * track.segLen[i]));
-  }
-  return v;
-}
-
-export class Autopilot {
+export class TestDriver {
   constructor(track, n, {skill = null, seed = 0, centre = false, grip = 0.78} = {}) {
     const rng = new Rng(seed + 99);
     this.track = track;

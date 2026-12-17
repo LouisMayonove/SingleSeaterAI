@@ -1,6 +1,6 @@
 // The driving world as reinforcement learning sees it: one car alone on a track.
 //
-// Each step (20 per second) the driver sees its observation, chooses steering and pedal, and gets a
+// Each decision (20 a second, or fewer with `repeat`) the driver sees its observation, chooses steering and pedal, and gets a
 // reward: metres of progress along the track, minus costs for its mistakes (hitting a wall, standing
 // still). Nothing tells it how to drive. An episode ends when the car is stuck (no progress for a
 // few seconds) or crashes out, or is cut off at the time limit.
@@ -8,7 +8,7 @@
 import {Race} from '../race.js';
 import {raceConfig} from '../config.js';
 import {OBS_SIZE, observe} from '../brain.js';
-import {N_GENES} from '../genetics.js';
+import {N_GENES} from '../setup.js';
 
 export const ENV_DEFAULTS = {
   episodeTime: 40,        // s; then the episode is cut off (not a failure: the critic estimates the rest)
@@ -16,6 +16,7 @@ export const ENV_DEFAULTS = {
   progressScale: 0.05,    // reward per metre of progress (20 m = 1)
   wallCost: 0.1,          // reward lost per m/s of wall impact above 2.5 m/s
   tyreWear: 0, damage: 0,
+  repeat: 1,              // control steps each decision is held for (1 = 20 decisions a second, 2 = 10)
 };
 
 export class DriveEnv {
@@ -42,7 +43,11 @@ export class DriveEnv {
   step(a0, a1) {
     const c = this.cfg, race = this.race;
     this.act[0] = Math.max(-1, Math.min(1, a0)); this.act[1] = Math.max(-1, Math.min(1, a1));
-    const finished = race.step(this.act);
+    let finished = false;
+    for (let k = 0; k < c.repeat && !finished; k++) {
+      finished = race.step(this.act);
+      if (race.stuck[0] || race.c.dnf[0]) break;
+    }
     const prog = race.progress[0], impact = race.c.wallImpact[0];
     const reward = c.progressScale * (prog - this.lastProgress) - c.wallCost * (impact - this.lastImpact);
     this.lastProgress = prog; this.lastImpact = impact;

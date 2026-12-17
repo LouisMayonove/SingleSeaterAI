@@ -1,5 +1,5 @@
-// Brain tab: the selected driver of the live race - what it sees, its network firing, its decisions.
-import {OBS_LABELS, OBS_SIZE, LAYERS, PREVIEW, WIDTH_PREVIEW, N_OPP, activations} from '../brain.js';
+// Brain tab: the selected team's driver in the live run - what it sees, its network firing, its decisions.
+import {OBS_LABELS, OBS_SIZE, PREVIEW, WIDTH_PREVIEW, N_OPP} from '../brain.js';
 import {TEAMS} from '../config.js';
 import {diverging, SLOTS} from './colors.js';
 
@@ -16,6 +16,14 @@ const GROUPS = [
 const nice = l => l.replace(/^preview(\d+)_x$/, 'line $1 m ahead, forward').replace(/^preview(\d+)_y$/, 'line $1 m ahead, sideways')
   .replace(/^width(\d+)$/, 'width $1 m ahead').replace(/^opp(\d)_(\w+)$/, (_, k, f) => `rival ${+k + 1} ${({x: 'ahead', y: 'beside', vx: 'closing', vy: 'sideways speed', present: 'present'})[f]}`)
   .replace(/^corner(\d+)_(\d+)$/, 'tightest corner $1-$2 m ahead').replace(/^setup_/, 'setup: ').replace(/_/g, ' ');
+
+// The driver's network on one observation: inputs (normalised as the network sees them), hidden
+// layers (tanh) and the two outputs (steering, pedal; clipped to -1..1 when applied).
+function activations(ppo, raw) {
+  const x = ppo.norm.apply(raw, new Float64Array(raw.length), 0, 0), net = ppo.pi;
+  net.forward(x);
+  return net.acts.map((a, l) => l === net.acts.length - 1 ? a.map(v => Math.max(-1, Math.min(1, v))) : Float64Array.from(a));
+}
 
 function fitCanvas(cv) {
   const dpr = window.devicePixelRatio || 1, w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
@@ -36,7 +44,7 @@ export function init(root, ctx) {
     raceSeen = s.race;
     sel = Math.min(sel, s.race.n - 1);
     pick.innerHTML = s.race.names.map((nm, i) => `<button data-i="${i}" class="${i === sel ? 'on' : ''}"><i style="background:${TEAMS[s.teams[i] % TEAMS.length].color}"></i>${nm}</button>`).join('');
-    sub.textContent = `${s.race.n} drivers on ${ctx.trackName(s.key)} · ${LAYERS.join(' → ')} neurons · updates 10 times a second`;
+    sub.textContent = `One driver per team on ${ctx.trackName(s.key)} · ${s.ppos[0].pi.sizes.join(' → ')} neurons · the driver decides 10 times a second; this view updates as often`;
   }
   pick.onclick = e => { const b = e.target.closest('button'); if (!b) return; sel = +b.dataset.i; buildPick(); };
 
@@ -81,7 +89,7 @@ export function init(root, ctx) {
     g.fillText(`${(c.speed(i) * 3.6).toFixed(0)} km/h`, 8 * dpr, H - 10 * dpr);
   }
 
-  function drawNet(acts, p) {
+  function drawNet(acts, p, LAYERS) {
     const dpr = fitCanvas(net), g = net.getContext('2d'), W = net.width, H = net.height;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
     const left = 150 * dpr, right = W - 70 * dpr, top = 10 * dpr, bottom = H - 10 * dpr;
@@ -107,7 +115,7 @@ export function init(root, ctx) {
     g.font = `${9 * dpr}px system-ui`; g.textBaseline = 'middle';
     pos.forEach((layer, l) => layer.forEach(([x, y], k) => {
       const r = (l === 0 ? 3 : l === LAYERS.length - 1 ? 7 : 5) * dpr;
-      g.fillStyle = diverging(acts[l][k]); g.strokeStyle = '#555'; g.lineWidth = 1;
+      g.fillStyle = diverging(Math.max(-1, Math.min(1, l === 0 ? acts[l][k] / 2 : acts[l][k]))); g.strokeStyle = '#555'; g.lineWidth = 1;
       g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
       if (l === 0) { g.fillStyle = '#9c9c9c'; g.textAlign = 'right'; g.fillText(nice(OBS_LABELS[k]).slice(0, 26), x - 7 * dpr, y); }
       if (l === LAYERS.length - 1) { g.fillStyle = '#efefef'; g.textAlign = 'left'; g.font = `${12 * dpr}px system-ui`; g.fillText(['steer', 'pedal'][k], x + 12 * dpr, y); g.font = `${9 * dpr}px system-ui`; }
@@ -119,9 +127,9 @@ export function init(root, ctx) {
     if (!s.race) return;
     if (s.race !== raceSeen) buildPick();
     const r = s.race, c = r.c, i = sel, o = s.obs.subarray(i * OBS_SIZE, (i + 1) * OBS_SIZE);
-    const acts = activations(s.brains[i], o), out = acts[acts.length - 1];
+    const ppo = s.ppos[i], acts = activations(ppo, o), out = acts[acts.length - 1];
     drawSee(o, c, i);
-    drawNet(acts, s.brains[i]);
+    drawNet(acts, ppo.pi.p, ppo.pi.sizes);
     const status = c.dnf[i] ? 'retired' : r.finished[i] ? 'finished' : r.stopped[i] ? 'stopped' : 'driving';
     outEl.innerHTML = [['Steering', out[0], out[0] < -0.05 ? 'right' : out[0] > 0.05 ? 'left' : 'straight'],
       ['Pedal', out[1], out[1] >= 0 ? 'throttle' : 'brake']].map(([k, v, w]) =>

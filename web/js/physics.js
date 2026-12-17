@@ -11,7 +11,7 @@
 
 import {G, RHO, CAR, COMPOUNDS, MEDIUM} from './config.js';
 import {KERB_WIDTH} from './track.js';
-import {SETUP, IDX, DEFAULT_GENES, decode} from './genetics.js';
+import {SETUP, IDX, DEFAULT_GENES, decode} from './setup.js';
 
 export const WEAR_K = 1.0e-7;     // wear per joule of sliding energy
 export const HEAT_K = 2.2e-4;     // deg C per joule of sliding energy

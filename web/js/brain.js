@@ -1,16 +1,12 @@
-// What a driver senses, and the neural network that turns that into steering and pedal.
-//
-// Every driver is a small fully connected network (tanh). Parameters are one flat Float32Array
-// per driver, laid out layer by layer as W[in][out] (row-major) followed by the biases - the
-// same layout as the original Python version, which genetics.neuronMap relies on.
+// What a driver senses: the observation its neural network reads every decision (the networks
+// themselves are in rl/ppo.js).
 
 import {CAR, COMPOUNDS} from './config.js';
-import {SETUP, N_SETUP} from './genetics.js';
+import {SETUP, N_SETUP} from './setup.js';
 
 export const PREVIEW = [10, 20, 35, 55, 80, 110, 150, 200, 260];   // metres ahead (centreline points)
 export const WIDTH_PREVIEW = [0, 30, 80, 160];                    // metres ahead (track width)
-// tightest corner (largest curvature) in each window ahead, metres; added after the setup inputs so
-// brains from before keep working (their weights from these inputs are zero, see expandBrain)
+// tightest corner (largest curvature) in each window ahead, metres
 export const CORNER_WINDOWS = [[0, 50], [50, 100], [100, 175], [175, 275]];
 export const N_OPP = 3;            // nearest opponents sensed
 export const OPP_RANGE = 80;
@@ -27,13 +23,7 @@ export const OBS_LABELS = [
   ...SETUP.map(g => `setup_${g.name}`),          // the driver knows which car it has been given
   ...CORNER_WINDOWS.map(([a, b]) => `corner${a}_${b}`),
 ];
-// inputs a brain had before the corner inputs existed
-export const OBS_SIZE_V1 = OBS_LABELS.length - CORNER_WINDOWS.length;
 export const OBS_SIZE = OBS_LABELS.length;
-export const HIDDEN = [32, 16];
-export const N_OUT = 2;
-export const LAYERS = [OBS_SIZE, ...HIDDEN, N_OUT];
-export const N_PARAMS = LAYERS.slice(1).reduce((s, b, l) => s + LAYERS[l] * b + b, 0);
 
 const wrap = a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
 const clip = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
@@ -108,65 +98,4 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
     for (let q = o; q < k; q++) obs[q] = fin(obs[q]);
   }
   return obs;
-}
-
-// A brain saved before the corner inputs existed: insert zero weights for them, so it drives exactly
-// as before. Other brains are returned unchanged.
-export function expandBrain(p) {
-  const old = OBS_SIZE_V1 * HIDDEN[0] + HIDDEN[0] + HIDDEN[0] * HIDDEN[1] + HIDDEN[1] + HIDDEN[1] * N_OUT + N_OUT;
-  if (p.length !== old) return p;
-  const q = new Float32Array(N_PARAMS);
-  q.set(p.subarray(0, OBS_SIZE_V1 * HIDDEN[0]), 0);               // first layer rows = inputs; new rows stay 0
-  q.set(p.subarray(OBS_SIZE_V1 * HIDDEN[0]), OBS_SIZE * HIDDEN[0]);
-  return q;
-}
-
-// Random network parameters (scaled so early drivers give varied but unsaturated outputs).
-export function initParams(rng) {
-  const p = new Float32Array(N_PARAMS);
-  let o = 0;
-  for (let l = 0; l < LAYERS.length - 1; l++) {
-    const a = LAYERS[l], b = LAYERS[l + 1], s = 1 / Math.sqrt(a);
-    for (let q = 0; q < a * b; q++) p[o++] = rng.normal(0, s);
-    o += b;                                     // biases start at zero
-  }
-  return p;
-}
-
-// Evaluate one network per car. brains: array of Float32Array (one per car, null = no driver).
-// Writes (steer, pedal) per car into out (Float32Array 2n).
-const H = new Float32Array(Math.max(...LAYERS)), H2 = new Float32Array(Math.max(...LAYERS));
-export function act(brains, obs, out = new Float32Array(brains.length * 2)) {
-  for (let i = 0; i < brains.length; i++) {
-    const p = brains[i];
-    if (!p) { out[2 * i] = 0; out[2 * i + 1] = 0; continue; }
-    let inp = H, nxt = H2, o = 0;
-    for (let q = 0; q < OBS_SIZE; q++) inp[q] = obs[i * OBS_SIZE + q];
-    for (let l = 0; l < LAYERS.length - 1; l++) {
-      const a = LAYERS[l], b = LAYERS[l + 1], bo = o + a * b;
-      for (let u = 0; u < b; u++) nxt[u] = p[bo + u];
-      for (let q = 0; q < a; q++) {
-        const x = inp[q]; if (x === 0) continue;
-        const row = o + q * b;
-        for (let u = 0; u < b; u++) nxt[u] += x * p[row + u];
-      }
-      for (let u = 0; u < b; u++) nxt[u] = Math.tanh(nxt[u]);
-      o = bo + b;
-      [inp, nxt] = [nxt, inp];
-    }
-    out[2 * i] = inp[0]; out[2 * i + 1] = inp[1];
-  }
-  return out;
-}
-
-// Hidden activations of one driver (for the Brain view).
-export function activations(p, x) {
-  const acts = [Float32Array.from(x)];
-  let inp = acts[0], o = 0;
-  for (let l = 0; l < LAYERS.length - 1; l++) {
-    const a = LAYERS[l], b = LAYERS[l + 1], bo = o + a * b, h = new Float32Array(b);
-    for (let u = 0; u < b; u++) { let s = p[bo + u]; for (let q = 0; q < a; q++) s += inp[q] * p[o + q * b + u]; h[u] = Math.tanh(s); }
-    acts.push(h); inp = h; o = bo + b;
-  }
-  return acts;
 }

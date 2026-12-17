@@ -9,8 +9,8 @@
 </head>
 <body>
 <header>
-  <div class="brand"><h1>SingleSeater AI</h1><p>Neural-network drivers teach themselves to race, live in your browser</p></div>
-  <nav><a class="on" href="#train">Train</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a><a href="#brain">Brain</a><a href="#genetics">Genetics</a></nav>
+  <div class="brand"><h1>SingleSeater AI</h1><p>Neural-network drivers teach themselves to drive, live in your browser</p></div>
+  <nav><a class="on" href="#train">Train</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a><a href="#brain">Brain</a></nav>
 </header>
 
 <main>
@@ -18,31 +18,16 @@
   <section class="controls">
     <button id="start" class="primary">Start training</button>
     <label>Threads <select id="threads"></select></label>
-    <label>Tracks <select id="trackChoice"></select></label>
+    <label title="The tracks the teams practise on and are timed on">Tracks <select id="trackChoice"></select></label>
     <div class="progress"><div id="progressBar"></div><span id="progressText">Paused</span></div>
-    <button id="showcaseBtn" hidden>Load trained showcase run</button>
     <button id="exportBtn">Export run</button>
     <button id="importBtn">Import run</button><input id="importFile" type="file" accept=".gz,.json,application/json,application/gzip" hidden>
-    <label title="How the drivers of a new run begin. Copying the autopilot: each team starts from a brain trained to imitate the hand-written autopilot, so evolution refines a driver that can already brake and steer. Random: evolution starts from scratch.">New runs start <select id="startChoice"><option value="imitation">copying the autopilot</option><option value="random">from random brains</option></select></label>
     <button id="reset" class="danger">New run</button>
   </section>
-  <details class="settings panel">
-    <summary>Training settings <small>apply to this run straight away, and carry over to new runs</small></summary>
-    <div class="settings-grid">
-      <label title="Stages 1 and 2 of runs from random brains: the median team's best driver must reach this share of the autopilot's pace.">Pass mark, drive and stint <span><input id="setAdvance" type="number" min="50" max="150" step="1"> %</span></label>
-      <label title="Practice, the first stage of runs from autopilot copies. The autopilot uses 78% of the car's grip; a driver that simply uses more grip gains only about 3-10% before it starts sliding, so targets above about 105% may never be reached on some tracks.">Pass mark, Practice <span><input id="setPractice" type="number" min="50" max="150" step="1"> %</span></label>
-      <label title="How many generations in a row the pass mark must be reached. Each generation runs on the next track of the rotation.">Generations in a row <span><input id="setPatience" type="number" min="1" max="20" step="1"></span></label>
-      <label title="In the race stage, every N-th generation is a 75 s time trial instead of races, selected on pace. 0 = never.">Time trial every <span><input id="setTrialEvery" type="number" min="0" max="20" step="1"> race generations</span></label>
-    </div>
-  </details>
 
   <section class="status panel" aria-live="polite">
     <div class="status-top"><h2>What is happening</h2><span id="trendBadge" class="badge"></span></div>
     <p id="headline" class="headline"></p>
-    <ol id="stepper" class="stepper"></ol>
-    <div id="meter" class="meter"></div>
-    <p id="trendText" class="muted small"></p>
-    <div id="warnings"></div>
   </section>
 
   <section id="tiles" class="tiles"></section>
@@ -57,30 +42,34 @@
         <div class="seg">
           <button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="8">8×</button>
         </div>
-        <button id="nextShow">Next</button>
+        <button id="nextShow">Restart</button>
       </div>
       <canvas id="race"></canvas>
     </div>
     <aside class="board-wrap">
       <div class="board-head"><h2>Standings</h2><span id="clock" class="muted"></span></div>
       <table class="board"><tbody id="board"></tbody></table>
-      <p id="boardHint" class="hint muted">Click a driver to follow them. Scroll to zoom while following.</p>
+      <p class="hint muted">Distance from the start line, then the best lap once a driver completes one. Click a driver to follow them; scroll to zoom while following.</p>
     </aside>
   </section>
 
   <section class="charts">
-    <div id="paceChart"></div>
-    <div id="outcomeChart"></div>
-    <div id="raceChart"></div>
+    <div id="distChart"></div>
+    <div id="lapChart"></div>
+  </section>
+
+  <section class="tables">
+    <div class="panel"><h2>Teams</h2><div class="scroll"><table id="teams" class="table"></table></div></div>
+    <div class="panel"><h2>Track records</h2><div class="scroll"><table id="records" class="table"></table></div></div>
   </section>
 
   <section class="log-wrap">
     <div class="log-head">
       <h2>Timeline</h2>
-      <label class="muted small"><input type="checkbox" id="everyGen"> Show every generation</label>
+      <label class="muted small"><input type="checkbox" id="everyGen"> Show every round</label>
       <span class="grow"></span>
       <span id="copyNote" class="muted small"></span>
-      <button id="copyDiag" title="Copies a short text summary of this run (settings, stage history, key numbers, milestones) to paste into an AI assistant">Copy diagnostics for an AI</button>
+      <button id="copyDiag" title="Copies a short text summary of this run (settings, teams, records, every round) to paste into an AI assistant">Copy diagnostics for an AI</button>
     </div>
     <ul id="log"></ul>
     <textarea id="diagText" class="diag" readonly hidden></textarea>
@@ -88,12 +77,11 @@
 
   <section class="how">
     <h2>How training works</h2>
-    <p class="muted">10 teams of 20 drivers. Each team evolves on its own, with an occasional migrant from another team, so different driving styles, car setups and strategies survive. Every 10 generations, teams far behind (best under 80% of the champion's score) also get an exact copy of the overall champion, which they keep only if it beats their own drivers. Every generation the 3 best drivers of each team survive; the rest are replaced by children of two parents picked by tournament (see the Genetics tab).</p>
-    <p class="muted">By default a new run does not start from random brains: each team starts from a brain that was trained beforehand to copy the hand-written autopilot (behaviour cloning, by gradient descent), and its other drivers are mutated copies. They can already steer and brake, a little cautiously, so these runs skip stage 1: they start with <b>Practice</b> (the stint stage below, passed at 90% of autopilot pace instead of 85%), then race. Evolution refines the driving and learns the rest (tyres, setups, strategy, racing). Pick "from random brains" next to New run to evolve from scratch.</p>
+    <p class="muted">Ten teams each start with an untrained driver (a neural network with random weights) and a random car setup. Each team learns only from its own driving, by reinforcement learning: no team copies another, and nothing shows them how to drive. Different teams can find different ways to be fast.</p>
     <div class="how-grid">
-      <div><h3>1 · Drive</h3><p>Every car alone on track for 75 s, twice per generation from two opposite points of the lap that change every generation (races start on the real line), no tyre wear and no damage: hitting a wall costs speed and some score (so the walls can’t be used as brakes) but does not end the run, so fast-but-messy driving can be refined instead of crawling round to stay safe. Fitness: distance covered compared with the hand-written autopilot. Moves on when the median team’s best reaches 85% of autopilot pace three generations in a row, however long that takes.</p></div>
-      <div><h3>2 · Stint</h3><p>200 s runs with tyre wear and 25% damage: drivers that slide too much lose pace as their tyres go off. Same rule to move on. For runs that start from autopilot copies this is stage 1, <b>Practice</b>, and needs 90%.</p></div>
-      <div><h3>3 · Race</h3><p>Two 3-lap races per generation, 2 drivers of every team on each grid: collisions, dirty air, stewards and pit stops. Damage starts at 25% and rises only while most cars finish; it backs off if the field gets wiped out. Fitness: distance covered, a bonus for finishing, then places and points for classified cars (90% of the winner’s distance), minus penalties. Every 4th generation is a 75 s time trial instead, so raw pace keeps improving. The autopilot only uses 78% of the car’s grip, so it can be beaten: the <b>Autopilot beaten on</b> tile counts the tracks where the best driver ever went faster.</p></div>
+      <div><h3>1 · Practise</h3><p>Every round, each team's driver practises on 32 cars at once, from random points of random tracks, for about 26 s of driving each (8,192 decisions, 10 a second). It tries small random variations of what it would normally do (the exploration noise). A car that makes no progress for 6 s is put back on track elsewhere.</p></div>
+      <div><h3>2 · Learn</h3><p>The reward is simple: metres of progress along the track, minus a cost for every wall hit. A second network, the critic, learns how much reward to expect from each situation. The driver then makes the actions that turned out better than expected more likely, in small safe steps (PPO: proximal policy optimisation).</p></div>
+      <div><h3>3 · Timed run</h3><p>Then every team's driver is timed without any noise, alone from the start line of the round's track, for up to 2 laps. Its score is the distance it covers before it stops; once it gets round, its lap time. The best lap of every track is kept as the track record. Each round times on the next track of the rotation.</p></div>
     </div>
   </section>
  </div>
@@ -109,7 +97,7 @@
 
  <div id="tab-physics" data-tab="physics" class="tab" hidden>
   <section class="intro"><h2>Physics, as the simulation computes it</h2>
-    <p class="muted">Every curve is computed from the constants the simulation runs on. Wing angles, brake bias, suspension balance and camber are genes, so each lineage evolves its own car.</p></section>
+    <p class="muted">Every curve is computed from the constants the simulation runs on. Wing angles, brake bias, suspension balance and camber are part of the car setup, and every team has its own.</p></section>
   <section class="charts"></section>
   <section class="panel"><h2>Car specification</h2><table class="spec"></table></section>
  </div>
@@ -126,27 +114,11 @@
   <section class="panel"><h3>All inputs</h3><div class="inputs"></div></section>
  </div>
 
- <div id="tab-genetics" data-tab="genetics" class="tab" hidden>
-  <section class="intro"><h2>Genetics</h2>
-    <p class="muted">Every driver has a genome of three chromosomes: the car setup, the race strategy and the brain. <span class="gen-note"></span></p>
-    <label class="muted">Team <select class="team-pick"></select></label></section>
-  <section class="panel"><h3>The genes</h3><div class="scroll"><table class="gene-table table"></table></div></section>
-  <section class="gen-grid">
-    <div class="panel"><h3>Wing angles across the population</h3>
-      <p class="muted small">Every dot is a driver’s car. Blue: the chosen team. Orange ring: the team’s best driver. Grey: everyone else.</p>
-      <div class="chart-box"><svg class="scatter"></svg><div class="tip scatter-tip"></div></div></div>
-    <div class="panel"><label class="muted">Gene <select class="gene-pick"></select></label><div class="evolution"></div></div>
-  </section>
-  <section class="panel"><h3>How a child is made</h3><p class="child-head muted"></p>
-    <div class="scroll"><table class="child-table table"></table></div><button class="child-again">Breed another child</button></section>
-  <section class="panel"><h3>Family tree of the team’s best driver</h3>
-    <p class="muted small">Parents to the right. Each box: driver, generation born, and front/rear wing angles.</p><svg class="tree"></svg></section>
- </div>
 </main>
 
 <footer>
   <p><span id="attribution"></span>. Generated tracks, physics and drivers: SingleSeater AI.</p>
-  <p>Training runs entirely in this browser and is saved here after every generation; nothing is uploaded.</p>
+  <p>Training runs entirely in this browser and is saved here after every round; nothing is uploaded.</p>
 </footer>
 </body>
 </html>
