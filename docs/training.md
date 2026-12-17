@@ -129,7 +129,7 @@ not turn that tight (steering lock 0.30 rad: an 11.6 m turning circle). The lock
   update is logged to `experiments/logs/<name>.log`; at every timed run the policy is saved to
   `experiments/checkpoints/<name>.json` (both folders are not committed).
 * **Live viewer:** with the local server running (`npm run serve`), open
-  `http://localhost:8000/experiments/viewer.html`. It follows the newest run (or the one picked),
+  `http://localhost:8000/experiments/viewer.html`. It follows the newest running run (or the one picked from the list, grouped into running, finished and stopped before the end),
   refreshes every 5 s, and shows the latest timed-run results, charts of the share of a lap covered per
   track, practice distance, stuck share and exploration noise, and replays the latest checkpoint
   driving from the start line of any of the run's timed tracks. **Show what the driver sees** overlays, decoded from

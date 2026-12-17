@@ -59,11 +59,18 @@ const trackName = key => {
   return kind === 'real' ? (circuits.circuits.find(c => c.id === id)?.name ?? id) : `Generated #${id}`;
 };
 
+let runState = null;
 async function refresh() {
   const runs = await (await fetch('/experiments/runs', {cache: 'no-store'})).json();
   const sel = $('run'), keep = sel.value;
-  sel.innerHTML = runs.map(r => `<option value="${esc(r.name)}">${esc(r.name)}</option>`).join('');
-  const want = $('follow').checked && runs.length ? runs[0].name : (runs.some(r => r.name === keep) ? keep : runs[0]?.name);
+  // grouped: running first, then finished, then stopped before the end; newest first in each
+  sel.innerHTML = [['running', 'Running'], ['finished', 'Finished'], ['stopped', 'Stopped before the end']].map(([st, label]) => {
+    const g = runs.filter(r => r.state === st);
+    return g.length ? `<optgroup label="${label}">${g.map(r => `<option value="${esc(r.name)}">${esc(r.name)}</option>`).join('')}</optgroup>` : '';
+  }).join('');
+  const newest = (runs.find(r => r.state === 'running') ?? runs[0])?.name;
+  const want = $('follow').checked && runs.length ? newest : (runs.some(r => r.name === keep) ? keep : newest);
+  runState = runs.find(r => r.name === want)?.state;
   if (!want) return;
   sel.value = want;
   const text = await (await fetch(`/experiments/logs/${encodeURIComponent(want)}.log`, {cache: 'no-store'})).text();
@@ -79,7 +86,7 @@ async function refresh() {
   }
   parsed = p;
   const last = p.its.at(-1), total = p.args?.iterations;
-  $('progress').textContent = last ? `update ${last.it}${total ? ' of ' + total : ''} · ${last.M.toFixed(2)} M decisions${p.evals.length ? ` · ${p.evals.at(-1).min} min` : ''}${p.done ? ' · finished' : ' · running'}` : 'starting…';
+  $('progress').textContent = last ? `update ${last.it}${total ? ' of ' + total : ''} · ${last.M.toFixed(2)} M decisions${p.evals.length ? ` · ${p.evals.at(-1).min} min` : ''}${p.done ? ' · finished' : runState === 'stopped' ? ' · stopped before the end' : ' · running'}` : 'starting…';
   $('meta').textContent = p.args ? `Settings: ${JSON.stringify({tracks: p.args.tracks, seed: p.args.seed, env: p.args.env, ppo: p.args.ppo})}` : '';
   charts.eval.update(p.evals.map(e => Object.fromEntries([['x', e.it], ...e.tracks.map(t => {
     const L = getTrack(t.key).length;
