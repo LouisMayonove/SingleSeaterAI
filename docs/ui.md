@@ -1,0 +1,157 @@
+# UI guidelines
+
+How the app should look and behave. Read this before changing anything under `web/` that a person
+sees, or anything in `mockups/`.
+
+The target design is in `mockups/`: one static page per tab (`train.html`, `tracks.html`,
+`physics.html`, `brain.html`) sharing `theme.css` and `common.js`. When this file and a mockup
+disagree, this file wins. When the app (`web/css/app.css`, `web/index.html`) and the mockups
+disagree, the mockups show where the app is heading.
+
+## Philosophy
+
+* **A scientific lab with a motorsport broadcast look.** Measurements first, presented the way a
+  race broadcast presents timing: dark surfaces, condensed uppercase labels, tabular numbers, red
+  rules. It should feel precise, not playful.
+* **Both audiences, layered.** A newcomer sees a few large, plain figures and one picture. An expert
+  can open the detail (every input, every curve, the raw table) without leaving the page. Never
+  make the newcomer read the expert layer to understand the page.
+* **Text on demand.** Each view gets a short headline that says what it shows or what was found
+  ("Downforce grows with the square of speed"). Explanations live behind a `details` element
+  ("How to read it"), an info button or a hover. No paragraphs in the default view.
+* **Show the same situation once.** If two panels describe the same moment (the track and the
+  network, for example), draw them together and link them, rather than repeating it in separate
+  windows. The Brain tab is the model: the sensors are drawn on the track, and hovering an input
+  group highlights it in both the track view and the network.
+* **Only show what the simulation has.** Do not decorate with things the model does not simulate.
+  There are no gears, no engine revs, no rev lights, no DRS, no fuel. If a control or readout has
+  no counterpart in `web/js/`, leave it out.
+
+## Hard constraints
+
+* **No trademarks.** Never write "F1", "Formula 1", "Formula One" or "Grand Prix" in anything a user
+  sees, and do not use a racing series' logos, fonts, team liveries or exact brand colours. Use
+  generic motorsport conventions only: timing colours, chequered flags, kerbs, tyre compound
+  colours, broadcast-style strips. "Single-seater" and "open-wheel" are fine.
+  (Some older text still breaks this: `README.md` and `docs/physics.md`, `docs/training.md`.)
+* **No build, no dependencies.** Plain HTML, CSS and ES modules. No frameworks, no CSS
+  preprocessors, no web fonts to download, no npm packages, no CDNs. Charts and maps are hand-drawn
+  SVG or canvas.
+* **Mobile matters.** Every page must work at 390 px wide with touch only. See [Phone](#phone).
+* **UI work stays UI work.** Do not change the physics, training, tracks or saved data to make a
+  screen look better. If the screen needs data the engine does not expose, say so.
+
+## Visual language
+
+All values are CSS variables in `mockups/theme.css`. Use the variables, not raw hex values.
+
+### Colour
+
+| Role | Variable | Use |
+|---|---|---|
+| Background, surfaces | `--bg`, `--surface`, `--surface-raised`, `--stage` | Dark only; the app has no light theme |
+| Text | `--text`, `--text-2`, `--text-3`, `--label` | From most to least important |
+| Accent | `--red` | The one brand colour: header stripe, panel rules, the primary button, the current tab |
+| Best | `--purple` | Best overall (fastest lap, best run, best series) |
+| Good | `--green` | Passed, improved, yes |
+| Caution | `--yellow` | Warnings, near a limit |
+| Blue flag | `--blue-flag` | Being lapped, information about other cars |
+| Tyres | `--soft`, `--medium`, `--hard` | Compound rings and labels only |
+
+* Colour always carries the same meaning across tabs. Do not use purple for anything except "best".
+* Red is an accent, not a fill. Large red areas are reserved for the primary action.
+* Team colours come from `web/js/config.js`; use them for cars and their series, as a thin stripe
+  or a line, never as a panel background.
+* Never rely on colour alone: pair it with a label, a position or a shape.
+
+### Type
+
+* `--display` (Bahnschrift, condensed with `font-stretch: 85%`) for labels, headings, buttons, tabs
+  and every number. Labels are uppercase with wide letter spacing (`.label`).
+* `--sans` (Segoe UI / system) for sentences.
+* Numbers use `.num` (tabular figures) so columns and live values do not jitter.
+* Give units every time, in the label or after the value: `km/h`, `m`, `kN`, `s`.
+
+### Shape and space
+
+* Spacing steps `--s1` to `--s6` (4 to 32 px). Radius `--radius` (4 px); keep corners nearly square.
+* Speed is suggested with a skew (`skewX(-8deg)` to `-20deg`) on the wordmark, the kicker and the
+  primary button only. Do not skew text blocks or panels.
+* No shadows, gradients or glows, except a faint fill to show intensity on a map.
+
+## Components
+
+Reuse these from `theme.css` before inventing new ones.
+
+| Component | Class | Notes |
+|---|---|---|
+| Header | `.top`, `.wordmark`, `.tabs` | Red top stripe, italic wordmark, tabs underlined in red when current |
+| Phone tab bar | `.tabs.bottom` | Fixed bottom bar, shown under 720 px |
+| Page heading | `.page-head`, `.kicker`, `h1`, `p` | Kicker label with a red slash, a big condensed title, one line under it |
+| Panel | `.panel`, `.panel-head`, `.panel-body` | Dark header strip with a red bottom rule |
+| Key / value list | `.kv` | Label left, number right; use it for facts and specifications |
+| Table | `table.tbl` | Thin rules, uppercase headers, `.num` cells right-aligned |
+| Buttons | `.btn`, `.btn-primary`, `.btn-icon`, `.info` | One `.btn-primary` per view at most |
+| Segmented control | `.seg` with `aria-pressed` | For 2 to 4 mutually exclusive views |
+| Driver picker | `.pick` | Team colour stripe and driver code |
+| Tyre badge | `.tyre` | Coloured ring with the compound letter |
+| Chip | `.chip` | Short status tags |
+| Legend | `.legend` | Line samples that match the chart's strokes |
+
+## Charts and maps
+
+Use the helpers in `mockups/common.js`:
+
+* `lineChart(box, rows, series, opts)` sizes itself from its container, redraws on resize, shows a
+  crosshair and a tooltip on hover, and labels each line at its end. Prefer end labels to a legend.
+* `trackMap(svg, track, opts)` draws walls, asphalt, edges, kerbs and the chequered start line.
+  `opts.speed` colours the line by speed, `opts.thin` draws a thumbnail. It returns a marker for
+  linking a chart hover to a place on the track.
+
+Rules:
+
+* Every chart has a headline that states the finding, units on both axes, and a "How to read it"
+  section for the method.
+* Link views that share an axis: hovering a distance on a chart moves a dot on the map; hovering
+  an input group highlights it everywhere it appears.
+* Track geometry is in metres and must stay to scale. Do not stretch a track to fill a box.
+* Real circuits come from OpenStreetMap: show the attribution wherever one is drawn.
+
+## Motion
+
+* Cameras and needles ease towards their target (for example `x += (target - x) * min(1, dt * k)`);
+  they never snap, and rotation wraps through the short way round.
+* Animate at the display rate; redraw heavy parts (the network, tables) about 10 times a second.
+* Respect `prefers-reduced-motion`: stop easing and slow redraws to about once a second.
+
+## Phone
+
+* Breakpoint at 720 px: the header tabs move to `.tabs.bottom`, and `main` gets bottom padding so
+  nothing hides under the bar.
+* Touch targets at least 40 px high (44 px for icon buttons).
+* Hover has a tap equivalent: tapping pins what hovering would show.
+* Panels stack in one column; charts keep their full width and shrink in height, not in text size.
+* Nothing scrolls sideways except deliberate strips (the track picker).
+
+## Accessibility
+
+* Every control is a real `button` or `a`, reachable by keyboard, with a visible `:focus-visible`
+  outline. Toggles use `aria-pressed`; the current tab uses `aria-current="page"`.
+* SVG charts get an `aria-label` that states the finding, and the data is available as a table.
+* Text contrast at least 4.5:1 against its surface; `--label` is the dimmest text allowed.
+
+## Checking your change
+
+The mockups open straight from disk, but a browser driven by an agent usually cannot open `file://`
+pages. Serve the repository root instead, with nothing to install:
+
+```sh
+python -m http.server 8001 --bind 127.0.0.1   # mockups: http://127.0.0.1:8001/mockups/brain.html
+npm run serve                                  # the app:  http://127.0.0.1:8000/
+```
+
+Check that the console is clean, and check the page at desktop width and at 390 px. Add `?v=2` to
+the URL if the browser serves an old script. Stop the server you started when you are done.
+
+`mockups/data.js` is generated from the real engine by `node mockups/build-data.mjs`; regenerate it
+rather than editing it by hand.
