@@ -69,7 +69,7 @@ Proximal policy optimisation, in plain JavaScript with no libraries
   direction. The rest start from standstill in the middle of the track. Rolling starts put the
   driver into situations it would otherwise only reach after driving there, such as arriving at
   a hairpin at speed.
-  **Corner starts** (setting `cornerShare`, off in the app for now): a share of the episodes that do
+  **Corner starts** (setting `cornerShare`, 0.4 in the app): 40% of the episodes that do
   not start on the start line start 20–150 m before a hard corner, one tighter than 15 m
   (`cornerRadius`), picked at random from every such corner of the pool (22 today, 4 of them at
   Monaco). They are rolling or standing starts like the others. Without them the tightest corners

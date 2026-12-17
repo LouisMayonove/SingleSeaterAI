@@ -19,7 +19,7 @@ export function teamsConfig(over = {}) {
     teams: 10,
     envs: 32, steps: 256,                 // per team and round: 32 cars x 256 decisions = 8192 decisions
     ppo: {...PPO_DEFAULTS, hidden: [32, 32], epochs: 3, gamma: 0.99},
-    env: {...ENV_DEFAULTS, repeat: 2, stuckTimeout: 6, wallCost: 0.3, idleCost: 0.05, stuckCost: 5, startLineShare: 0.25, rollingShare: 0.6},
+    env: {...ENV_DEFAULTS, repeat: 2, stuckTimeout: 6, wallCost: 0.3, idleCost: 0.05, stuckCost: 5, startLineShare: 0.25, rollingShare: 0.6, cornerShare: 0.4},
     evalLaps: 2, evalCap: 300,
     seed: 1, poolChoice: 'all',
     ...over,

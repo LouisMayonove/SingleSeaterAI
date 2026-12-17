@@ -194,10 +194,10 @@ one of the 22 corners of the pool tighter than 15 m (4 at Monaco), rolling or fr
 
 In order of priority:
 
-1. **Corner starts**: built (`cornerShare`, see below), not yet on in the app. With 12 runs, a third
-   of the drivers lap Monaco reliably by the end, the rest stop before the Loews hairpin. Decide
-   whether to turn them on in the app (0.4 looks slightly better than 0.2). Then the drivers that
-   still stop: e.g. more corner starts at Monaco itself, or a lower bar than 15 m for "hard".
+1. **Corner starts**: built (`cornerShare`, see below), on in the app at 0.4. With 12 runs, a third
+   of the drivers lap Monaco reliably by the end, the rest stop before the Loews hairpin. Next: a
+   looser bar than 15 m for a hard corner (20 m), which would also cover the `gen:1008` chicane and
+   Monaco's 2.3–3.0 km section.
 2. **Variable track width on generated tracks**: done (17 December 2026), see below.
 3. **Steering sawing**: at 230 km/h on Monza's straight the steering swung between −0.89 and +1.00.
    Possible remedies: a small cost on steering changes, or lower exploration noise on steering.
