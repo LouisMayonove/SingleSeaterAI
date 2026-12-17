@@ -23,7 +23,21 @@ export const ENV_DEFAULTS = {
   stuckCost: 0,           // reward lost when the episode ends because the car got stuck or crashed out
   startLineShare: 0,      // share of episodes that start on the real start line (from standstill, like the timed run)
   rollingShare: 0,        // share of the other episodes that start on the move: random speed, line and angle
+  cornerShare: 0,         // share of the episodes not on the start line that start 20-150 m before a hard corner of the pool
+  cornerRadius: 15,       // m; a hard corner is tighter than this
 };
+
+// Hard corners of a track: distance along the lap of the tightest point of every bend tighter than `radius`.
+function hardCorners(tr, radius) {
+  const n = tr.n, k = i => Math.abs(tr.curv[(i + n) % n]), out = [];
+  let best = -1;
+  for (let i = 0; i <= n; i++) {
+    const kk = i < n ? (k(i - 1) + k(i) + k(i + 1)) / 3 : 0;
+    if (kk > 1 / radius) { if (best < 0 || kk > (k(best - 1) + k(best) + k(best + 1)) / 3) best = i; }
+    else if (best >= 0) { out.push(tr.cum[best]); best = -1; }
+  }
+  return out;
+}
 
 export class DriveEnv {
   constructor(tracks, rng, opts = {}, genes = null) {
@@ -35,12 +49,19 @@ export class DriveEnv {
     this.rc = raceConfig({mode: 'time', timeLimit: this.cfg.episodeTime, collisions: false, dirtyAir: false,
       tyreWear: this.cfg.tyreWear, fuelKg: 0, pitstops: false, damageScale: this.cfg.damage, stuckTimeout: this.cfg.stuckTimeout});
     this.episodes = 0;
+    // every hard corner of the pool, so tracks with more of them get more of these starts
+    this.corners = this.cfg.cornerShare > 0 ? tracks.flatMap(tr => (tr.hardCorners ??= hardCorners(tr, this.cfg.cornerRadius)).map(s => ({tr, s}))) : [];
     this.reset();
   }
   reset() {
     this.track = this.tracks[this.rng.int(0, this.tracks.length)];
     const line = this.rng.random() < this.cfg.startLineShare;
-    this.race = new Race(this.track, 1, 1, this.rc, {genes: [this.genes], seed: this.rng.int(0, 1e9), startFrac: line ? 0 : this.rng.random()});
+    let startFrac = line ? 0 : this.rng.random();
+    if (!line && this.corners.length && this.rng.random() < this.cfg.cornerShare) {
+      const h = this.rng.choice(this.corners);
+      this.track = h.tr; startFrac = (h.s - this.rng.uniform(20, 150)) / h.tr.length;
+    }
+    this.race = new Race(this.track, 1, 1, this.rc, {genes: [this.genes], seed: this.rng.int(0, 1e9), startFrac});
     if (!line && this.rng.random() < this.cfg.rollingShare) this.rollingStart();
     this.lastProgress = this.race.progress[0]; this.lastImpact = 0; this.epReturn = 0; this.epSteps = 0;
     observe(this.race, this.obs);

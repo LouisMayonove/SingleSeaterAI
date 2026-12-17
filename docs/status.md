@@ -164,15 +164,37 @@ once): `base-long` (the code before the change, seed 1), `width-long` (seed 1) a
 * Logs: `experiments/logs/{base,width}-long*.log`; runoff-test results in
   `experiments/logs/runoff-test-{width,base}-long.txt` (not committed).
 
+## Corner starts (17 December 2026)
+
+A share of the practice episodes (`cornerShare`, of those not on the start line) start 20–150 m before
+one of the 22 corners of the pool tighter than 15 m (4 at Monaco), rolling or from standstill. See
+[training.md](training.md). Four 600-update runs, otherwise like `width-long` (seeds 1 and 2):
+
+| Run | Monaco lapped (of 60 timed runs) | in the last 20 | Final timed run at Monaco |
+|---|---|---|---|
+| `width-long` / `-s2` (no corner starts) | 0 / 1 | 0 / 0 | stop 1.24 / 1.21 km |
+| `corner2-s1` (0.2) | 11 | 0 | stop 1.23 km |
+| `corner2-s2` (0.2) | 16 | 16 | 1:34.65 |
+| `corner4-s1` (0.4) | 39 | 16 | 1:36.95 / 1:36.90 |
+| `corner4-s2` (0.4) | 6 | 0 | stop 1.23 km |
+
+* **Corner starts get Monaco lapped**, which no run managed before (72 laps in 240 timed runs against
+  1 in 120). But it depends a lot on the seed: two runs lap it reliably by the end, two have lost it
+  again and stop at the hairpin, as before.
+* **The Monaco laps scrape the walls**: wall impact 36–545 per lap run, about 180 typically (Monza and
+  Spa: 0–10). The 1.5 m run-off leaves no margin; the laps look like the wall-bouncing laps of the
+  early wall-cost tests.
+* The open circuits are unchanged or better: Monza 1:46–1:54 with almost no wall contact, Spa and Baku
+  as before.
+* 0.2 against 0.4 cannot be told apart with two seeds each.
+
 ## Next steps
 
 In order of priority:
 
-1. **Practice starts just before the hardest corners** (proposed, not done): e.g. a share of
-   episodes starting within 150 m before corners tighter than 15 m, so rare hard cases get practised.
-   Now the first priority: with variable widths, drivers reach Monaco's hairpin and stop in front of
-   it (see "Variable track width" below). Generated hairpins can be just as tight, but the tightest
-   ones rarely come up in practice, and on a narrow stretch even more rarely.
+1. **Corner starts**: built (`cornerShare`, see below), not yet on in the app. They get Monaco
+   lapped, but only in 2 of 4 runs, and with heavy wall contact. Next: more seeds to choose the share,
+   then look at where the Monaco laps hit the walls.
 2. **Variable track width on generated tracks**: done (17 December 2026), see below.
 3. **Steering sawing**: at 230 km/h on Monza's straight the steering swung between −0.89 and +1.00.
    Possible remedies: a small cost on steering changes, or lower exploration noise on steering.
