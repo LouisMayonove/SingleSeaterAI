@@ -76,6 +76,7 @@ step: what is in `web/` is exactly what the browser runs.
 |---|---|
 | `ppo-drive.mjs` | Trains one team with the app's code and settings (options override parts); logs every update and saves the policy at every timed run |
 | `viewer.html`, `viewer.js` | Live viewer for runs, at `/experiments/viewer.html` on the local server: charts, latest timed-run results and a replay of the latest saved driver |
+| `runoff-test.mjs` | Drives a saved driver, without training, on the generated tracks rebuilt narrower (14 or 8 m) and with less run-off (as generated down to 0 m), to see what confuses it. Log in `logs/runoff-test.log` |
 | `.gitignore` | Keeps `logs/` and `checkpoints/` out of git |
 | `logs/<name>.log` | (not committed) one line per update and per timed run of each experiment |
 | `checkpoints/<name>.json` | (not committed) the latest saved policy of each experiment |
