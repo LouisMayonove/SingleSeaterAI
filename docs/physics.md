@@ -25,11 +25,16 @@ A **dynamic bicycle model**: one front and one rear axle, with state
 | `x, y, yaw` | world position and heading |
 | `vx, vy` | velocity in the car's frame (forward, left) |
 | `r` | yaw rate |
-| `delta` | front wheel steering angle (rate-limited actuator) |
+| `delta` | front wheel steering angle (rate-limited actuator: up to 0.42 rad, 24°, at 126°/s) |
 
 Controls are two numbers in [-1, 1]: **steering** and **pedal** (positive = throttle,
 negative = brake). Below 0.5 m/s, a pedal under −0.3 engages reverse, so a driver that brakes
 hard to a standstill starts backing up.
+
+Full steering lock is 0.42 rad (24°) at the wheels, so the tightest turning circle is about 8 m
+(3.6 m wheelbase). It used to be 0.30 rad (11.6 m), which made Monaco's 7.7 m hairpin impossible
+without sliding the car: every driver braked to a stop in front of it. At speed, full lock is far
+more than the tyres can use, so drivers have to learn to stay away from it on fast tracks.
 
 Below about 2–5 m/s the tyre model is numerically stiff, so the car blends into a simple kinematic
 model (it goes where the wheels point). Above 5 m/s it is fully dynamic.

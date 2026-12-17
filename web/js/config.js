@@ -16,7 +16,7 @@ export const CAR = Object.freeze({
   power: 750e3,           // W
   maxDriveForce: 16000,
   maxBrakeForce: 52000,
-  maxSteer: 0.30,         // rad at the wheels
+  maxSteer: 0.42,         // rad at the wheels (24 deg: tightest turning circle about 8 m, so Monaco's 7.7 m hairpin is drivable on a wide line)
   steerRate: 2.2,         // rad/s steering actuator speed
   // Aero. Front and rear wing angles are per-car setup genes (0..1).
   clfBase: 1.4, clfRange: 1.0,     // front ClA 1.4 .. 2.4

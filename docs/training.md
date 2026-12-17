@@ -107,9 +107,10 @@ Experiments run outside the browser with [`experiments/ppo-drive.mjs`](../experi
 In the browser, with 10 teams and all tracks, the first teams complete laps after about a dozen
 rounds.
 
-Still open: at Monaco every driver so far stops about 1.2 km in. It brakes to a standstill some
-40 m before the Loews hairpin (the slowest corner of the calendar), the reverse gear engages because
-the brake is still held, and it backs up until it is stopped.
+At Monaco every driver stopped about 1.2 km in: it braked to a standstill some 40 m before a
+7.7 m hairpin, the reverse gear engaged because the brake was still held, and it backed up until it
+was stopped. The viewer's overlay showed the driver saw the corner correctly; the car simply could
+not turn that tight (steering lock 0.30 rad: an 11.6 m turning circle). The lock is now 0.42 rad.
 
 ### Experiment tools
 
