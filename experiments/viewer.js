@@ -71,7 +71,7 @@ async function refresh() {
   const newest = (runs.find(r => r.state === 'running') ?? runs[0])?.name;
   const want = $('follow').checked && runs.length ? newest : (runs.some(r => r.name === keep) ? keep : newest);
   runState = runs.find(r => r.name === want)?.state;
-  if (!want) return;
+  if (!want) { $('progress').textContent = 'No runs yet in experiments/logs: start one with node experiments/ppo-drive.mjs (see docs/status.md).'; return; }
   sel.value = want;
   const text = await (await fetch(`/experiments/logs/${encodeURIComponent(want)}.log`, {cache: 'no-store'})).text();
   const p = parse(text);

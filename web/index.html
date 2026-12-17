@@ -6,6 +6,12 @@
 <title>SingleSeater AI</title>
 <link rel="stylesheet" href="css/app.css">
 <script type="module" src="js/app.js"></script>
+<script>
+// Opened from disk (file://), the browser refuses to run the page's modules: say how to open it instead.
+if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => document.body.insertAdjacentHTML('afterbegin',
+  '<p style="margin:16px;padding:12px 16px;border:2px solid #c33;font:16px sans-serif">This page must be served over http, not opened as a file. '
+  + 'In the project folder run <code>npm run serve</code>, then open <a href="http://localhost:8000/">http://localhost:8000/</a>.</p>'));
+</script>
 </head>
 <body>
 <header>
