@@ -41,7 +41,8 @@ function parse(text) {
 
 const charts = {};
 function makeCharts(evalKeys) {
-  charts.eval = new LineChart($('evalChart'), {title: 'Timed run: distance before stopping', xName: 'Update', fmt: v => v.toFixed(2) + ' km', yMin: 0,
+  // timed runs come every N updates: join them (xInteger would treat the skipped updates as gaps)
+  charts.eval = new LineChart($('evalChart'), {title: 'Timed run: distance before stopping', xName: 'Update', xInteger: false, xFmt: v => Math.round(v), fmt: v => v.toFixed(2) + ' km', yMin: 0,
     note: 'From the start line, no noise, 2 laps at most. A track that completes its 2 laps shows 2 laps of distance.',
     series: evalKeys.slice(0, 4).map((k, i) => ({key: k, name: trackName(k), color: SLOTS[i]})), empty: 'Appears at the first timed run'});
   charts.ep = new LineChart($('epChart'), {title: 'Practice: distance per episode', xName: 'Update', fmt: v => v.toFixed(0) + ' m', yMin: 0,
