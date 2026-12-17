@@ -8,7 +8,7 @@ step: what is in `web/` is exactly what the browser runs.
 | File | Purpose |
 |---|---|
 | `README.md` | What the project is, how to run it, the app's tabs, and a short tour of how it works |
-| `LICENSE` | The project's licence |
+| `LICENSE` | MIT licence |
 | `package.json` | Project name and the `npm run` shortcuts (`serve`, `check`, `tracks`); there are no dependencies |
 | `.gitignore` | Keeps caches and local environments out of git (`tools/.cache/`, `node_modules/`, `.venv/`, `__pycache__/`) |
 | `.gitattributes` | Line-ending normalisation for text files |
