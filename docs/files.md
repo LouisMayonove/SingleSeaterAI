@@ -1,0 +1,103 @@
+# What every file is for
+
+A map of the project, folder by folder. The app is plain HTML and JavaScript modules with no build
+step: what is in `web/` is exactly what the browser runs.
+
+## Top level
+
+| File | Purpose |
+|---|---|
+| `README.md` | What the project is, how to run it, the app's tabs, and a short tour of how it works |
+| `LICENSE` | The project's licence |
+| `package.json` | Project name and the `npm run` shortcuts (`serve`, `check`, `tracks`); there are no dependencies |
+| `.gitignore` | Keeps caches and local environments out of git (`tools/.cache/`, `node_modules/`, `.venv/`, `__pycache__/`) |
+| `.gitattributes` | Line-ending normalisation for text files |
+| `.github/workflows/pages.yml` | On every push to `main`: runs the self-checks, then publishes `web/` to GitHub Pages |
+
+## `web/`: the app
+
+| File | Purpose |
+|---|---|
+| `index.html` | The page: the Train, Tracks, Physics and Brain tabs, with all their fixed text |
+| `css/app.css` | All the styles (dark theme, panels, tables, charts, timing board) |
+| `tracks/circuits.json` | The ten real circuits imported from OpenStreetMap: centrelines, widths, run-off, start lines, attribution. Written by `tools/fetch-tracks.mjs` |
+
+### `web/js/`: simulation engine and page
+
+| File | Purpose |
+|---|---|
+| `app.js` | Runs the Train tab: the training loop over the workers, saving, the live replay of every team's timed run, the timing board, charts, tables and timeline. Starts the other tabs |
+| `config.js` | Physical constants, the car's specification, tyre compounds, default race settings, team names and colours |
+| `physics.js` | The car model for many cars at once: bicycle model, magic-formula tyres, downforce and drag, tyre wear and temperature, dirty air and slipstream, wall and car-to-car collisions, damage |
+| `race.js` | A race or time trial around the physics: grid or start point, laps and lap times, pit stops, stewards, stuck detection, classification and points |
+| `track.js` | One track: generating a random closed circuit from a seed, building a real one from data, and locating a car on it (distance along the lap, offset from the centre, walls) |
+| `tracks.js` | The track library: short keys (`real:monza`, `gen:1003`), caching, the default training pool |
+| `limits.js` | The speed limit along a track (cornering grip and braking zones), shown on the Tracks tab |
+| `brain.js` | What a driver senses: builds the 69 inputs its network reads (motion, track ahead, corners ahead, tyres, damage, rivals, race, car setup) |
+| `setup.js` | The car setup and race strategy settings (wings, brake bias, suspension, camber; stops and tyres), their ranges and the random setup each team gets |
+| `rng.js` | Seeded random numbers, so runs and races can be reproduced |
+| `worker.js` | Web Worker: trains one team for one round off the main thread |
+| `pool.js` | A pool of workers that runs a list of jobs in parallel and returns the results in order |
+| `store.js` | Saves the run in the browser (IndexedDB) after every round, and exports or imports it as a gzipped file |
+| `render.js` | Draws a track and cars on a canvas, with the whole-track and follow cameras |
+| `chart.js` | The small SVG line charts used everywhere: legend, hover crosshair, table view |
+
+### `web/js/rl/`: reinforcement learning
+
+| File | Purpose |
+|---|---|
+| `ppo.js` | The learning machinery: neural networks with backpropagation, the Adam optimiser, input normalisation, the PPO update, advantage estimation (GAE), saving and restoring |
+| `env.js` | The driving world as the learner sees it: one car alone on a random track and start point; turns each decision into a reward (progress, minus wall, standing-still and stuck costs) and ends episodes |
+| `rollout.js` | Shared by the app and the experiments: one round of practice and learning (`trainRound`), and the timed run from the start line without noise (`evaluate`) |
+| `teams.js` | The ten independent teams: their settings (`teamsConfig`), each team's policy, critic and car setup, the jobs sent to workers each round, records of results, save and restore |
+| `report.js` | Turns the run's history into the Train tab's words and numbers: the status sentence, tiles, teams table, track records, timeline and the diagnostics text for an AI assistant |
+
+### `web/js/tabs/`: the other tabs
+
+| File | Purpose |
+|---|---|
+| `tracks.js` | Tracks tab: every circuit with its map, statistics, speed limit and width along the lap |
+| `physics.js` | Physics tab: curves of downforce, grip, tyre wear and more, computed from the simulation's own constants |
+| `brain.js` | Brain tab: a team's driver live, what it sees, its network firing, its decision and every input |
+| `colors.js` | Chart colours checked for contrast and colour blindness, and the red-grey-blue scale for activations |
+
+## `tools/`: command-line helpers (Node.js)
+
+| File | Purpose |
+|---|---|
+| `serve.mjs` | Local web server for the app (`npm run serve`); also serves the experiments folder and the list of runs for the live viewer |
+| `check.mjs` | Self-checks run before publishing (`npm run check`): circuits, drivability of every track, determinism, observations, classification, PPO gradients, the team trainer |
+| `testdriver.mjs` | A hand-written driver used only by the self-checks, to show every track can be driven |
+| `fetch-tracks.mjs` | Imports the real circuits from OpenStreetMap into `web/tracks/circuits.json` (`npm run tracks`); caches downloads in `tools/.cache/` |
+
+## `experiments/`: training experiments outside the browser
+
+| File | Purpose |
+|---|---|
+| `ppo-drive.mjs` | Trains one team with the app's code and settings (options override parts); logs every update and saves the policy at every timed run |
+| `viewer.html`, `viewer.js` | Live viewer for runs, at `/experiments/viewer.html` on the local server: charts, latest timed-run results and a replay of the latest saved driver |
+| `.gitignore` | Keeps `logs/` and `checkpoints/` out of git |
+| `logs/<name>.log` | (not committed) one line per update and per timed run of each experiment |
+| `checkpoints/<name>.json` | (not committed) the latest saved policy of each experiment |
+
+## `mockups/`: design mockups
+
+Static pages for trying out a new look of the app; they open straight from disk and are not part of
+the app.
+
+| File | Purpose |
+|---|---|
+| `train.html`, `tracks.html`, `physics.html`, `brain.html` | Mockups of the four tabs in a motorsport theme |
+| `theme.css` | The mockups' theme |
+| `common.js` | Shared mockup helpers: SVG line charts and track maps |
+| `build-data.mjs` | Builds `data.js` from the real engine (`node mockups/build-data.mjs`) |
+| `data.js` | Generated data the mockups read: circuit outlines, track statistics, physics curves. Do not edit by hand |
+
+## `docs/`
+
+| File | Purpose |
+|---|---|
+| `physics.md` | How the car is simulated |
+| `tracks.md` | How tracks are generated and how real circuits are imported |
+| `training.md` | Race rules, what a driver is, how the teams learn (PPO), what the experiments showed, the experiment tools |
+| `files.md` | This map of the project |

@@ -71,7 +71,7 @@ web/js/tabs/    the Tracks, Physics and Brain tabs
 tools/          serve.mjs, check.mjs, testdriver.mjs, fetch-tracks.mjs (OpenStreetMap import)
 experiments/    ppo-drive.mjs (headless training experiments), viewer.html/.js (live viewer);
                 logs/ and checkpoints/ are not committed
-docs/           physics, tracks, races and training
+docs/           physics, tracks, races and training; files.md explains every file
 ```
 
 The first version of the simulation was written in Python; it is in the git history before the
