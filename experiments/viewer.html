@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SingleSeater AI · experiments</title>
+<link rel="stylesheet" href="/css/app.css">
+<style>
+  main { display: grid; gap: 14px; }
+  .top { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .top h1 { font-size: 18px; margin: 0; }
+  #meta { font-size: 12.5px; color: var(--text-secondary); word-break: break-word; }
+  .replay { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 14px; }
+  @media (max-width: 900px) { .replay { grid-template-columns: 1fr; } }
+  #track { width: 100%; height: 440px; display: block; background: #16201a; border-radius: 8px; }
+  #status { font-variant-numeric: tabular-nums; }
+  #status b { font-size: 20px; }
+  .table td.num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+<script type="module" src="viewer.js"></script>
+</head>
+<body>
+<main>
+  <section class="top panel">
+    <h1>Experiments</h1>
+    <label>Run <select id="run"></select></label>
+    <label class="muted small"><input type="checkbox" id="follow" checked> Follow the newest run</label>
+    <span id="progress" class="muted"></span>
+  </section>
+  <p id="meta"></p>
+
+  <section class="replay">
+    <div class="panel">
+      <div class="live-head">
+        <div><h2>Latest saved driver</h2><p class="muted small">The run's most recent checkpoint (saved at every timed run), driving from the start line without noise, as in the timed run. It reloads the checkpoint each time it starts again.</p></div>
+        <label>Track <select id="trackPick"></select></label>
+        <div class="seg"><button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="8">8×</button></div>
+        <div class="seg"><button data-cam="fit" class="on">Whole track</button><button data-cam="follow">Follow</button></div>
+      </div>
+      <canvas id="track"></canvas>
+    </div>
+    <div class="panel">
+      <h2>Now</h2>
+      <div id="status" class="muted">Waiting for a checkpoint…</div>
+      <h2 style="margin-top:16px">Latest timed run</h2>
+      <table id="latest" class="table"></table>
+    </div>
+  </section>
+
+  <section class="charts">
+    <div id="evalChart"></div>
+    <div id="epChart"></div>
+    <div id="stuckChart"></div>
+    <div id="stdChart"></div>
+  </section>
+</main>
+</body>
+</html>

@@ -21,7 +21,7 @@ const app = teamsConfig(), given = JSON.parse(process.argv[2] || '{}');
 const args = {name: 'ppo', tracks: ['real:monza'], evalTracks: null, envs: app.envs, steps: app.steps, iterations: 60, evalEvery: 5, seed: 1,
   ...given, ppo: {...app.ppo, ...given.ppo}, env: {...app.env, ...given.env}};
 const logFile = path.join(ROOT, 'experiments', 'logs', `${args.name}.log`);
-fs.writeFileSync(logFile, '');
+fs.rmSync(logFile, {force: true}); fs.writeFileSync(logFile, '');   // a fresh file, so its creation time is the run's start
 const log = s => { console.log(s); fs.appendFileSync(logFile, s + '\n'); };
 log(`# ${new Date().toISOString()} ${args.name}: ${JSON.stringify(args)}`);
 

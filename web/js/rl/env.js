@@ -17,6 +17,10 @@ export const ENV_DEFAULTS = {
   wallCost: 0.1,          // reward lost per m/s of wall impact above 2.5 m/s
   tyreWear: 0, damage: 0,
   repeat: 1,              // control steps each decision is held for (1 = 20 decisions a second, 2 = 10)
+  idleCost: 0,            // reward lost per decision spent below idleSpeed (standing still earns nothing otherwise)
+  idleSpeed: 3,           // m/s
+  stuckCost: 0,           // reward lost when the episode ends because the car got stuck or crashed out
+  startLineShare: 0,      // share of episodes that start on the real start line (from standstill, like the timed run)
 };
 
 export class DriveEnv {
@@ -33,7 +37,7 @@ export class DriveEnv {
   }
   reset() {
     this.track = this.tracks[this.rng.int(0, this.tracks.length)];
-    this.race = new Race(this.track, 1, 1, this.rc, {genes: [this.genes], seed: this.rng.int(0, 1e9), startFrac: this.rng.random()});
+    this.race = new Race(this.track, 1, 1, this.rc, {genes: [this.genes], seed: this.rng.int(0, 1e9), startFrac: this.rng.random() < this.cfg.startLineShare ? 0 : this.rng.random()});
     this.lastProgress = this.race.progress[0]; this.lastImpact = 0; this.epReturn = 0; this.epSteps = 0;
     observe(this.race, this.obs);
     return this.obs;
@@ -49,11 +53,13 @@ export class DriveEnv {
       if (race.stuck[0] || race.c.dnf[0]) break;
     }
     const prog = race.progress[0], impact = race.c.wallImpact[0];
-    const reward = c.progressScale * (prog - this.lastProgress) - c.wallCost * (impact - this.lastImpact);
+    let reward = c.progressScale * (prog - this.lastProgress) - c.wallCost * (impact - this.lastImpact);
+    if (race.c.speed(0) < c.idleSpeed) reward -= c.idleCost;
     this.lastProgress = prog; this.lastImpact = impact;
-    this.epReturn += reward; this.epSteps++;
     const failed = race.stuck[0] === 1 || race.c.dnf[0] === 1;
     const done = failed || finished, truncated = finished && !failed;
+    if (failed) reward -= c.stuckCost;
+    this.epReturn += reward; this.epSteps++;
     let info = null;
     if (done) {
       if (truncated) { observe(race, this.obs); this.termObs = Float32Array.from(this.obs); }   // for the critic's estimate
