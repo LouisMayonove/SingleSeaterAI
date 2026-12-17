@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · SingleSeater AI · Physics</title>
+<!-- Mockup of the Physics tab in the motorsport theme. Curves computed from the engine's constants (data.js). -->
+<link rel="stylesheet" href="theme.css">
+<style>
+.spec-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.spec-strip > div { padding: 14px 16px; }
+.spec-strip > div + div { border-left: 1px solid var(--line); }
+.spec-strip .num { display: block; font-size: 36px; line-height: 1.1; }
+.spec-strip .num small { font-size: 15px; color: var(--text-3); margin-left: 3px; }
+.spec-strip .sub { font-size: 12px; color: var(--text-3); }
+.groups { display: flex; flex-direction: column; gap: var(--s5); }
+.group-title { display: flex; align-items: baseline; gap: var(--s3); margin-bottom: var(--s3); }
+.group-title h2 { font-size: 18px; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--s4); }
+.grid3 .panel-body > p.finding { font-size: 15px; color: var(--text); line-height: 1.35; margin-bottom: 6px; }
+.grid3 .panel-body > p.finding b { font: 700 17px var(--display); font-stretch: 85%; }
+details.how { margin-top: 2px; }
+details.how p { font-size: 13px; color: var(--text-3); padding-top: 6px; }
+@media (max-width: 720px) {
+  .spec-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .spec-strip > div { border-left: 0 !important; border-top: 1px solid var(--line); }
+  .spec-strip .num { font-size: 30px; }
+  .grid3 { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wordmark">SingleSeater <b>AI</b></div>
+  <span class="tagline">Self-taught racing drivers</span>
+  <nav class="tabs" aria-label="Sections"><a href="train.html">Train</a><a href="tracks.html">Tracks</a><a href="physics.html" aria-current="page">Physics</a><a href="brain.html">Brain</a></nav>
+  <span class="grow"></span>
+  <a class="how" href="#">How it works ↗</a>
+</header>
+
+<main>
+  <section class="page-head">
+    <div>
+      <span class="label kicker">The car</span>
+      <h1>Physics</h1>
+      <p>Every curve here is computed from the constants the simulation runs on. Wing angles, brake bias, suspension balance and camber are part of each team’s car setup.</p>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Car at a glance">
+    <div class="panel-head"><h2>Spec sheet</h2></div>
+    <div class="spec-strip" id="strip"></div>
+  </section>
+
+  <div class="groups" id="groups"></div>
+
+  <section class="panel" aria-labelledby="specTitle">
+    <div class="panel-head"><h2 id="specTitle">Car specification</h2></div>
+    <table class="tbl"><tbody id="spec"></tbody></table>
+  </section>
+</main>
+
+<nav class="tabs bottom" aria-label="Sections"><a href="train.html">Train</a><a href="tracks.html">Tracks</a><a href="physics.html" aria-current="page">Physics</a><a href="brain.html">Brain</a></nav>
+
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const P = MOCK.physics, F = P.facts;
+// colours: wing levels are ordinal (light to dark blue); two-series charts use blue and orange; tyres use compound colours
+const WING = {0: '#9ecbff', 0.5: '#2f8cff', 1: '#1556b8'}, A = '#2f8cff', B = '#ff8a1f';
+const wn = w => ({0: 'Low wing', 0.5: 'Mid wing', 1: 'High wing'})[w];
+const wings = p => [0, 0.5, 1].map(w => ({key: p + w, name: wn(w), color: WING[w]}));
+
+$('strip').innerHTML = [
+  ['Mass', '798', 'kg', 'car and driver, no fuel'], ['Power', '750', 'kW', '1,006 hp'],
+  ['Top speed', F.topLow, 'km/h', `low wings · ${F.topHigh} with high`], ['Cornering', F.g300.toFixed(1), 'g', `at 300 km/h · ${F.g80.toFixed(1)} g at 80`],
+  ['Braking', '52', 'kN', 'rear brake-by-wire'],
+].map(([k, v, u, s]) => `<div><span class="label">${k}</span><span class="num">${v}<small>${u}</small></span><span class="sub">${s}</span></div>`).join('');
+
+const groups = [
+  {title: 'Aero', sub: 'Downforce, drag and balance', charts: [
+    {head: 'Downforce', finding: `<b>${F.g300.toFixed(1)} g</b> of cornering at 300 km/h, <b>${F.g80.toFixed(1)} g</b> at 80.`,
+      how: 'Maximum lateral grip with fresh tyres. Downforce grows with speed squared, so fast corners are taken far faster than slow ones.',
+      rows: P.speed, series: wings('corner'), o: {fmt: v => v + ' g', xFmt: v => v, xName: 'km/h', yMin: 0}},
+    {head: 'Wing trade-off', finding: `Top speed <b>${F.topLow} km/h</b> with low wings, <b>${F.topHigh}</b> with high.`,
+      how: 'Braking (solid) and acceleration (dashed) in g. Both wing angles are part of the car setup, so every team finds its own compromise.',
+      rows: P.speed, series: [...wings('brake').map(s => ({...s, name: 'Brake ' + s.name.split(' ')[0].toLowerCase()})), {key: 'accel0', name: 'Accel low', color: WING[0], dash: true}, {key: 'accel1', name: 'Accel high', color: WING[1], dash: true}],
+      o: {fmt: v => v + ' g', xName: 'km/h', yMin: 0}},
+    {head: 'Aero balance', finding: 'More front wing: <b>sharp turn-in</b>, loose rear. More rear: <b>stable</b> but lazy.',
+      how: 'Share of downforce on the front axle, against the front wing setting, for three rear wing settings.',
+      rows: P.balance, series: [0, 0.5, 1].map(w => ({key: 'b' + w, name: `Rear ${w * 100}%`, color: WING[w]})), o: {fmt: v => v + '%', xFmt: v => v + '%', xName: 'Front wing'}},
+    {head: 'Corner speed', finding: 'Past a certain radius a high-downforce car is <b>flat out</b>: the line stops.',
+      how: 'Steady-state speed limit by corner radius, with fresh tyres.',
+      rows: P.corner, series: wings('v'), o: {fmt: v => v, xFmt: v => v + ' m', xName: 'Radius', yMin: 0, yMax: 400}},
+  ]},
+  {title: 'Tyres', sub: 'Grip, temperature and wear', charts: [
+    {head: 'Slip angle', finding: 'Tyres peak at about <b>6° of slip</b>, then let go.',
+      how: 'Lateral force as a share of available grip. The wider rears are stiffer and grip more, which keeps the car stable.',
+      rows: P.tyre, series: [{key: 'front', name: 'Front', color: A}, {key: 'rear', name: 'Rear', color: B}], o: {fmt: v => v.toFixed(1), xFmt: v => v + '°', xName: 'Slip'}},
+    {head: 'Compounds', finding: '<b>Softs grip most</b>, but only when hot.',
+      how: `Grip against tyre temperature. Softs wear ${F.softWear}× as fast as mediums, hards ${F.hardWear}×. Tyres leave the pits at ${F.blanket} °C.`,
+      rows: P.temp, series: [{key: 'c0', name: 'Soft', color: '#e8202a'}, {key: 'c1', name: 'Medium', color: '#f5c518'}, {key: 'c2', name: 'Hard', color: '#e9e9ee'}], o: {fmt: v => v.toFixed(2), xFmt: v => v + '°', xName: 'Temp', yMin: 0.75, yMax: 1}},
+    {head: 'Wear', finding: 'Worn tyres fall off a <b>cliff past 70%</b>.',
+      how: 'Grip against wear. Sliding wears the tyres, so pushing too hard costs grip later in the stint.',
+      rows: P.wear, series: [{key: 'grip', name: 'Grip', color: A}], o: {fmt: v => v.toFixed(2), xFmt: v => v + '%', xName: 'Wear', yMin: 0.7, yMax: 1}},
+  ]},
+  {title: 'Racing', sub: 'Following other cars, and contact', charts: [
+    {head: 'Dirty air & slipstream', finding: 'Following: <b>slower in corners</b>, <b>faster on straights</b>.',
+      how: 'Directly behind another car: downforce lost in its dirty air, and drag saved in its slipstream. Dirty air also heats the tyres.',
+      rows: P.wake, series: [{key: 'down', name: 'Downforce lost', color: A}, {key: 'drag', name: 'Drag saved', color: B}], o: {fmt: v => v + '%', xFmt: v => v + ' m', xName: 'Gap', yMin: 0}},
+    {head: 'Damage', finding: 'Damage grows <b>fast with impact speed</b>.',
+      how: 'Damage from one hit (closing speed at the contact). 100% chassis or suspension retires the car. Puncture: chance per wheel-to-car contact.',
+      rows: P.damage, series: [{key: 'chassis', name: 'Chassis', color: A}, {key: 'wing', name: 'Front wing', color: B}, {key: 'susp', name: 'Suspension', color: '#00b3a4'}, {key: 'punct', name: 'Puncture', color: '#f5c518'}],
+      o: {fmt: v => v + '%', xFmt: v => v, xName: 'km/h', yMin: 0, yMax: 100}},
+  ]},
+];
+
+for (const g of groups) {
+  const sec = document.createElement('section');
+  sec.innerHTML = `<div class="group-title"><span class="label kicker">${g.title}</span><span class="muted">${g.sub}</span></div><div class="grid3"></div>`;
+  $('groups').append(sec);
+  for (const c of g.charts) {
+    const p = document.createElement('div'); p.className = 'panel';
+    p.innerHTML = `<div class="panel-head"><h2>${c.head}</h2></div><div class="panel-body"><p class="finding">${c.finding}</p><div class="box"></div>
+      <details class="how"><summary class="label">How to read it</summary><p>${c.how}</p></details></div>`;
+    sec.querySelector('.grid3').append(p);
+    lineChart(p.querySelector('.box'), c.rows, c.series, {height: 210, ...c.o, label: c.head});
+  }
+}
+$('spec').innerHTML = P.spec.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('');
+</script>
+</body>
+</html>

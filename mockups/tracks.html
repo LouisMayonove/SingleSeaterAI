@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · SingleSeater AI · Tracks</title>
+<!-- Mockup of the Tracks tab in the motorsport theme. Real circuit data from the engine (data.js). -->
+<link rel="stylesheet" href="theme.css">
+<style>
+.picker { display: grid; grid-auto-flow: column; grid-auto-columns: 150px; gap: var(--s2); overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
+.thumb { display: flex; flex-direction: column; gap: 4px; padding: 8px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.thumb:hover { background: var(--surface-raised); }
+.thumb svg { width: 100%; height: 84px; display: block; }
+.thumb b { font: 700 14px var(--display); font-stretch: 85%; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thumb small { font: 600 12px var(--display); color: var(--label); }
+.thumb[aria-pressed="true"] { border-color: var(--red); box-shadow: inset 0 -3px 0 var(--red); background: var(--surface-raised); }
+.detail-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--s3); }
+.detail-head h2 { font: 800 30px/1 var(--display); font-stretch: 85%; letter-spacing: .03em; }
+.detail-head p { color: var(--text-3); font-size: 13px; margin-top: 4px; }
+.detail { display: flex; flex-wrap: wrap; gap: var(--s4); }
+.map-panel { flex: 999 1 600px; position: relative; background: var(--stage); }
+#map { display: block; width: 100%; height: 520px; }
+.map-legend { position: absolute; left: 14px; bottom: 12px; display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-3); }
+.map-legend i { width: 110px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #e8202a, #f5c518, #22c55e); }
+.map-legend .num { color: var(--text-2); }
+.attrib { position: absolute; right: 14px; bottom: 12px; font-size: 11px; color: var(--label); }
+.facts { flex: 1 1 300px; display: flex; flex-direction: column; }
+.hero { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.hero > div { padding: 12px 14px; }
+.hero > div + div { border-left: 1px solid var(--line); }
+.hero .num { display: block; font-size: 34px; line-height: 1.1; }
+.hero .num small { font-size: 14px; color: var(--text-3); margin-left: 3px; }
+.hero .best { color: var(--green); } .hero .slow { color: #ff5a61; }
+.charts2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: var(--s4); }
+.charts2 .panel-body p { margin-bottom: 4px; }
+.kv span.chip-yes { color: var(--green); font: inherit; }
+@media (max-width: 720px) {
+  .picker { grid-auto-columns: 128px; }
+  #map { height: 300px; }
+  .charts2 { grid-template-columns: 1fr; }
+  .detail-head h2 { font-size: 26px; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wordmark">SingleSeater <b>AI</b></div>
+  <span class="tagline">Self-taught racing drivers</span>
+  <nav class="tabs" aria-label="Sections"><a href="train.html">Train</a><a href="tracks.html" aria-current="page">Tracks</a><a href="physics.html">Physics</a><a href="brain.html">Brain</a></nav>
+  <span class="grow"></span>
+  <a class="how" href="#">How it works ↗</a>
+</header>
+
+<main>
+  <section class="page-head">
+    <div>
+      <span class="label kicker">Circuits</span>
+      <h1>Tracks</h1>
+      <p>Ten real circuits imported from OpenStreetMap, plus generated tracks. Pick one to see its layout, how fast it can be driven and how wide it is.</p>
+    </div>
+  </section>
+
+  <nav class="picker" id="picker" aria-label="Choose a track"></nav>
+
+  <section aria-labelledby="tName" style="display:flex;flex-direction:column;gap:var(--s3)">
+    <div class="detail-head">
+      <div><span class="label kicker" id="tKind">Real circuit</span><h2 id="tName" style="margin-top:4px"></h2><p id="tSub"></p></div>
+    </div>
+    <div class="detail">
+      <div class="panel map-panel">
+        <svg id="map" role="img" aria-label="Track map coloured by speed limit"></svg>
+        <div class="map-legend"><span class="label">Speed limit</span><span class="num" id="lo"></span><i></i><span class="num" id="hi"></span></div>
+        <span class="attrib" id="attrib">© OpenStreetMap contributors</span>
+      </div>
+      <div class="panel facts">
+        <div class="panel-head"><h2>Track facts</h2></div>
+        <div class="hero">
+          <div><span class="label">Top speed</span><span class="num best" id="vTop"></span></div>
+          <div><span class="label">Slowest corner</span><span class="num slow" id="vLow"></span></div>
+        </div>
+        <div class="panel-body"><div class="kv" id="kv"></div></div>
+      </div>
+    </div>
+    <div class="charts2">
+      <div class="panel">
+        <div class="panel-head"><h2>Speed limit along the lap</h2></div>
+        <div class="panel-body">
+          <p class="note">The most the car’s grip allows, braking in time for every corner. Hover to find the spot on the map.</p>
+          <div id="speedChart"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Track width along the lap</h2></div>
+        <div class="panel-body">
+          <p class="note">From OpenStreetMap width tags where they exist, the circuit’s default elsewhere.</p>
+          <div id="widthChart"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs bottom" aria-label="Sections"><a href="train.html">Train</a><a href="tracks.html" aria-current="page">Tracks</a><a href="physics.html">Physics</a><a href="brain.html">Brain</a></nav>
+
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const T = MOCK.tracks;
+// the default training rotation: every real circuit plus generated #1000 to #1005
+const inRotation = t => t.real || +t.key.split(':')[1] < 1006;
+
+T.forEach((t, i) => {
+  const b = document.createElement('button');
+  b.className = 'thumb'; b.setAttribute('aria-pressed', 'false');
+  b.innerHTML = `<svg aria-hidden="true"></svg><b>${t.name}</b><small>${t.length.toFixed(2)} km</small>`;
+  $('picker').append(b);
+  trackMap(b.querySelector('svg'), t, {thin: true});
+  b.onclick = () => select(i);
+});
+
+function select(i) {
+  const t = T[i];
+  [...$('picker').children].forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+  $('tKind').textContent = t.real ? 'Real circuit' : 'Generated track';
+  $('tName').textContent = t.name;
+  $('tSub').textContent = t.sub;
+  $('attrib').hidden = !t.real;
+  const map = trackMap($('map'), t, {speed: true}), mark = map.marker();
+  $('lo').textContent = `${t.slowest} km/h`; $('hi').textContent = `${t.top} km/h`;
+  $('vTop').innerHTML = `${t.top}<small>km/h</small>`; $('vLow').innerHTML = `${t.slowest}<small>km/h</small>`;
+  const kv = [['Length', `${t.length.toFixed(3)} km`], ['Corners', t.corners], ['Tightest corner radius', `${t.radius} m`], ['Longest straight', `${t.straight.toFixed(2)} km`],
+    ['Track width', t.width], ['Narrowest run-off', `${t.runoff.toFixed(1)} m`], ['In training rotation', inRotation(t) ? '<span class="chip-yes">Yes</span>' : 'No']];
+  if (t.widthData) kv.push(['Width data', t.widthData]);
+  $('kv').innerHTML = kv.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+  for (const id of ['speedChart', 'widthChart']) $(id).textContent = '';
+  lineChart($('speedChart'), t.prof.map(([x, v]) => ({x, v})), [{key: 'v', name: 'Speed limit', color: '#22c55e'}],
+    {height: 190, yMin: 0, fmt: v => `${v}`, xFmt: v => `${v} km`, xName: 'at', onHover: mark, endLabels: false, label: 'Speed limit in km/h along the lap'});
+  lineChart($('widthChart'), t.widthProf.map(([x, w]) => ({x, w})), [{key: 'w', name: 'Width', color: '#2f8cff'}],
+    {height: 150, yMin: 0, fmt: v => `${v} m`, xFmt: v => `${v} km`, xName: 'at', onHover: mark, endLabels: false, label: 'Track width in metres along the lap'});
+}
+select(T.findIndex(t => t.name === 'Silverstone'));
+</script>
+</body>
+</html>
