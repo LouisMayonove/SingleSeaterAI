@@ -38,12 +38,30 @@ node experiments/ppo-drive.mjs '{"name":"my-run","tracks":["all"],"evalTracks":[
   and `experiments/checkpoints/<name>.json` (the latest driver).
 * The quoting above is for bash (Git Bash). In PowerShell, put the JSON in a file or escape the
   double quotes.
-* One run uses one CPU core and takes about 25 minutes for 600 updates. On a machine with more
-  cores, run several in parallel (different seeds or settings) to compare variants.
+* One run uses one CPU core and takes about 18 minutes for 600 updates when running alone on the old
+  laptop (see below). On a machine with more cores, run several in parallel (different seeds or
+  settings) to compare variants.
 * Watch runs live in the viewer (`/experiments/viewer.html`): charts, latest timed run, and a
   replay of the latest driver with an overlay of what it sees.
 * `node experiments/runoff-test.mjs <run name>` drives a saved driver (no training) on the
   generated tracks rebuilt narrower and with less run-off. Log: `experiments/logs/runoff-test.log`.
+
+## Training speed on the old computer
+
+Measured on the computer used so far: Intel Core i5-1035G4 laptop (4 cores, 8 threads, 1.1 GHz
+base), 8 GB RAM, Node 24.
+
+| | Time | Notes |
+|---|---|---|
+| One learning update (8,192 decisions: 32 cars × 256) | **1.3 s** median (1.1–2.9 s) | `hairpins-long`, running alone. About 6,300 decisions/s, i.e. about 13 min of simulated driving per second of computing (each decision = 0.1 s of driving) |
+| Same, with the current 103 inputs and 3 outputs | 1.9 s median (1.5–7.6 s) | `reverse-long`; it shared the machine with 1–2 other runs for most of its life, so this overstates the cost. Alone, expect about 1.4 s |
+| One timed run (4 tracks, up to 2 laps each) | about 4 s | every 10 updates in the experiments |
+| A 600-update experiment | **17.6 min** alone; 31.6 min when sharing the machine | |
+| One app round (10 teams) | about 10 × one update, spread over the worker threads | not measured precisely in the browser |
+
+Memory was the limit on that machine: with two experiments, the app and the browser open, the
+system ran low on memory and background processes were killed. Each experiment uses one core, so a
+computer with more cores and memory can run several side by side at about full speed each.
 
 ## What was built in this round of work
 
