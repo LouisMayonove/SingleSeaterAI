@@ -57,14 +57,18 @@ export function init(root, ctx) {
     const P = (fwd, left) => [cx - left * s, cy - fwd * s];
     // track centre ahead (points are stored divided by their distance)
     const IP = OBS_LABELS.indexOf(`preview${PREVIEW[0]}_x`), IE = OBS_LABELS.indexOf(`ahead${SIDE_PREVIEW[0]}_edge_left`);
-    const pts = [[0, -c.d[i]], ...PREVIEW.map((d, k) => [o[IP + 2 * k] * d, o[IP + 1 + 2 * k] * d])];
+    // the track frame at the car, from its inputs: track direction (tf, tl) and left normal (nf, nl) in the
+    // car frame, and its offset from the centreline; distances across the track run along that normal
+    const ix = n => OBS_LABELS.indexOf(n), he = Math.atan2(o[ix('heading_sin')], o[ix('heading_cos')]);
+    const tf = Math.cos(he), tl = -Math.sin(he), nf = Math.sin(he), nl = Math.cos(he), off = (o[ix('edge_right')] - o[ix('edge_left')]) * 10 / 2;
+    const pts = [[-off * nf, -off * nl], ...PREVIEW.map((d, k) => [o[IP + 2 * k] * d, o[IP + 1 + 2 * k] * d])];
     const hw = SIDE_PREVIEW.map((d, k) => o[IE + 6 * k] * 10);
     const hwAt = f => { let w = hw[0]; SIDE_PREVIEW.forEach((d, k) => { if (f >= d) w = hw[k]; }); return w; };
     g.lineWidth = 1.5 * dpr; g.lineJoin = 'round';
     for (const side of [1, -1]) {
       g.strokeStyle = '#d9dde3'; g.beginPath();
       pts.forEach(([f, l], k) => {
-        const nx = k ? pts[k][0] - pts[k - 1][0] : 1, ny = k ? pts[k][1] - pts[k - 1][1] : 0, L = Math.hypot(nx, ny) || 1;
+        const nx = k ? pts[k][0] - pts[k - 1][0] : tf, ny = k ? pts[k][1] - pts[k - 1][1] : tl, L = Math.hypot(nx, ny) || 1;
         const [x, y] = P(f - ny / L * side * hwAt(f), l + nx / L * side * hwAt(f));
         if (k) g.lineTo(x, y); else g.moveTo(x, y);
       });
@@ -74,8 +78,9 @@ export function init(root, ctx) {
     pts.slice(1).forEach(([f, l]) => { const [x, y] = P(f, l); g.beginPath(); g.arc(x, y, 3.5 * dpr, 0, 7); g.fill(); });
     // walls beside the car
     g.strokeStyle = '#9aa3ad'; g.lineWidth = 3 * dpr;
-    for (const [room, sgn] of [[o[OBS_LABELS.indexOf('room_left')] * 20, 1], [o[OBS_LABELS.indexOf('room_right')] * 20, -1]]) {
-      const [x] = P(0, sgn * room); g.beginPath(); g.moveTo(x, cy - 30 * dpr); g.lineTo(x, cy + 20 * dpr); g.stroke();
+    for (const [room, sgn] of [[o[ix('room_left')] * 20, 1], [o[ix('room_right')] * 20, -1]]) {
+      const f = sgn * room * nf, l = sgn * room * nl, [x1, y1] = P(f - 5 * tf, l - 5 * tl), [x2, y2] = P(f + 5 * tf, l + 5 * tl);
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
     }
     // rivals
     const base = OBS_LABELS.indexOf('opp0_x');

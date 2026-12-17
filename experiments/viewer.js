@@ -142,7 +142,8 @@ const replay = {
 // Decoded from the driver's own inputs (the same numbers its network reads), drawn over the track
 // in world coordinates. The real track stays visible underneath for comparison.
 const IX = {preview: OBS_LABELS.indexOf(`preview${PREVIEW[0]}_x`), side: OBS_LABELS.indexOf(`ahead${SIDE_PREVIEW[0]}_edge_left`),
-  roomL: OBS_LABELS.indexOf('room_left'), roomR: OBS_LABELS.indexOf('room_right'), corner: OBS_LABELS.indexOf(`corner${CORNER_WINDOWS[0][0]}_${CORNER_WINDOWS[0][1]}`)};
+  roomL: OBS_LABELS.indexOf('room_left'), roomR: OBS_LABELS.indexOf('room_right'), edgeL: OBS_LABELS.indexOf('edge_left'),
+  edgeR: OBS_LABELS.indexOf('edge_right'), hs: OBS_LABELS.indexOf('heading_sin'), hc: OBS_LABELS.indexOf('heading_cos'), corner: OBS_LABELS.indexOf(`corner${CORNER_WINDOWS[0][0]}_${CORNER_WINDOWS[0][1]}`)};
 const seen = new Float32Array(OBS_SIZE);
 const radiusOf = v => v > 0.05 ? 40 / (v * v) : Infinity;            // corner input = sqrt(40 / radius), capped at 3
 const CORNER_COLORS = ['#f2c14e', '#e76624', '#eb6263', '#c25bd6'];
@@ -175,20 +176,27 @@ function drawSight(r) {
     labels.push([m.x, m.y, `${a}-${b} m: ${Number.isFinite(R) ? `tightest r ${R < 10 ? R.toFixed(1) : R.toFixed(0)} m` : 'straight'}`, CORNER_COLORS[k]]);
   });
   g.globalAlpha = 1;
-  // wall distances beside the car
+  // The track frame at the car, decoded from its inputs: the angle between its nose and the track gives
+  // the track direction (tf, tl) and left normal (nf, nl) in the car frame; its distances to the two
+  // edges give its offset from the centreline. Distances across the track are measured along that
+  // normal, not sideways from the car's nose.
+  const he = Math.atan2(seen[IX.hs], seen[IX.hc]), tf = Math.cos(he), tl = -Math.sin(he), nf = Math.sin(he), nl = Math.cos(he);
+  const off = (seen[IX.edgeR] - seen[IX.edgeL]) * 10 / 2, centre = [-off * nf, -off * nl];
+  // wall distances beside the car, along the track normal
   g.strokeStyle = '#9aa3ad'; g.lineWidth = 3 * px;
   for (const [room, side] of [[seen[IX.roomL] * 20, 1], [seen[IX.roomR] * 20, -1]]) {
-    const [a1, b1] = W(-4, side * room), [a2, b2] = W(4, side * room);
+    const f = side * room * nf, l = side * room * nl, [a1, b1] = W(f - 4 * tf, l - 4 * tl), [a2, b2] = W(f + 4 * tf, l + 4 * tl);
     g.beginPath(); g.moveTo(a1, b1); g.lineTo(a2, b2); g.stroke();
   }
-  // the centreline points it sees, joined: the path its network gets
-  const pts = [[0, 0], ...PREVIEW.map((d, k) => [seen[IX.preview + 2 * k] * d, seen[IX.preview + 2 * k + 1] * d])];
+  // the centreline points it sees, joined: the path its network gets (from the centreline beside the car)
+  const pts = [centre, ...PREVIEW.map((d, k) => [seen[IX.preview + 2 * k] * d, seen[IX.preview + 2 * k + 1] * d])];
   g.strokeStyle = '#338ced'; g.lineWidth = 2.5 * px; g.setLineDash([6 * px, 4 * px]);
   g.beginPath(); pts.forEach(([f, l], k) => { const [x, y] = W(f, l); if (k) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke();
   g.setLineDash([]);
   // each side at 0, 30, 80, 160 and 300 m (placed along the seen path): green to the track edge, then
   // the run-off coloured by its surface out to the wall, which ends in a grey cap
   const along = d => {           // point and direction at distance d along the seen polyline
+    if (d === 0) return {f: centre[0], l: centre[1], nf, nl};       // beside the car: the track's own normal
     const ds = [0, ...PREVIEW];
     let k = 1; while (k < ds.length - 1 && ds[k] < d) k++;
     const t = Math.max(0, Math.min(1, (d - ds[k - 1]) / (ds[k] - ds[k - 1]))), [f0, l0] = pts[k - 1], [f1, l1] = pts[k];
