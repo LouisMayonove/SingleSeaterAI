@@ -33,7 +33,7 @@ step: what is in `web/` is exactly what the browser runs.
 | `track.js` | One track: generating a random closed circuit from a seed, building a real one from data, and locating a car on it (distance along the lap, offset from the centre, walls) |
 | `tracks.js` | The track library: short keys (`real:monza`, `gen:1003`), caching, the default training pool |
 | `limits.js` | The speed limit along a track (cornering grip and braking zones), shown on the Tracks tab |
-| `brain.js` | What a driver senses: builds the 99 inputs its network reads (motion, where the car is, track ahead, edges, walls and run-off ahead, corners ahead, tyres, damage, rivals, race, car setup) |
+| `brain.js` | What a driver senses: builds the 102 inputs its network reads (motion, where the car is, track ahead, edges, walls and run-off ahead, corners ahead, tyres, damage, rivals, race, car setup) |
 | `setup.js` | The car setup and race strategy settings (wings, brake bias, suspension, camber; stops and tyres), their ranges and the random setup each team gets |
 | `rng.js` | Seeded random numbers, so runs and races can be reproduced |
 | `worker.js` | Web Worker: trains one team for one round off the main thread |

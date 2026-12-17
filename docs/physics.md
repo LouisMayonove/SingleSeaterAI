@@ -98,7 +98,7 @@ Each axle's grip is
 | Wear (0 = new, 1 = dead) | slow linear loss, then a **cliff** past 70% wear (−25% grip when fully worn) |
 | Temperature | best in the compound's window (soft 95°C, medium 100°C, hard 105°C), down to −20% when far off it |
 | Camber (setup) | up to +3% grip, but tyres run up to 30% hotter and wear up to 50% faster |
-| Surface | beyond the kerbs, the run-off: tarmac (75% grip, drag 0.03 g), grass (50% grip, drag 0.12 g: the car slides on) or gravel (55% grip, drag 0.45 g: it stops the car) |
+| Surface | judged under each wheel: an axle gets the mean grip of its two wheels, each wheel off the track adds a quarter of its surface's drag. Beyond the kerbs, the run-off: tarmac (75% grip, drag 0.03 g), grass (50% grip, drag 0.12 g: the car slides on) or gravel (55% grip, drag 0.45 g: it stops the car) |
 
 ### Wear and temperature
 

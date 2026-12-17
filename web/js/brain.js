@@ -15,7 +15,8 @@ export const OPP_RANGE = 80;
 
 export const OBS_LABELS = [
   'speed', 'lateral_speed', 'yaw_rate', 'steer_angle',
-  'track_offset', 'edge_left', 'edge_right', 'room_left', 'room_right', 'surface',
+  'track_offset', 'edge_left', 'edge_right', 'room_left', 'room_right',
+  'surface_front_left', 'surface_front_right', 'surface_rear_left', 'surface_rear_right',
   'heading_sin', 'heading_cos',
   ...PREVIEW.flatMap(d => [`preview${d}_x`, `preview${d}_y`]),
   ...SIDE_PREVIEW.flatMap(d => SIDE_FIELDS.map(f => `ahead${d}_${f}`)),
@@ -44,10 +45,10 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
     obs[k++] = c.vx[i] / 90; obs[k++] = c.vy[i] / 10; obs[k++] = c.r[i] / 1.5;
     obs[k++] = c.delta[i] / CAR.maxSteer;
     // where the car is across the track: offset, distance to each edge (negative = beyond it) and wall,
-    // and the surface under it (0 track or kerb, then 1/3 tarmac, 2/3 grass, 1 gravel run-off)
+    // and the surface under each wheel (0 track or kerb, then 1/3 tarmac, 2/3 grass, 1 gravel run-off)
     obs[k++] = c.d[i] / hw; obs[k++] = (hw - c.d[i]) / 10; obs[k++] = (hw + c.d[i]) / 10;
     obs[k++] = (c.wallL[i] - c.d[i]) / 20; obs[k++] = (c.wallR[i] + c.d[i]) / 20;
-    obs[k++] = c.surf[i] / 3;
+    obs[k++] = c.surfFL[i] / 3; obs[k++] = c.surfFR[i] / 3; obs[k++] = c.surfRL[i] / 3; obs[k++] = c.surfRR[i] / 3;
     const he = wrap(c.yaw[i] - tr.heading[c.seg[i]]);
     obs[k++] = Math.sin(he); obs[k++] = Math.cos(he);
     for (const d of PREVIEW) {

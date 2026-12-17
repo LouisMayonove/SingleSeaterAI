@@ -20,6 +20,8 @@ export const T_AMBIENT = 30.0;
 export const T_BLANKET = 85.0;
 const CIRCLE_OFFS = [1.8, 0.0, -1.8];   // collision shape: 3 circles along the body
 const CIRCLE_R = 1.0, HALF_LEN = 2.8, HALF_WID = 1.0;
+const HALF_TRACK = 0.85;                  // wheel centre from the car's centreline (m)
+const WHEEL_KEYS = ['surfFL', 'surfFR', 'surfRL', 'surfRR'];
 const E_CAR = 0.25, E_WALL = 0.15, MU_CONTACT = 0.35;
 
 const F64 = ['hw', 'x', 'y', 'yaw', 'vx', 'vy', 'r', 'delta', 'steer', 'pedal', 'axf',
@@ -29,7 +31,8 @@ const F64 = ['hw', 'x', 'y', 'yaw', 'vx', 'vy', 'r', 'delta', 'steer', 'pedal', 
   'ghost', 'wake', 'slip', 's', 'd', 'wallL', 'wallR',
   'wallImpact'];      // total wall impact speed above 2.5 m/s (m/s), for the time-trial score
 const U8 = ['active', 'dnf', 'offtrack', 'compound',
-  'surf', 'runL', 'runR'];   // surface under the car (0 track, 1 + run-off surface) and the run-off beside it
+  'surfFL', 'surfFR', 'surfRL', 'surfRR',   // surface under each wheel: 0 track or kerb, 1 + run-off surface
+  'runL', 'runR'];                          // run-off surface beside the car on each side
 
 export class Cars {
   constructor(n) {
@@ -94,14 +97,22 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     const fzF = Math.max(m * G * sp.b / L + downF - wt, 0.15 * m * G * sp.b / L);
     const fzR = Math.max(m * G * sp.a / L + downR + wt, 0.15 * m * G * sp.a / L);
 
-    // grip
-    const off = Math.abs(c.d[i]) > c.hw[i] + KERB_WIDTH;
-    c.offtrack[i] = off ? 1 : 0;
-    const S = off ? SURFACES[c.d[i] > 0 ? c.runL[i] : c.runR[i]] : null;
-    c.surf[i] = off ? 1 + SURFACES.indexOf(S) : 0;
-    const surf = off ? S.grip : 1;
-    const capF = sp.mu * gripFactor(c, i, 0) * surf * fzF;
-    const capR = sp.mu * gripFactor(c, i, 1) * surf * fzR * c.rearGrip[i];
+    // grip: the surface under each wheel; each axle gets the mean grip of its two wheels, and every
+    // wheel off the track adds a quarter of its surface's drag
+    const rel = c.yaw[i] - track.heading[c.seg[i]], srl = Math.sin(rel), crl = Math.cos(rel);
+    let gripF = 0, gripR = 0, offDrag = 0, offWheels = 0;
+    for (let w = 0; w < 4; w++) {
+      const fwd = w < 2 ? sp.a : -sp.b, side = w % 2 ? -HALF_TRACK : HALF_TRACK;
+      const dw = c.d[i] + fwd * srl + side * crl;                     // the wheel's offset from the centreline
+      const off = Math.abs(dw) > c.hw[i] + KERB_WIDTH, code = off ? (dw > 0 ? c.runL[i] : c.runR[i]) : -1;
+      c[WHEEL_KEYS[w]][i] = code + 1;
+      const S = off ? SURFACES[code] : null, g = off ? S.grip : 1;
+      if (w < 2) gripF += g / 2; else gripR += g / 2;
+      if (off) { offDrag += S.drag / 4; offWheels++; }
+    }
+    c.offtrack[i] = offWheels === 4 ? 1 : 0;
+    const capF = sp.mu * gripFactor(c, i, 0) * gripF * fzF;
+    const capR = sp.mu * gripFactor(c, i, 1) * gripR * fzR * c.rearGrip[i];
 
     // steering actuator
     const target = Math.max(-1, Math.min(1, c.steer[i])) * sp.maxSteer + c.steerPull[i];
@@ -131,7 +142,7 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     const fyR = -dyR * Math.sin(sp.mfC * Math.atan(sp.mfBRear * alphaR)) * w;
 
     // resistances (gravel slows the car hard, grass much less)
-    let resist = drag + sp.rollingResist * m * G + (off ? S.drag * m * G * Math.min(v / 3, 1) : 0);
+    let resist = drag + sp.rollingResist * m * G + offDrag * m * G * Math.min(v / 3, 1);
     resist *= Math.sign(vx);
 
     const cd = Math.cos(delta), sd = Math.sin(delta);
