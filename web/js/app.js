@@ -14,15 +14,19 @@ import {saveRun, loadRun, exportRun, importRun} from './store.js';
 import {TrackView} from './render.js';
 import {LineChart} from './chart.js';
 import {Race} from './race.js';
-import {raceConfig, TEAMS, COMPOUNDS} from './config.js';
+import {raceConfig, TEAMS} from './config.js';
 import {observe, OBS_SIZE, N_ACT} from './brain.js';
+import {SERIES} from './tabs/colors.js';
 import * as tracksTab from './tabs/tracks.js';
 import * as physicsTab from './tabs/physics.js';
 import * as brainTab from './tabs/brain.js';
 
 const $ = id => document.getElementById(id);
-const SERIES = {a: '#338ced', b: '#e76624'};      // validated pair (dark surface)
 const STEP = 0.05;                                 // simulated seconds per control step
+const ICON = {
+  play: '<path d="M2 1l9 5-9 5z" fill="currentColor"/>',
+  pause: '<rect x="1" y="1" width="3.5" height="10" fill="currentColor"/><rect x="7.5" y="1" width="3.5" height="10" fill="currentColor"/>',
+};
 
 let circuits, trainer, pool = null;
 let running = false;
@@ -39,7 +43,7 @@ const trackLen = key => getTrack(key).length;
 const fmtTime = s => {
   if (!Number.isFinite(s)) return '–';
   const m = Math.floor(s / 60), r = s - 60 * m;
-  return m ? `${m}:${r.toFixed(1).padStart(4, '0')}` : r.toFixed(1) + 's';
+  return `${m}:${r.toFixed(1).padStart(4, '0')}`;
 };
 function poolFor(choice) {
   if (choice === 'all') return defaultPool();
@@ -48,9 +52,18 @@ function poolFor(choice) {
   return [choice];
 }
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
+const teamColor = t => TEAMS[t % TEAMS.length].color;
+const pct = v => `${Math.round(100 * v)}%`;
 
 // The timeline: milestones read from the run's history (so they survive a reload), plus this
-// session's messages (started, paused, errors).
+// session's messages (started, paused, errors). Each kind of entry has the flag colour of its meaning.
+const KIND = {
+  good: {tag: 'First lap', flag: 'var(--green)'},
+  share: {tag: 'Record', flag: 'var(--purple)', cls: 'record'},
+  error: {tag: 'Error', flag: 'var(--red)'},
+  gen: {tag: '', flag: ''},
+  session: {tag: '', flag: ''},
+};
 const session = [];
 function log(text, cls = 'session') {
   session.push({gen: trainer ? trainer.round : 0, text, cls, session: true, t: new Date()});
@@ -60,7 +73,11 @@ function log(text, cls = 'session') {
 function renderTimeline() {
   const events = [...timeline(trainer, trackName, ui.everyGen.checked), ...session.map(e => ({...e}))]
     .map((e, k) => ({...e, k})).sort((a, b) => b.gen - a.gen || !!b.session - !!a.session || (a.session ? b.t - a.t : a.k - b.k)).slice(0, 300);
-  ui.log.innerHTML = events.map(e => `<li class="${e.cls}"><span class="g">${e.session ? e.t.toTimeString().slice(0, 5) : 'round ' + e.gen}</span>${esc(e.text)}</li>`).join('');
+  ui.log.innerHTML = events.map(e => {
+    const k = KIND[e.cls] ?? KIND.session;
+    const flag = k.flag ? `<svg class="flag" width="16" height="16" aria-hidden="true"><use href="#flag" fill="${k.flag}"/></svg>` : '<span class="flag" style="width:16px"></span>';
+    return `<li class="${k.cls ?? e.cls}"><span class="g">${e.session ? e.t.toTimeString().slice(0, 5) : 'Round ' + e.gen}</span>${flag}<span>${k.tag ? `<b>${k.tag}</b>` : ''}${esc(e.text)}</span></li>`;
+  }).join('');
 }
 
 function newTrainer(choice) {
@@ -77,7 +94,8 @@ async function trainLoop() {
   log(`Training started on ${pool.size} thread${pool.size > 1 ? 's' : ''}.`);
   while (running) {
     const jobs = trainer.jobs(), t0 = performance.now(), round = trainer.round;
-    const what = `Round ${round}: teams drive and learn, then a timed run on ${trackName(trainer.trackFor(round))}`;
+    const what = `Practise, learn, then timed run on ${trackName(trainer.trackFor(round))}`;
+    ui.roundNum.textContent = round;
     setProgress(0, jobs.length, what);
     let results;
     try {
@@ -97,45 +115,72 @@ async function trainLoop() {
   updateControls();
 }
 
+// The progress bar: one segment per team, lit when its job for this round is done.
 function setProgress(done, total, text) {
-  ui.progressText.textContent = total ? `${text} · ${done}/${total} teams` : (running ? 'Pausing…' : 'Paused');
-  ui.progressBar.style.width = total ? `${100 * done / total}%` : '0%';
+  ui.progressText.textContent = total ? text : (running ? 'Pausing after this round…' : trainer.round ? 'Paused' : 'Ready to start');
+  ui.progressCount.textContent = total ? `${done} / ${total} teams` : '';
+  const n = total || trainer.teams.length;
+  if (ui.segments.children.length !== n) ui.segments.innerHTML = '<i></i>'.repeat(n);
+  [...ui.segments.children].forEach((s, k) => s.classList.toggle('on', k < done));
+  ui.segments.setAttribute('aria-valuemax', n); ui.segments.setAttribute('aria-valuenow', done);
 }
 
 // ---------------------------------------------------------------- stats & charts
 function refreshStats() {
-  const h = trainer.history, s = runStatus(trainer, trackName, trackLen);
+  const h = trainer.history, s = runStatus(trainer, trackName, trackLen), n = trainer.teams.length;
   ui.trackChoice.value = trainer.cfg.poolChoice || 'all';
+  ui.roundNum.textContent = trainer.round;
   ui.headline.textContent = s.headline;
-  ui.trendBadge.textContent = s.badge[0]; ui.trendBadge.className = 'badge ' + s.badge[1];
-  ui.tiles.innerHTML = runTiles(trainer, trackLen).map(t => `<div class="${t.key ? 'key' : ''}"><span class="k">${esc(t.k)}</span><b>${esc(t.v)}</b><small>${esc(t.d)}</small></div>`).join('');
+  ui.trendBadge.querySelector('span').textContent = s.badge[0]; ui.trendBadge.className = 'flag-badge ' + s.badge[1];
+  ui.statusRound.textContent = h.length ? `After round ${h.at(-1).round}` : '';
+  ui.exportName.textContent = `singleseater-round${trainer.round}.json.gz`;
+
+  // teams that have lapped: a light per team, green once it has
+  const lapped = trainer.teams.filter(t => t.firstLap).length;
+  ui.lights.innerHTML = trainer.teams.map(t => `<i class="${t.firstLap ? 'on' : ''}"></i>`).join('');
+  ui.lappedNum.textContent = `${lapped} / ${n}`;
+
+  // key numbers: the key tile large, the others below it
+  const tiles = runTiles(trainer, trackLen), key = tiles.find(t => t.key), rest = tiles.filter(t => !t.key);
+  const [kv, kof] = key.v.split(' of ');
+  ui.kpis.innerHTML = `<div class="kpi-main"><div class="label">${esc(key.k)}</div><div class="big"><span class="num">${esc(kv)}</span>${kof ? `<span class="of">of ${esc(kof)}</span>` : ''}</div><div class="sub">${esc(key.d)}</div></div>`
+    + `<div class="kpi-grid">${rest.map(t => `<div><span class="label">${esc(t.k)}</span><span class="num">${esc(t.v)}</span><span class="sub">${esc(t.d)}</span></div>`).join('')}</div>`;
+
   renderTimeline();
   renderTables();
   const med = a => { const q = [...a].sort((x, y) => x - y); return q[q.length >> 1]; };
-  ui.distChart.update(h.map(r => {
+  const dist = h.map(r => {
     const L = trackLen(r.track), d = r.teams.map(x => Math.max(0, x.dist) / L);      // share of a lap
     return {x: r.round, a: Math.max(...d), b: med(d), note: trackName(r.track)};
-  }));
-  ui.lapChart.update(h.map(r => ({x: r.round, a: r.teams.filter(x => x.laps.length).length, note: trackName(r.track)})));
+  });
+  ui.distChart.update(dist);
+  const last = dist.at(-1);
+  ui.distChart.setFinding(last ? `In round ${last.x} on ${esc(last.note)}, the median team covered <b>${pct(last.b)}</b> of a lap, the furthest <b>${pct(last.a)}</b>.` : '');
+  const laps = h.map(r => ({x: r.round, a: r.teams.filter(x => x.laps.length).length, note: trackName(r.track)}));
+  ui.lapChart.update(laps);
+  const ll = laps.at(-1);
+  ui.lapChart.setFinding(ll ? `<b>${ll.a} of ${n}</b> teams completed a lap in round ${ll.x}, on ${esc(ll.note)}.` : '');
 }
 
 function renderTables() {
   const {rec} = records(trainer);
   const rows = Object.entries(rec).sort((a, b) => trackName(a[0]).localeCompare(trackName(b[0])));
-  const teamCell = t => `<td class="team"><i style="background:${TEAMS[t % TEAMS.length].color}"></i>${esc(teamName(t))}</td>`;
+  const teamCell = t => `<td class="team"><span class="tbar" style="background:${teamColor(t)}"></span>${esc(teamName(t))}</td>`;
   ui.records.innerHTML = rows.length ? `<thead><tr><th>Track</th><th class="num">Record</th><th>Team</th><th class="num">Round</th></tr></thead><tbody>${rows.map(([k, r]) =>
-    `<tr><td>${esc(trackName(k))}</td><td class="num">${fmtLap(r.lap)}</td>${teamCell(r.team)}<td class="num muted">${r.round}</td></tr>`).join('')}</tbody>`
-    : '<tbody><tr><td class="muted">No lap completed yet. A lap time is recorded the first time a team\'s driver gets round in its timed run.</td></tr></tbody>';
+    `<tr><td>${esc(trackName(k))}</td><td class="num" style="color:var(--purple)">${fmtLap(r.lap)}</td>${teamCell(r.team)}<td class="num muted">${r.round}</td></tr>`).join('')}</tbody>`
+    : '<tbody><tr class="empty-row"><td>No lap completed yet. A lap time is recorded the first time a team\'s driver gets round in its timed run.</td></tr></tbody>';
   ui.teams.innerHTML = `<thead><tr><th>Team</th><th class="num" title="Front / rear wing angle of the team's car">Wings F/R</th><th class="num" title="Simulated driving the team has practised">Practice</th>
     <th class="num" title="Exploration noise on steering / pedal while practising: it shrinks as the driver gets sure of itself">Noise</th><th class="num">Last timed run</th><th>First lap</th><th class="num">Records</th></tr></thead><tbody>${teamRows(trainer).map(r =>
     `<tr>${teamCell(r.team)}<td class="num">${Math.round(100 * r.front)}/${Math.round(100 * r.rear)}</td>
     <td class="num">${r.hours.toFixed(1)} h</td><td class="num">${r.noise.map(v => v.toFixed(2)).join(' / ')}</td><td class="num">${esc(r.now)}</td>
-    <td>${r.firstLap ? `round ${r.firstLap.round}, ${esc(trackName(r.firstLap.track))}` : '<span class="muted">not yet</span>'}</td><td class="num">${r.records}</td></tr>`).join('')}</tbody>`;
+    <td>${r.firstLap ? `Round ${r.firstLap.round}, ${esc(trackName(r.firstLap.track))}` : '<span class="muted">Not yet</span>'}</td><td class="num">${r.records}</td></tr>`).join('')}</tbody>`;
 }
 
 function updateControls() {
-  ui.start.textContent = running ? 'Pause' : (trainer.round ? 'Resume training' : 'Start training');
-  ui.start.classList.toggle('active', running);
+  const label = running ? 'Pause' : (trainer.round ? 'Resume training' : 'Start training');
+  ui.start.querySelector('span').textContent = label;
+  ui.start.querySelector('svg').innerHTML = running ? ICON.pause : ICON.play;
+  ui.start.classList.toggle('running', running);
   for (const b of [ui.reset, ui.importBtn]) b.disabled = running;
   ui.threads.disabled = running;
   if (!running) setProgress(0, 0, '');
@@ -144,9 +189,9 @@ function updateControls() {
 // ---------------------------------------------------------------- live run
 // Every team's current driver, alone on the latest round's track from the start line (cars are
 // ghosts), without exploration noise: the same test as the timed run.
-const show = {race: null, speed: 1, acc: 0, last: 0, doneAt: 0, focus: -1, lbAt: 0};
+const show = {race: null, speed: 1, acc: 0, last: 0, doneAt: 0, focus: -1, lbAt: 0, ccAt: 0};
 // what the tab modules can see
-const ctx = {get trainer() { return trainer; }, get circuits() { return circuits; }, show, trackName, getTrack, frameHooks: []};
+const ctx = {get trainer() { return trainer; }, get circuits() { return circuits; }, show, trackName, getTrack, frameHooks: [], brainPick: -1};
 
 function newShow() {
   const n = trainer.teams.length, key = trainer.trackFor(Math.max(0, trainer.round - 1)), tr = getTrack(key), cfg = trainer.cfg;
@@ -156,8 +201,10 @@ function newShow() {
   Object.assign(show, {race, key, round: trainer.round, teams: trainer.teams.map(t => t.id), ppos: trainer.teams.map(t => t.ppo),
     obs: new Float32Array(n * OBS_SIZE), out: new Float32Array(N_ACT * n), repeat: cfg.env.repeat || 1, tick: 0, prev: null, acc: 0, doneAt: 0});
   ui.view.setTrack(tr);
-  ui.showTitle.textContent = trainer.round === 0 ? `${trackName(key)} · untrained drivers, one per team` : `${trackName(key)} · every team's driver after round ${trainer.round - 1}`;
-  ui.showSub.textContent = `The timed run: ${cfg.evalLaps} laps from the start line, alone on track (cars are ghosts), no exploration noise. A car that makes no progress for ${cfg.env.stuckTimeout} s is stopped where it is: the distance it reached is its score until it completes laps.`;
+  ui.showTitle.textContent = trackName(key);
+  ui.showSub.textContent = trainer.round === 0 ? 'Untrained drivers, one per team · alone on track, no exploration noise'
+    : `Every team's driver after round ${trainer.round - 1} · ${cfg.evalLaps} laps from the start line, alone, no noise`;
+  ui.towerFoot.textContent = `Click a row to follow that car. A car with no progress for ${cfg.env.stuckTimeout} s is stopped: the distance it reached is its score.`;
 }
 
 function stepShow() {
@@ -204,37 +251,84 @@ function frame(t) {
       let d = yaw - p.yaw[i]; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw = p.yaw[i] + d * a;
     }
     const labelled = ui.view.mode === 'follow' || rank[i] < 3 || i === show.focus;
-    return {x, y, yaw, color: TEAMS[show.teams[i] % TEAMS.length].color, ghost: true,
+    return {x, y, yaw, color: teamColor(show.teams[i]), ghost: true,
       out: c.dnf[i] || show.race.finished[i] || show.race.stopped[i], label: labelled ? show.race.names[i] : ''};
   });
   const focus = show.focus >= 0 ? show.focus : lead;
   if (currentTab === 'train') {
     ui.view.draw(cars, {focus, note: show.key.startsWith('real:') ? 'Circuit layout © OpenStreetMap contributors' : ''});
     if (t - show.lbAt > 250) { show.lbAt = t; drawBoard(order); }
+    if (ui.view.mode === 'follow' && t - show.ccAt > 150) { show.ccAt = t; drawCard(focus, rank[focus]); }
   }
   for (const h of ctx.frameHooks) h(t);
   requestAnimationFrame(frame);
 }
 
+const stateOf = (r, i) => r.c.dnf[i] ? 'Retired' : r.finished[i] ? 'Finished' : r.stopped[i] ? 'Stopped' : r.laps[i] ? `Lap ${Math.min(r.laps[i] + 1, r.cfg.nLaps)}` : 'Lap 1';
+
+// The timing tower: position, team, distance (the first car still running) or gap to it, best lap.
 function drawBoard(order) {
   const r = show.race, c = r.c;
-  ui.clock.textContent = `${fmtTime(r.t)}${r.done ? ' · finished' : ''}`;
+  const clock = `${fmtTime(r.t)}${r.done ? ' · done' : ''}`;
+  ui.clock.textContent = clock; ui.towerClock.textContent = clock;
+  const best = Math.min(...order.map(i => r.bestLap[i]));
+  const ref = order.find(i => !r.finished[i] && !r.stopped[i] && !c.dnf[i]);
   ui.board.innerHTML = order.map((i, k) => {
-    const team = TEAMS[show.teams[i] % TEAMS.length];
-    const halted = r.stopped[i] && !r.finished[i];
-    let info = r.finished[i] ? 'done' : `${fmtKm(r.progress[i])}${r.laps[i] ? ` · lap ${Math.min(r.laps[i] + 1, r.cfg.nLaps)}` : ''}`;
-    if (halted) info = `<span title="No progress for ${r.cfg.stuckTimeout} s: standing still, too slow or going backwards. Its score is the distance it reached.">STOPPED ${fmtKm(r.progress[i])}</span>`;
-    const best = Number.isFinite(r.bestLap[i]) ? fmtLap(r.bestLap[i]) : '';
-    return `<tr data-i="${i}" class="${i === show.focus ? 'focus' : ''}${c.dnf[i] || halted ? ' out' : ''}">
-      <td class="pos">${k + 1}</td><td class="team"><i style="background:${team.color}"></i>${team.name}</td>
-      <td class="num">${info}</td><td class="num muted" title="Best lap">${best}</td></tr>`;
+    const halted = r.stopped[i] && !r.finished[i], out = c.dnf[i] || halted;
+    let gap;
+    if (r.finished[i]) gap = '<span class="chip">Finished</span>';
+    else if (halted) gap = `<span class="chip" title="No progress for ${r.cfg.stuckTimeout} s: standing still, too slow or going backwards. Its score is the distance it reached.">Stopped</span> ${fmtKm(r.progress[i])}`;
+    else if (c.dnf[i]) gap = '<span class="chip">Out</span>';
+    else if (i === ref) gap = fmtKm(r.progress[i]);
+    else gap = `−${((r.progress[ref] - r.progress[i]) / 1000).toFixed(2)}`;
+    const lap = Number.isFinite(r.bestLap[i]) ? fmtLap(r.bestLap[i]) : '';
+    return `<tr data-i="${i}" class="${i === show.focus ? 'focus' : ''}${out ? ' out' : ''}${i === ref ? ' lead' : ''}">
+      <td class="p num">${k + 1}</td><td class="code"><span class="tbar" style="background:${teamColor(show.teams[i])}${out ? ';opacity:.4' : ''}"></span>${esc(r.names[i])}</td>
+      <td class="gap num">${gap}</td><td class="lap num${lap && r.bestLap[i] === best ? ' best' : ''}">${lap}</td></tr>`;
   }).join('');
+}
+
+// The followed car, broadcast style.
+function drawCard(i, rank) {
+  const r = show.race;
+  ui.ccPos.textContent = rank + 1; ui.ccTeam.style.background = teamColor(show.teams[i]);
+  ui.ccName.textContent = r.names[i]; ui.ccState.textContent = stateOf(r, i);
+  ui.ccSpeed.firstChild.nodeValue = r.c.dnf[i] ? 0 : Math.round(r.c.speed(i) * 3.6);
+}
+
+function setCamera(mode, focus = show.focus) {
+  ui.view.mode = mode; ui.view.cam = null;
+  show.focus = mode === 'fit' ? -1 : focus;
+  document.querySelectorAll('[data-cam]').forEach(x => x.setAttribute('aria-pressed', x.dataset.cam === mode));
+  ui.carCard.hidden = mode !== 'follow';
+  if (mode === 'follow') { const order = standings(); const f = show.focus >= 0 ? show.focus : order[0]; drawCard(f, order.indexOf(f)); }
+  ui.towerFoot.textContent = mode === 'follow' ? `Following ${show.race.names[show.focus >= 0 ? show.focus : standings()[0]]}. Click another row to switch.` : 'Click a row to follow that car.';
+  show.lbAt = 0;
+}
+function zoomBy(f) {
+  if (ui.view.mode === 'fit') { if (f > 1) setCamera('follow'); return; }
+  const z = ui.view.zoom * f;
+  if (z < 0.6) { setCamera('fit'); return; }
+  ui.view.zoom = Math.min(12, z);
+}
+
+// ---------------------------------------------------------------- toggles
+function setDetails(on) {
+  ui.details.hidden = !on;
+  ui.detailsBtn.setAttribute('aria-pressed', on);
+  ui.detailsBtn.textContent = ui.detailsPhone.textContent = on ? 'Hide details' : 'Details';
+  try { localStorage.setItem('ss.details', on ? '1' : ''); } catch {}
+}
+function popup(btn, el, open = el.hidden) {
+  el.hidden = !open; btn.setAttribute('aria-expanded', open);
 }
 
 // ---------------------------------------------------------------- boot
 async function boot() {
-  for (const id of ['log', 'progressText', 'progressBar', 'headline', 'trendBadge', 'tiles', 'records', 'teams',
-    'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'showTitle', 'showSub']) ui[id] = $(id);
+  for (const id of ['log', 'progressText', 'progressCount', 'segments', 'roundNum', 'headline', 'trendBadge', 'statusRound', 'lights', 'lappedNum', 'kpis', 'records', 'teams',
+    'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'exportName', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'towerClock',
+    'towerFoot', 'showTitle', 'showSub', 'carCard', 'ccPos', 'ccTeam', 'ccName', 'ccState', 'ccSpeed', 'ccBrain', 'details', 'detailsBtn', 'detailsPhone', 'runBtn', 'runMenu',
+    'infoBtn', 'infoPop', 'newRun', 'nrTracks', 'nrText']) ui[id] = $(id);
   const tum = await fetch('tracks/tum-widths.json').then(r => r.ok ? r.json() : null).catch(() => null);
   circuits = withTum(await (await fetch('tracks/circuits.json')).json(), tum);
   setCircuits(circuits);
@@ -243,26 +337,29 @@ async function boot() {
   const hc = navigator.hardwareConcurrency || 4;
   for (let k = 1; k <= hc; k++) ui.threads.add(new Option(`${k} thread${k > 1 ? 's' : ''}`, k));
   ui.threads.value = Math.max(1, hc - 1);
-  ui.trackChoice.add(new Option('All tracks', 'all'));
-  ui.trackChoice.add(new Option('Real circuits', 'real'));
-  ui.trackChoice.add(new Option('Generated tracks', 'gen'));
-  const grp = document.createElement('optgroup'); grp.label = 'One circuit only';
-  for (const c of circuitList()) grp.appendChild(new Option(c.name, c.key));
-  ui.trackChoice.add(grp);
+  for (const sel of [ui.trackChoice, ui.nrTracks]) {
+    sel.add(new Option('All tracks', 'all'));
+    sel.add(new Option('Real circuits', 'real'));
+    sel.add(new Option('Generated tracks', 'gen'));
+    const grp = document.createElement('optgroup'); grp.label = 'One circuit only';
+    for (const c of circuitList()) grp.appendChild(new Option(c.name, c.key));
+    sel.add(grp);
+  }
 
   ui.view = new TrackView($('race'));
-  ui.distChart = new LineChart($('distChart'), {title: 'Share of a lap covered in the timed run', fmt: v => (100 * v).toFixed(0) + '%', yMin: 0, yMax: 2, xName: 'Round',
+  ui.distChart = new LineChart($('distChart'), {title: 'Distance in the timed run', fmt: pct, yMin: 0, yMax: 2, xName: 'Round', height: 210,
     note: 'How far each team\'s driver gets from the start line before it stops, as a share of that track\'s lap: 100% = one full lap, 200% = both laps of the timed run. Each round is timed on the next track of the rotation. "Median team": the middle one of the ten.',
-    series: [{key: 'a', name: 'Furthest team', color: SERIES.a}, {key: 'b', name: 'Median team', color: SERIES.b}],
-    empty: 'Appears after the first round'});
+    series: [{key: 'a', name: 'Furthest team', color: SERIES.best}, {key: 'b', name: 'Median team', color: SERIES.median}],
+    empty: 'Appears after the first round', label: 'Share of a lap covered by the furthest and the median team, round by round'});
   ui.everyGen.onchange = renderTimeline;
   ui.copyDiag.onclick = async () => {
     const text = diagnostics(trainer, trackName, trackLen);
     const size = `${text.split('\n').length} lines, about ${Math.round(text.length / 4).toLocaleString()} tokens`;
+    ui.copyNote.hidden = false;
     try {
       await Promise.race([navigator.clipboard.writeText(text), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 1500))]); ui.copyNote.textContent = `Copied (${size}). Paste it into your AI assistant.`; ui.diagText.hidden = true; }
     catch { ui.diagText.value = text; ui.diagText.hidden = false; ui.diagText.select(); ui.copyNote.textContent = `Could not copy automatically: select the text below and copy it (${size}).`; }
-    setTimeout(() => { ui.copyNote.textContent = ''; }, 8000);
+    setTimeout(() => { ui.copyNote.hidden = true; }, 8000);
   };
 
   let state = null;
@@ -272,20 +369,37 @@ async function boot() {
     catch (err) { state = null; log(`The saved run can't be continued, so a new run starts. ${err.message}`, 'error'); }
   }
   if (!state) { trainer = newTrainer('all'); log(newRunText(trainer)); }
-  ui.lapChart = new LineChart($('lapChart'), {title: 'Teams that completed a lap in the timed run', fmt: v => v.toFixed(0), yMin: 0, yMax: trainer.teams.length, xName: 'Round',
-    note: `Out of ${trainer.teams.length}. Their lap times are in the records table below.`, series: [{key: 'a', name: 'Teams', color: SERIES.a}],
-    empty: 'Appears after the first round'});
+  ui.lapChart = new LineChart($('lapChart'), {title: 'Teams that completed a lap', fmt: v => v.toFixed(0), yMin: 0, yMax: trainer.teams.length, yInteger: true, xName: 'Round', height: 200,
+    note: `Teams whose driver completed at least one lap in that round's timed run, out of ${trainer.teams.length}. Their lap times are in the track records table.`, series: [{key: 'a', name: 'Teams', color: SERIES.best}],
+    empty: 'Appears after the first round', label: 'Teams that completed a lap in the timed run, round by round'});
 
-  ui.start.onclick = () => { if (running) { running = false; setProgress(0, 0, ''); ui.progressText.textContent = 'Pausing after this round…'; } else trainLoop(); };
-  let armed = 0;
-  ui.reset.onclick = async () => {
-    if (Date.now() - armed > 3000) { armed = Date.now(); ui.reset.textContent = 'Click again to discard this run'; setTimeout(() => { ui.reset.textContent = 'New run'; }, 3000); return; }
-    armed = 0; ui.reset.textContent = 'New run';
-    trainer = newTrainer(ui.trackChoice.value);
+  // controls
+  ui.start.onclick = () => { if (running) { running = false; setProgress(0, 0, ''); } else trainLoop(); };
+  ui.runBtn.onclick = () => popup(ui.runBtn, ui.runMenu);
+  ui.infoBtn.onclick = () => popup(ui.infoBtn, ui.infoPop);
+  document.addEventListener('click', e => {
+    if (!ui.runMenu.hidden && !e.target.closest('#runMenu, #runBtn')) popup(ui.runBtn, ui.runMenu, false);
+    if (!ui.infoPop.hidden && !e.target.closest('#infoPop, #infoBtn')) popup(ui.infoBtn, ui.infoPop, false);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { if (!ui.runMenu.hidden) { popup(ui.runBtn, ui.runMenu, false); ui.runBtn.focus(); } if (!ui.infoPop.hidden) popup(ui.infoBtn, ui.infoPop, false); return; }
+    if (currentTab !== 'train' || e.target.closest('input, textarea, select, dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === '+' || e.key === '=') zoomBy(1.5);
+    else if (e.key === '-') zoomBy(1 / 1.5);
+  });
+  ui.reset.onclick = () => {
+    popup(ui.runBtn, ui.runMenu, false);
+    ui.nrTracks.value = ui.trackChoice.value;
+    ui.nrText.textContent = `The current run (round ${trainer.round}) is discarded. Export it first from the Run menu if you want to keep it.`;
+    ui.newRun.showModal();
+  };
+  ui.newRun.addEventListener('close', async () => {
+    if (ui.newRun.returnValue !== 'ok' || running) return;
+    trainer = newTrainer(ui.nrTracks.value);
     await saveRun(trainer.state());
     session.length = 0; log(newRunText(trainer));
     refreshStats(); updateControls(); newShow();
-  };
+  });
   ui.trackChoice.onchange = async () => {
     trainer.cfg.poolChoice = ui.trackChoice.value;
     trainer.pool = poolFor(ui.trackChoice.value);
@@ -293,12 +407,13 @@ async function boot() {
     if (!running) await saveRun(trainer.state());
   };
   ui.exportBtn.onclick = async () => {
+    popup(ui.runBtn, ui.runMenu, false);
     const {blob, ext} = await exportRun(trainer.state());
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `singleseater-round${trainer.round}.${ext}`;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
-  ui.importBtn.onclick = () => ui.importFile.click();
+  ui.importBtn.onclick = () => { popup(ui.runBtn, ui.runMenu, false); ui.importFile.click(); };
   ui.importFile.onchange = async () => {
     const f = ui.importFile.files[0]; ui.importFile.value = '';
     if (!f) return;
@@ -307,23 +422,29 @@ async function boot() {
       await saveRun(trainer.state());
       log(`Imported ${f.name}: round ${trainer.round}.`);
       refreshStats(); updateControls(); newShow();
-    } catch (err) { log('Import failed: ' + err.message, 'error'); }
+    } catch (err) { log('Import failed: ' + err.message, 'error'); setDetails(true); }
   };
+
+  // the live view
   for (const b of document.querySelectorAll('[data-speed]')) b.onclick = () => {
     show.speed = +b.dataset.speed;
-    document.querySelectorAll('[data-speed]').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('[data-speed]').forEach(x => x.setAttribute('aria-pressed', x === b));
   };
-  for (const b of document.querySelectorAll('[data-cam]')) b.onclick = () => {
-    ui.view.mode = b.dataset.cam; ui.view.cam = null;
-    if (b.dataset.cam === 'fit') show.focus = -1;
-    document.querySelectorAll('[data-cam]').forEach(x => x.classList.toggle('on', x === b));
-  };
+  for (const b of document.querySelectorAll('[data-cam]')) b.onclick = () => setCamera(b.dataset.cam);
+  $('zoomIn').onclick = () => zoomBy(1.5);
+  $('zoomOut').onclick = () => zoomBy(1 / 1.5);
   $('nextShow').onclick = () => newShow();
-  ui.board.onclick = e => {
-    const tr = e.target.closest('tr'); if (!tr) return;
-    show.focus = +tr.dataset.i; ui.view.mode = 'follow'; ui.view.cam = null;
-    document.querySelectorAll('[data-cam]').forEach(x => x.classList.toggle('on', x.dataset.cam === 'follow'));
+  ui.board.onclick = e => { const tr = e.target.closest('tr'); if (tr) setCamera('follow', +tr.dataset.i); };
+  ui.ccBrain.onclick = () => { ctx.brainPick = show.focus >= 0 ? show.focus : standings()[0]; };
+  $('showAll').onclick = () => {
+    const t = document.querySelector('.tower'); t.classList.toggle('collapsed');
+    $('showAll').textContent = t.classList.contains('collapsed') ? 'Show all teams' : 'Show top 5';
   };
+  ui.detailsBtn.onclick = ui.detailsPhone.onclick = () => setDetails(ui.details.hidden);
+  let detailsOn = false;
+  try { detailsOn = !!localStorage.getItem('ss.details'); } catch {}
+  setDetails(detailsOn);
+  $('howLink').onclick = () => { setDetails(true); requestAnimationFrame(() => $('howTitle').scrollIntoView({block: 'start'})); };
 
   tabs.tracks = tracksTab.init($('tab-tracks'), ctx);
   tabs.physics = physicsTab.init($('tab-physics'), ctx);
@@ -332,9 +453,12 @@ async function boot() {
     const name = (location.hash.slice(1) || 'train');
     currentTab = document.getElementById('tab-' + name) ? name : 'train';
     for (const sec of document.querySelectorAll('[data-tab]')) sec.hidden = sec.dataset.tab !== currentTab;
-    for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.getAttribute('href') === '#' + currentTab);
+    for (const a of document.querySelectorAll('.tabs a')) {
+      if (a.getAttribute('href') === '#' + currentTab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    }
     for (const [k, tab] of Object.entries(tabs)) if (k !== currentTab) tab.hide?.();
     tabs[currentTab]?.show();
+    if (currentTab === 'train') ui.view.resize();
   };
   window.addEventListener('hashchange', route);
   route();

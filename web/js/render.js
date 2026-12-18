@@ -31,6 +31,7 @@ export class TrackView {
     this.outlines = [];             // edges to draw over the track: [{color, left, right}], offsets from the centreline per point (null: none)
     this.lineColors = null;         // a colour per point to draw the centreline in (the speed limit on the Tracks tab), or null
     this.marker = null;             // a distance along the lap (m) to mark with a dot, or null
+    this.thin = false;              // a thumbnail: the track alone on a transparent background
     this.tiles = new Map();
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
@@ -97,7 +98,7 @@ export class TrackView {
     this.last = [cars, {focus, note}];
     const ctx = this.ctx, W = this.canvas.width, H = this.canvas.height, dpr = this.dpr, tr = this.track;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = THEME.grass; ctx.fillRect(0, 0, W, H);
+    if (this.thin) ctx.clearRect(0, 0, W, H); else { ctx.fillStyle = THEME.grass; ctx.fillRect(0, 0, W, H); }
     if (!tr) return;
     const b = this.bounds;
     let s, cx, cy;
@@ -116,11 +117,11 @@ export class TrackView {
     if (this.aerial) this.drawAerial(s, ox, oy);
     ctx.setTransform(s, 0, 0, -s, ox, oy);
     ctx.globalAlpha = this.aerial ? this.aerial.alpha : 1;
-    SURFACES.forEach((sf, q) => { ctx.fillStyle = sf.color; ctx.fill(this.runoffP[q]); });
+    if (!this.thin) SURFACES.forEach((sf, q) => { ctx.fillStyle = sf.color; ctx.fill(this.runoffP[q]); });   // thin: a thumbnail, the track alone
     ctx.fillStyle = THEME.asphalt; ctx.fill(this.asphalt, 'evenodd');
     ctx.lineJoin = 'round';
     ctx.strokeStyle = THEME.wall; ctx.lineWidth = Math.max(0.6, 1.5 * dpr / s);
-    ctx.stroke(this.wallLp); ctx.stroke(this.wallRp);
+    if (!this.thin) { ctx.stroke(this.wallLp); ctx.stroke(this.wallRp); }
     ctx.strokeStyle = THEME.edge; ctx.lineWidth = Math.max(0.25, 1 * dpr / s);
     ctx.stroke(this.edgeL); ctx.stroke(this.edgeR);
     ctx.globalAlpha = 1;

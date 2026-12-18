@@ -8,6 +8,22 @@ The target design is in `mockups/`: one static page per tab (`train.html`, `trac
 disagree, this file wins. When the app (`web/css/app.css`, `web/index.html`) and the mockups
 disagree, the mockups show where the app is heading.
 
+### Where the app differs from the mockups
+
+The app follows the mockups' look and layout since December 2026 (`web/css/app.css` carries the
+tokens and components of `theme.css`). The mockups were drawn for an older training method, so the
+app keeps their form but shows what the engine has today:
+
+* **Train:** rounds instead of generations; no stages, pass streak, autopilot or target line. The
+  progress bar has one segment per team (no rev lights). The status lights are the teams that have
+  completed a lap. The timing tower shows distance or gap and best lap, not tyres (the timed run has
+  no tyre wear). Details holds the timeline, the lap chart, the teams and records tables and how
+  training works.
+* **Brain:** the drawing is decoded from the driver's own inputs on a canvas, not from the track
+  geometry; 10 input groups and 3 outputs (steer, pedal, reverse), as in `web/js/brain.js`.
+* **Tracks:** the map is the canvas renderer (`render.js`) with run-off surfaces, the speed limit as a
+  coloured centreline, and a dot that follows the hovered point of either chart.
+
 ## Philosophy
 
 * **A scientific lab with a motorsport broadcast look.** Measurements first, presented the way a

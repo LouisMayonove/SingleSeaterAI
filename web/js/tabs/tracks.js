@@ -3,7 +3,7 @@ import {TrackView} from '../render.js';
 import {LineChart} from '../chart.js';
 import {speedProfile} from '../limits.js';
 import {defaultPool} from '../tracks.js';
-import {SLOTS} from './colors.js';
+import {SLOTS, speedColor} from './colors.js';
 
 function stats(tr) {
   const n = tr.n, prof = speedProfile(tr, 1);
@@ -24,7 +24,8 @@ function stats(tr) {
 
 export function init(root, ctx) {
   const list = root.querySelector('.track-grid'), detail = root.querySelector('.track-detail');
-  const view = new TrackView(detail.querySelector('canvas'));
+  const view = new TrackView(detail.querySelector('.map-panel canvas'));
+  const q = sel => detail.querySelector(sel);
   view.enablePanZoom();
   // aerial photographs under real circuits, for checking them (off until asked for)
   const aerialBtn = detail.querySelector('.aerial'), alphaBox = detail.querySelector('.track-alpha'), alpha = alphaBox.querySelector('input');
@@ -63,10 +64,16 @@ export function init(root, ctx) {
   };
   for (const b of outlineBtns) b.onclick = () => { const k = b.dataset.outline; if (shown.has(k)) shown.delete(k); else shown.add(k); applyOutlines(); };
   detail.querySelector('.reset-view').onclick = () => { view.view = null; view.redraw(); };
-  const speedChart = new LineChart(detail.querySelector('.speed'), {title: 'Speed limit along the lap: the most the car\'s grip allows, braking in time for every corner',
-    series: [{key: 'v', name: 'Speed', color: SLOTS[0]}], xName: 'Distance (km)', xFmt: v => v.toFixed(2), xInteger: false, fmt: v => v.toFixed(0) + ' km/h', yMin: 0, height: 170});
-  const widthChart = new LineChart(detail.querySelector('.width'), {title: 'Track width along the lap',
-    series: [{key: 'w', name: 'Width', color: SLOTS[0]}], xName: 'Distance (km)', xFmt: v => v.toFixed(2), xInteger: false, fmt: v => v.toFixed(1) + ' m', yMin: 0, height: 140});
+  // hovering a chart marks the same place on the map
+  const mark = km => { view.marker = km == null ? null : km * 1000; view.redraw(); };
+  const speedChart = new LineChart(q('.speed'), {title: 'Speed limit along the lap',
+    note: 'The most the car\'s grip allows at each point (mid wing settings, fresh tyres), braking in time for every corner ahead. Hover or tap to find the spot on the map.',
+    series: [{key: 'v', name: 'Speed limit', color: '#22c55e'}], xName: 'At', xFmt: v => v.toFixed(2) + ' km', xInteger: false, fmt: v => v.toFixed(0) + ' km/h', yMin: 0, height: 190, onHover: mark,
+    label: 'Speed limit in km/h along the lap'});
+  const widthChart = new LineChart(q('.width'), {title: 'Track width along the lap',
+    note: 'From OpenStreetMap width tags and the TUM racetrack database where they exist, the circuit\'s default width elsewhere. Generated tracks vary their width on purpose.',
+    series: [{key: 'w', name: 'Width', color: SLOTS[0]}], xName: 'At', xFmt: v => v.toFixed(2) + ' km', xInteger: false, fmt: v => v.toFixed(1) + ' m', yMin: 0, height: 150, onHover: mark,
+    label: 'Track width in metres along the lap'});
   const thumbs = [];
   let built = false, current = null;
 
@@ -77,16 +84,25 @@ export function init(root, ctx) {
     if (key !== view.track?.key) view.view = null;
     view.setTrack(tr);
     view.highlights = [...(meta?.widthFlags ?? []), ...(meta?.tum?.widthFlags ?? [])].map(f => [f.from * 1000, f.to * 1000]);
+    // the centreline coloured by the speed limit, red where slowest to green where fastest
+    let lo = Infinity, hi = 0;
+    for (const v of s.prof) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    view.lineColors = Array.from(s.prof, v => speedColor((v - lo) / (hi - lo || 1)));
+    view.marker = null;
+    q('.lo').textContent = `${Math.round(lo * 3.6)} km/h`; q('.hi').textContent = `${Math.round(hi * 3.6)} km/h`;
+    q('.v-top').innerHTML = `${Math.round(hi * 3.6)}<small>km/h</small>`; q('.v-low').innerHTML = `${Math.round(lo * 3.6)}<small>km/h</small>`;
+    q('.flag-hint').hidden = !view.highlights.length;
     view.draw([], {note: real ? 'Circuit layout © OpenStreetMap contributors' : ''});
     applyOutlines();
     applyAerial();
-    detail.querySelector('h2').textContent = ctx.trackName(key);
-    detail.querySelector('.sub').textContent = real
+    q('#tdName').textContent = ctx.trackName(key);
+    q('.td-kind').textContent = real ? 'Real circuit' : 'Generated track';
+    q('.sub').textContent = real
       ? `${meta.country} · real circuit from OpenStreetMap · official lap ${(meta.officialLength / 1000).toFixed(3)} km`
       : `Generated from seed ${tr.seed}${tr.meta.street ? ' · street circuit: walls close to the track' : ''}`;
     const kv = [['Length', `${(tr.length / 1000).toFixed(3)} km`], ['Corners', s.corners], ['Tightest corner radius', `${s.radius.toFixed(0)} m`], ['Longest straight', `${(s.straight / 1000).toFixed(2)} km`],
       ['Track width', s.wMin === s.wMax ? `${s.wMin.toFixed(1)} m` : `${s.wMin.toFixed(1)} – ${s.wMax.toFixed(1)} m`], ['Narrowest run-off', `${s.runoffMin.toFixed(1)} m`],
-      ['Training rotation', ctx.trainer.pool.includes(key) ? 'Yes' : 'No']];
+      ['In training rotation', ctx.trainer.pool.includes(key) ? 'Yes' : 'No']];
     const widthSources = meta?.tum?.widthSources ?? meta?.widthSources;
     if (widthSources) kv.push(['Width data', Object.entries(widthSources).map(([k, v]) => `${v} ${k}`).join(', ')]);
     if (meta?.runoffSources) kv.push(['Run-off data', `barriers from OSM on ${meta.runoffSources.barriers} of the lap, surfaces on ${meta.runoffSources.surfaces}; estimated elsewhere`]);
@@ -96,12 +112,12 @@ export function init(root, ctx) {
       + (f.osm || f.tum ? ` (${[f.osm && `OSM ${f.osm} m`, f.tum && `TUM ${f.tum} m`].filter(Boolean).join(', ')})` : '')).join('; ')]);
     if (meta?.startSource) kv.push(['Start line', meta.startSource === 'pit straight' ? 'estimated: beside the pits' : meta.startSource]);
     const esc = v => String(v).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
-    detail.querySelector('.kv').innerHTML = kv.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+    q('.kv').innerHTML = kv.map(([k, v]) => `<div><span>${esc(k)}</span><b class="${String(v).length > 24 ? 'long' : v === 'Yes' ? 'yes' : ''}">${esc(v)}</b></div>`).join('');
     const step = Math.max(1, Math.round(tr.n / 400));
     const rows = [];
     for (let i = 0; i < tr.n; i += step) rows.push({x: tr.cum[i] / 1000, v: s.prof[i] * 3.6, w: 2 * tr.hw[i]});
     speedChart.update(rows); widthChart.update(rows);
-    for (const t of thumbs) t.el.classList.toggle('on', t.key === key);
+    for (const t of thumbs) t.el.setAttribute('aria-pressed', t.key === key);
   }
 
   function build() {
@@ -109,8 +125,8 @@ export function init(root, ctx) {
     const keys = [...ctx.circuits.circuits.map(c => `real:${c.id}`), ...defaultPool().filter(k => k.startsWith('gen:')),
       ...ctx.trainer.pool.filter(k => k.startsWith('gen:'))].filter((k, i, a) => a.indexOf(k) === i);
     for (const key of keys) {
-      const el = document.createElement('button'); el.className = 'thumb';
-      el.innerHTML = `<canvas></canvas><span>${ctx.trackName(key)}</span><small></small>`;
+      const el = document.createElement('button'); el.className = 'thumb'; el.setAttribute('aria-pressed', 'false');
+      el.innerHTML = `<canvas aria-hidden="true"></canvas><b>${ctx.trackName(key)}</b><small></small>`;
       list.appendChild(el);
       thumbs.push({key, el});
       el.onclick = () => select(key);
@@ -120,7 +136,7 @@ export function init(root, ctx) {
     const next = () => {
       if (k >= thumbs.length) return;
       const t = thumbs[k++], tr = ctx.getTrack(t.key), v = new TrackView(t.el.querySelector('canvas'));
-      v.setTrack(tr); v.draw([]);
+      v.thin = true; v.setTrack(tr); v.draw([]);
       t.el.querySelector('small').textContent = `${(tr.length / 1000).toFixed(2)} km`;
       setTimeout(next, 0);
     };

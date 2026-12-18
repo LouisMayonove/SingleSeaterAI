@@ -18,8 +18,8 @@ step: what is in `web/` is exactly what the browser runs.
 
 | File | Purpose |
 |---|---|
-| `index.html` | The page: the Train, Tracks, Physics and Brain tabs, with all their fixed text |
-| `css/app.css` | All the styles (dark theme, panels, tables, charts, timing board) |
+| `index.html` | The page: header, the Train, Tracks, Physics and Brain tabs with all their fixed text, the phone tab bar and the new-run dialog |
+| `css/app.css` | All the styles: the theme of `docs/ui.md` (tokens and components from `mockups/theme.css`), then each tab's layout and the phone layout |
 | `tracks/circuits.json` | The ten real circuits imported from OpenStreetMap (ODbL): centrelines every 4 m, widths, barriers and run-off surfaces, start lines, where each came from, attribution. Written by `tools/fetch-tracks.mjs` |
 | `tracks/tum-widths.json` | Track widths for eight circuits combining OpenStreetMap and the TUM racetrack database, with flags where they disagree; LGPL-3.0 (`tracks/LICENSE-TUM-widths.md`, `tracks/licences/`), kept apart from `circuits.json` for that reason. Written by `tools/fetch-tracks.mjs` |
 
@@ -40,8 +40,8 @@ step: what is in `web/` is exactly what the browser runs.
 | `worker.js` | Web Worker: trains one team for one round off the main thread |
 | `pool.js` | A pool of workers that runs a list of jobs in parallel and returns the results in order |
 | `store.js` | Saves the run in the browser (IndexedDB) after every round, and exports or imports it as a gzipped file |
-| `render.js` | Draws a track and cars on a canvas, with the whole-track and follow cameras |
-| `chart.js` | The small SVG line charts used everywhere: legend, hover crosshair, table view |
+| `render.js` | Draws a track and cars on a canvas, with the whole-track and follow cameras; optionally a coloured centreline, a marked point and a thumbnail mode |
+| `chart.js` | The SVG line charts used everywhere, each in a panel: title, finding, end labels or legend, hover or tap crosshair (with a hook to link a map), "How to read it" and a table view |
 
 ### `web/js/rl/`: reinforcement learning
 
@@ -60,7 +60,7 @@ step: what is in `web/` is exactly what the browser runs.
 | `tracks.js` | Tracks tab: every circuit with its map, statistics, speed limit and width along the lap |
 | `physics.js` | Physics tab: curves of downforce, grip, tyre wear and more, computed from the simulation's own constants |
 | `brain.js` | Brain tab: a team's driver live, what it sees, its network firing, its decision and every input |
-| `colors.js` | Chart colours checked for contrast and colour blindness, and the red-grey-blue scale for activations |
+| `colors.js` | Chart colours from the theme, the orange-grey-blue scale for activations and the speed-limit scale for maps |
 
 ## `tools/`: command-line helpers (Node.js)
 

@@ -60,41 +60,62 @@ export function init(root) {
   const c = curves();
   const at = (rows, key, x) => rows.reduce((b, r) => Math.abs(r.x - x) < Math.abs(b.x - x) ? r : b)[key];
   const wingSeries = (p, f = w => wingName(w)) => [0, 0.5, 1].map(w => ({key: p + w, name: f(w), color: WINGS[w]}));
-  const specs = [
-    {title: `Downforce: ${at(c.speed, 'corner0.5', 300).toFixed(1)} g of cornering at 300 km/h, ${at(c.speed, 'corner0.5', 80).toFixed(1)} g at 80`,
-      note: 'Maximum lateral grip with fresh tyres. Downforce grows with speed squared, so fast corners are taken far faster than slow ones.',
-      rows: c.speed, o: {series: wingSeries('corner'), xName: 'Speed (km/h)', fmt: v => v.toFixed(1) + ' g', xInteger: false, yMin: 0}},
-    {title: `Wing trade-off: top speed ${c.top(0).toFixed(0)} km/h with low wings, ${c.top(1).toFixed(0)} with high`,
-      note: 'Braking (solid) and acceleration (dashed). Both wing angles are part of the car setup, so every team finds its own compromise.',
-      rows: c.speed, o: {series: [...wingSeries('brake', w => 'brake, ' + wingName(w)), {key: 'accel0', name: 'accel, low wing', color: WINGS[0], dash: true},
-        {key: 'accel1', name: 'accel, high wing', color: WINGS[1], dash: true}], xName: 'Speed (km/h)', fmt: v => v.toFixed(1) + ' g', xInteger: false, yMin: 0}},
-    {title: 'Aero balance: front wing against rear wing',
-      note: 'Share of downforce on the front axle. More front: sharp turn-in but a loose rear at speed. More rear: stable but lazy.',
-      rows: c.balance, o: {series: [0, 0.5, 1].map(w => ({key: 'b' + w, name: `rear wing ${w * 100}%`, color: WINGS[w]})), xName: 'Front wing (%)', fmt: v => v.toFixed(0) + '%', xInteger: false}},
-    {title: 'Corner speed by radius',
-      note: 'Steady-state limit with fresh tyres. Past a certain radius a high-downforce car is flat out (the line stops).',
-      rows: c.corner, o: {series: wingSeries('v'), xName: 'Corner radius (m)', fmt: v => v.toFixed(0) + ' km/h', xInteger: false, yMin: 0, yMax: 400}},
-    {title: 'Tyres peak at about 6° of slip, then let go',
-      note: 'Lateral force as a share of available grip. The wider rears are stiffer and grip more, which keeps the car stable.',
-      rows: c.tyre, o: {series: [{key: 'front', name: 'Front', color: SLOTS[0]}, {key: 'rear', name: 'Rear', color: SLOTS[1]}], xName: 'Slip angle (°)', fmt: v => v.toFixed(2), xInteger: false}},
-    {title: 'Compounds: softs grip most, but only when hot',
-      note: `Grip against tyre temperature. Softs wear ${COMPOUNDS[0].wearRate}× as fast as mediums, hards ${COMPOUNDS[2].wearRate}×. Tyres leave the pits at ${T_BLANKET} °C.`,
-      rows: c.temp, o: {series: COMPOUNDS.map((k, i) => ({key: 'c' + i, name: k.name[0].toUpperCase() + k.name.slice(1), color: k.color})), xName: 'Tyre temperature (°C)', fmt: v => v.toFixed(2), xInteger: false, yMin: 0.75, yMax: 1}},
-    {title: 'Worn tyres fall off a cliff past 70%',
-      note: 'Grip against wear. Sliding wears the tyres, so pushing too hard costs grip later in the stint.',
-      rows: c.wear, o: {series: [{key: 'grip', name: 'Grip', color: SLOTS[0]}], xName: 'Wear (%)', fmt: v => v.toFixed(2), xInteger: false, yMin: 0.7, yMax: 1}},
-    {title: 'Following: slower in corners, faster on straights',
-      note: 'Directly behind another car: downforce lost in its dirty air, and drag saved in its slipstream. Dirty air also heats the tyres.',
-      rows: c.wake, o: {series: [{key: 'down', name: 'Downforce lost', color: SLOTS[0]}, {key: 'drag', name: 'Drag saved', color: SLOTS[1]}], xName: 'Gap behind (m)', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 0}},
-    {title: 'Damage grows fast with impact speed',
-      note: 'Damage from one hit (closing speed at the contact). 100% chassis or suspension retires the car. Puncture: chance per wheel-to-car contact.',
-      rows: c.damage, o: {series: [{key: 'chassis', name: 'Chassis', color: SLOTS[0]}, {key: 'wing', name: 'Front wing', color: SLOTS[1]},
-        {key: 'susp', name: 'Suspension', color: SLOTS[2]}, {key: 'punct', name: 'Puncture chance', color: SLOTS[3]}], xName: 'Impact speed (km/h)', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 0, yMax: 100}},
+  const cap = t => t[0].toUpperCase() + t.slice(1);
+  const g300 = at(c.speed, 'corner0.5', 300), g80 = at(c.speed, 'corner0.5', 80), topLow = c.top(0).toFixed(0), topHigh = c.top(1).toFixed(0);
+
+  // the car at a glance
+  root.querySelector('.spec-strip').innerHTML = [
+    ['Mass', CAR.mass, 'kg', 'car and driver, no fuel'], ['Power', CAR.power / 1000, 'kW', `${Math.round(CAR.power / 745.7).toLocaleString()} hp`],
+    ['Top speed', topLow, 'km/h', `low wings; ${topHigh} with high`], ['Cornering', g300.toFixed(1), 'g', `at 300 km/h; ${g80.toFixed(1)} g at 80`],
+    ['Braking', CAR.maxBrakeForce / 1000, 'kN', 'rear brake-by-wire'],
+  ].map(([k, v, u, d]) => `<div><span class="label">${k}</span><span class="num">${v}<small>${u}</small></span><span class="sub">${d}</span></div>`).join('');
+
+  const groups = [
+    {title: 'Aero', sub: 'Downforce, drag and balance', charts: [
+      {title: 'Downforce', finding: `<b>${g300.toFixed(1)} g</b> of cornering at 300 km/h, <b>${g80.toFixed(1)} g</b> at 80.`,
+        note: 'Maximum lateral grip with fresh tyres, for three wing settings. Downforce grows with speed squared, so fast corners are taken far faster than slow ones.',
+        rows: c.speed, o: {series: wingSeries('corner', w => cap(wingName(w))), xName: 'Speed', xFmt: v => v + ' km/h', fmt: v => v.toFixed(1) + ' g', xInteger: false, yMin: 0}},
+      {title: 'Wing trade-off', finding: `Top speed <b>${topLow} km/h</b> with low wings, <b>${topHigh}</b> with high.`,
+        note: 'Braking (solid) and acceleration (dashed), in g, against speed. Both wing angles are part of the car setup, so every team finds its own compromise.',
+        rows: c.speed, o: {series: [...wingSeries('brake', w => 'Brake, ' + wingName(w)), {key: 'accel0', name: 'Accel, low wing', color: WINGS[0], dash: true},
+          {key: 'accel1', name: 'Accel, high wing', color: WINGS[1], dash: true}], xName: 'Speed', xFmt: v => v + ' km/h', fmt: v => v.toFixed(1) + ' g', xInteger: false, yMin: 0}},
+      {title: 'Aero balance', finding: 'More front wing: <b>sharp turn-in</b>, loose rear. More rear: <b>stable</b> but lazy.',
+        note: 'Share of the downforce on the front axle, against the front wing setting, for three rear wing settings.',
+        rows: c.balance, o: {series: [0, 0.5, 1].map(w => ({key: 'b' + w, name: `Rear ${w * 100}%`, color: WINGS[w]})), xName: 'Front wing', xFmt: v => v + '%', fmt: v => v.toFixed(0) + '%', xInteger: false}},
+      {title: 'Corner speed', finding: 'Past a certain radius a high-downforce car is <b>flat out</b>: the line stops.',
+        note: 'Steady-state speed limit against corner radius, with fresh tyres, for three wing settings.',
+        rows: c.corner, o: {series: wingSeries('v', w => cap(wingName(w))), xName: 'Radius', xFmt: v => v + ' m', fmt: v => v.toFixed(0) + ' km/h', xInteger: false, yMin: 0, yMax: 400}},
+    ]},
+    {title: 'Tyres', sub: 'Grip, temperature and wear', charts: [
+      {title: 'Slip angle', finding: 'Tyres peak at about <b>6° of slip</b>, then let go.',
+        note: 'Lateral force as a share of the available grip, against slip angle. The wider rears are stiffer and grip more, which keeps the car stable.',
+        rows: c.tyre, o: {series: [{key: 'front', name: 'Front', color: SLOTS[0]}, {key: 'rear', name: 'Rear', color: SLOTS[1]}], xName: 'Slip', xFmt: v => v + '°', fmt: v => v.toFixed(2), xInteger: false}},
+      {title: 'Compounds', finding: '<b>Softs grip most</b>, but only when hot.',
+        note: `Grip against tyre temperature. Softs wear ${COMPOUNDS[0].wearRate}× as fast as mediums, hards ${COMPOUNDS[2].wearRate}×. Tyres leave the pits at ${T_BLANKET} °C.`,
+        rows: c.temp, o: {series: COMPOUNDS.map((k, i) => ({key: 'c' + i, name: cap(k.name), color: ['#e8202a', '#f5c518', '#e9e9ee'][i] ?? k.color})), xName: 'Temperature', xFmt: v => v + ' °C', fmt: v => v.toFixed(2), xInteger: false, yMin: 0.75, yMax: 1}},
+      {title: 'Wear', finding: 'Worn tyres fall off a <b>cliff past 70%</b>.',
+        note: 'Grip against wear. Sliding wears the tyres, so pushing too hard costs grip later in the stint.',
+        rows: c.wear, o: {series: [{key: 'grip', name: 'Grip', color: SLOTS[0]}], xName: 'Wear', xFmt: v => v + '%', fmt: v => v.toFixed(2), xInteger: false, yMin: 0.7, yMax: 1}},
+    ]},
+    {title: 'Racing', sub: 'Following other cars, and contact', charts: [
+      {title: 'Dirty air & slipstream', finding: 'Following: <b>slower in corners</b>, <b>faster on straights</b>.',
+        note: 'Directly behind another car: downforce lost in its dirty air, and drag saved in its slipstream, against the gap. Dirty air also heats the tyres.',
+        rows: c.wake, o: {series: [{key: 'down', name: 'Downforce lost', color: SLOTS[0]}, {key: 'drag', name: 'Drag saved', color: SLOTS[1]}], xName: 'Gap', xFmt: v => v + ' m', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 0}},
+      {title: 'Damage', finding: 'Damage grows <b>fast with impact speed</b>.',
+        note: 'Damage from one hit, against the closing speed at the contact. 100% chassis or suspension damage retires the car. Puncture: the chance per wheel-to-car contact. Training has no damage yet.',
+        rows: c.damage, o: {series: [{key: 'chassis', name: 'Chassis', color: SLOTS[0]}, {key: 'wing', name: 'Front wing', color: SLOTS[1]},
+          {key: 'susp', name: 'Suspension', color: SLOTS[2]}, {key: 'punct', name: 'Puncture', color: SLOTS[3]}], xName: 'Impact', xFmt: v => v.toFixed(0) + ' km/h', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 0, yMax: 100}},
+    ]},
   ];
-  const grid = root.querySelector('.charts');
-  for (const s of specs) {
-    const div = document.createElement('div'); grid.appendChild(div);
-    new LineChart(div, {title: s.title, note: s.note, ...s.o, height: 200}).update(s.rows);
+  const host = root.querySelector('.groups');
+  for (const g of groups) {
+    const sec = document.createElement('section');
+    sec.innerHTML = `<div class="group-title"><span class="label kicker">${g.title}</span><span class="muted">${g.sub}</span></div><div class="grid3"></div>`;
+    host.appendChild(sec);
+    for (const s of g.charts) {
+      const div = document.createElement('div'); sec.querySelector('.grid3').appendChild(div);
+      new LineChart(div, {title: s.title, finding: s.finding, note: s.note, ...s.o, height: 210, label: `${s.title}: ${s.finding.replace(/<[^>]+>/g, '')}`}).update(s.rows);
+    }
   }
   const rows = [
     ['Mass (car + driver, no fuel)', `${CAR.mass} kg`], ['Power', `${CAR.power / 1000} kW (${Math.round(CAR.power / 745.7)} hp)`],
@@ -105,8 +126,8 @@ export function init(root) {
     ['Max steering at the wheels', `${(CAR.maxSteer * 180 / Math.PI).toFixed(0)}° at ${(CAR.steerRate * 180 / Math.PI).toFixed(0)}°/s`],
     ['Max braking force', `${CAR.maxBrakeForce / 1000} kN (rear brake-by-wire, no ABS on the fronts)`],
     ['Tyre wear / heating', `${WEAR_K} per J of sliding / ${HEAT_K} °C per J, cooling ${COOL_K}/s, ambient ${T_AMBIENT} °C`],
-    ['Simulation step', '1/120 s; drivers decide 20 times a second'],
+    ['Simulation step', '1/120 s; drivers decide 10 times a second (every 0.1 s)'],
   ];
-  root.querySelector('.spec').innerHTML = rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('');
+  root.querySelector('.spec').innerHTML = `<tbody>${rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody>`;
   return {show() {}};
 }

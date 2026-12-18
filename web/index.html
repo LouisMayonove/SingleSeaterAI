@@ -47,8 +47,8 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <div class="segments" id="segments" role="progressbar" aria-label="Teams done this round" aria-valuemin="0" aria-valuenow="0"></div>
     </div>
     <div class="settings">
-      <label><span class="label">Threads</span><select id="threads" aria-label="Threads"></select></label>
-      <label title="The tracks the teams practise on and are timed on"><span class="label">Tracks</span><select id="trackChoice" aria-label="Tracks"></select></label>
+      <select id="threads" aria-label="Threads used for training" title="How many of this computer's cores train at once"></select>
+      <select id="trackChoice" aria-label="Tracks" title="The tracks the teams practise on and are timed on"></select>
     </div>
     <div class="bar-end">
       <button class="btn" id="detailsBtn" aria-pressed="false" aria-controls="details">Details</button>

@@ -104,6 +104,10 @@ main { max-width: 1440px; margin: 0 auto; padding: var(--s4) var(--s5) 40px; dis
 .panel-head .num { font-size: 16px; }
 .panel-head .ctl { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
 .panel-body { padding: 12px 14px; }
+/* panels without a header strip (the experiment viewer's) keep the old padding */
+.panel:not(:has(> .panel-head)):not(.map-panel) { padding: 12px 14px; }
+.live-head { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center; margin-bottom: var(--s2); }
+.live-head > div:first-child { flex: 1 1 240px; }
 .scroll { overflow-x: auto; }
 /* key / value list */
 .kv { display: grid; align-content: start; }
@@ -119,7 +123,8 @@ table.tbl, table.table { width: 100%; border-collapse: collapse; font-size: 13.5
 .tbl thead th, .table thead th, .table th { font: 600 11px var(--display); font-stretch: 85%; letter-spacing: .1em; text-transform: uppercase; color: var(--label); border-top: 0; }
 .tbl tbody th { font-weight: 400; color: var(--text-3); width: 42%; }
 .tbl .num, .table .num { text-align: right; }
-.tbl td.num, .table td.num { font-size: 15px; }
+.tbl td.num, .table td.num { font-size: 15px; white-space: nowrap; }
+.tbl th.num, .table th.num { white-space: nowrap; }
 .tbl .tbar, .table .tbar { display: inline-block; width: 4px; height: 16px; vertical-align: -3px; margin-right: 8px; }
 .tbl td.team, .table td.team { font: 700 15px var(--display); font-stretch: 85%; letter-spacing: .04em; white-space: nowrap; }
 .chip { display: inline-block; font: 700 11px var(--display); font-stretch: 85%; letter-spacing: .08em; padding: 2px 6px; background: #2a2a31; color: var(--text-2); border-radius: 2px; text-transform: uppercase; }
@@ -180,7 +185,6 @@ details.how p + p { margin-top: 6px; }
 .segments i { height: 7px; border-radius: 2px; background: #222227; }
 .segments i.on { background: var(--green); }
 .settings { display: flex; align-items: center; gap: var(--s2); }
-.settings label { display: flex; align-items: center; gap: var(--s2); }
 .bar-end { display: flex; gap: var(--s2); margin-left: auto; }
 .menu { position: absolute; right: var(--s3); top: calc(100% + 6px); z-index: 7; width: 280px; padding: 6px; display: flex; flex-direction: column;
   background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--radius); }
@@ -260,7 +264,7 @@ table.standings { width: 100%; border-collapse: collapse; font-size: 14px; }
 
 /* ---------------------------------------------------------------- Train: numbers and the progress chart */
 .numbers { display: flex; flex-wrap: wrap; gap: var(--s4); }
-.kpis { flex: 1 1 300px; display: flex; flex-direction: column; }
+.kpis { flex: 1 1 340px; display: flex; flex-direction: column; }
 .kpi-main { padding: 14px var(--s4); border-bottom: 1px solid var(--line); }
 .kpi-main .big { display: flex; align-items: baseline; gap: 10px; }
 .kpi-main .big .num { font-size: 44px; line-height: 1.05; }
@@ -326,8 +330,8 @@ dialog label { display: flex; flex-direction: column; gap: 6px; }
 .td-tools label { display: flex; align-items: center; gap: 6px; }
 .td-tools input[type="range"] { width: 110px; }
 .detail { display: flex; flex-wrap: wrap; gap: var(--s4); }
-.map-panel { flex: 999 1 600px; position: relative; background: var(--stage); }
-.map-panel canvas { display: block; width: 100%; height: min(60vh, 540px); min-height: 320px; cursor: grab; }
+.map-panel { flex: 999 1 600px; position: relative; background: var(--stage); display: flex; flex-direction: column; }
+.map-panel canvas { display: block; flex: 1; width: 100%; height: auto; min-height: min(60vh, 540px); cursor: grab; }
 .map-panel canvas:active { cursor: grabbing; }
 .map-legend { position: absolute; left: 14px; top: 12px; display: flex; align-items: center; gap: 8px; padding: 4px 8px; font-size: 11.5px; color: var(--text-3); background: rgba(15,16,18,.8); border-radius: var(--radius); pointer-events: none; }
 .map-legend i { width: 110px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #e8202a, #f5c518, #22c55e); }
@@ -425,9 +429,7 @@ footer p { margin: 4px 0; }
 
   .bar { gap: var(--s3); }
   .settings { order: 4; width: 100%; }
-  .settings label { flex: 1; }
   .settings select { flex: 1; min-width: 0; }
-  .settings .label { display: none; }
   .progress { order: 5; flex-basis: 100%; }
   #detailsBtn { display: none; }
   .details-phone { display: flex; }
@@ -450,7 +452,7 @@ footer p { margin: 4px 0; }
 
   .picker { grid-auto-columns: 128px; }
   .detail-head h2 { font-size: 26px; }
-  .map-panel canvas { height: 320px; }
+  .map-panel canvas { min-height: 320px; }
   .map-hint { display: none; }
   .charts2 { grid-template-columns: 1fr; }
 

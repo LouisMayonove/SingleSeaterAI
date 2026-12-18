@@ -25,8 +25,8 @@ export class LineChart {
   // title: the header strip; finding: one line that states what the chart shows (HTML, may be set later);
   // note: the method, behind "How to read it"; onHover(x | null): to link another view to the hovered x.
   constructor(root, {title = '', finding = '', note = '', series, area = null, fmt = v => v.toFixed(2), xName = 'Generation', xFmt = v => v,
-    xInteger = true, yMin = null, yMax = null, empty = 'No data yet', height = 180, label = '', onHover = null}) {
-    Object.assign(this, {root, series, area, fmt, xName, xFmt, xInteger, yMin, yMax, empty, height, onHover});
+    xInteger = true, yInteger = false, yMin = null, yMax = null, empty = 'No data yet', height = 180, label = '', onHover = null}) {
+    Object.assign(this, {root, series, area, fmt, xName, xFmt, xInteger, yInteger, yMin, yMax, empty, height, onHover});
     root.classList.add('chart', 'panel');
     root.replaceChildren();
     const head = document.createElement('div'); head.className = 'panel-head chart-head';
@@ -101,7 +101,8 @@ export class LineChart {
     for (const r of rows) for (const k of keys) if (r[k] != null) { lo = Math.min(lo, r[k]); hi = Math.max(hi, r[k]); }
     if (this.yMin != null) lo = this.yMin;
     if (this.yMax != null) hi = Math.max(this.yMax, this.yMin != null ? this.yMin + 1e-9 : -Infinity);
-    const ticks = this.yMin != null && this.yMax != null ? niceTicks(this.yMin, this.yMax).filter(t => t >= this.yMin - 1e-9 && t <= this.yMax + 1e-9) : niceTicks(lo, hi);
+    let ticks = this.yMin != null && this.yMax != null ? niceTicks(this.yMin, this.yMax).filter(t => t >= this.yMin - 1e-9 && t <= this.yMax + 1e-9) : niceTicks(lo, hi);
+    if (this.yInteger) ticks = ticks.filter(Number.isInteger);      // counts: whole numbers only
     const y0 = this.yMin ?? ticks[0], y1 = this.yMax ?? ticks[ticks.length - 1];
     const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
     const Y = v => H - m.b - (Math.min(Math.max(v, y0), y1) - y0) / (y1 - y0 || 1) * (H - m.t - m.b);
