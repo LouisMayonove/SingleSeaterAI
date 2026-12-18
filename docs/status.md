@@ -253,6 +253,29 @@ Timed runs with at least one lap, timed runs 41–60 (updates 410–600), 100 pe
   starts. A better test of a hard corner may be how much speed it takes off (from the speed limit
   along the lap, `limits.js`) rather than its radius.
 
+## Is a reliable lap possible with what the driver sees? (18 December 2026, `imitation-check` branch)
+
+A knowledge check only; the test driver is never used to train the app's drivers. A 32-32 network
+seeing only the 103 inputs was trained to copy the hand-written test driver (DAgger: the copy drives,
+the test driver says what it would do in every state the copy visits, the copy retrains on all of
+it; 6 rounds, 410,000 decisions, 6 minutes). `experiments/imitation-check.mjs` on that branch; log
+`experiments/logs/imitation-check.txt`.
+
+* **The test driver itself at 10 decisions a second** (it was written for 20): laps Monaco cleanly
+  (102.3 / 99.0 s, no wall contact) and Spa (154.8 / 142.2 s), but only one lap of Silverstone and
+  Baku, and it gets stuck on 4 generated tracks.
+* **The copy laps Monaco cleanly** in round 4 (105.0 / 101.3 s, no wall contact), and Spa from round 2
+  on (132–136 s, faster than its teacher). By round 6 it laps 14 of 20 tracks, some the teacher
+  itself does not.
+* **But not reliably:** tracks lapped per round 1, 13, 6, 12, 8, 14; Monaco lapped in rounds 2 and 4
+  only, otherwise stopping at 2.49–2.51 km (the 2.3–3.0 km section where the learned drivers hit the
+  walls) or 1.22 km. The fit is still improving slowly (error 0.108 to 0.092), and small changes in
+  the network flip whole laps.
+* **Conclusion:** the 103 inputs and a 32-32 network are enough for clean laps of Monaco and Spa. The
+  drivers that stop are a learning problem (which situations get practised, and credit), not
+  something missing from what they see or from the network's size. Driving these tracks is fragile
+  for any network: small errors in a few places decide the lap.
+
 ## Running experiments in parallel on this computer
 
 AMD Ryzen 7 2700X: 8 cores, 16 threads, 15 GB. Median time per update of a 32-32 run: 1.0–1.1 s
