@@ -228,7 +228,7 @@ const replay = {
     } else this.race = new Race(tr, 1, 1, rc, {genes: [genes], seed: 1, names: ['driver'], timing: true});
     this.acts = new Float32Array(this.race.n * N_ACT);
     this.prevAll = null;
-    Object.assign(brainShow, {race: this.race, key, teams: [...Array(this.race.n).keys()],
+    Object.assign(brainShow, {race: this.race, key, repeat: this.repeat, teams: [...Array(this.race.n).keys()],
       ppos: [this.ppo, ...(this.drivers ?? []).slice(1).map(d => d.ppo)], obs: new Float32Array(this.race.n * OBS_SIZE)});
     observe(this.race, brainShow.obs);
     Object.assign(this, {acc: 0, tick: 0, doneAt: 0, prev: null, updates: st.updates, hits: [], carHits: [], trail: [], accel: 0, learnerStuck: false});
