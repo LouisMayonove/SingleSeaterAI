@@ -7,6 +7,12 @@
 // "randomSetup": true gives the car a random setup drawn from the seed, as the app's teams get (tyres stay mediums).
 // Every line of output also goes to experiments/logs/<name>.log; the policy is saved to
 // experiments/checkpoints/<name>.json after every timed run.
+//
+// Resume: '{"name":"my-run","resume":true}' carries on a stopped run from its last timed run, with the
+// settings it was started with; give "iterations" too to extend a finished run. The network, its
+// optimiser and its random numbers come back exactly (experiments/checkpoints/<name>.resume.json); the
+// cars start fresh episodes, so the run is not bit-for-bit the one that was never stopped. The log
+// keeps everything up to that timed run and continues from there.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,26 +27,44 @@ const readJson = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) 
 T.setCircuits(T.withTum(readJson(path.join(ROOT, 'web', 'tracks', 'circuits.json')), readJson(path.join(ROOT, 'web', 'tracks', 'tum-widths.json'))));
 
 const app = teamsConfig(), given = JSON.parse(process.argv[2] || '{}');
-const args = {name: 'ppo', tracks: ['real:monza'], evalTracks: null, envs: app.envs, steps: app.steps, iterations: 60, evalEvery: 5, seed: 1,
-  ...given, ppo: {...app.ppo, ...given.ppo}, env: {...app.env, ...given.env}};
+const CKPT = path.join(ROOT, 'experiments', 'checkpoints'), resumeFile = path.join(CKPT, `${given.name}.resume.json`);
+const saved = given.resume ? readJson(resumeFile) : null;
+if (given.resume && !saved) { console.error(`no resume point for ${given.name}: ${resumeFile}`); process.exit(1); }
+const args = saved ? {...saved.args, ...(given.iterations ? {iterations: given.iterations} : {})}
+  : {name: 'ppo', tracks: ['real:monza'], evalTracks: null, envs: app.envs, steps: app.steps, iterations: 60, evalEvery: 5, seed: 1,
+    ...given, ppo: {...app.ppo, ...given.ppo}, env: {...app.env, ...given.env}};
+delete args.resume;
 const logFile = path.join(ROOT, 'experiments', 'logs', `${args.name}.log`);
-fs.rmSync(logFile, {force: true}); fs.writeFileSync(logFile, '');   // a fresh file, so its creation time is the run's start
 const log = s => { console.log(s); fs.appendFileSync(logFile, s + '\n'); };
-log(`# ${new Date().toISOString()} ${args.name}: ${JSON.stringify(args)}`);
+if (saved) {
+  // keep the log up to the timed run of the resume point (same file, so its creation time stays the run's start)
+  const lines = fs.readFileSync(logFile, 'utf8').split('\n');
+  let cut = lines.length, it = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^it +(\d+)/);
+    if (m) { it = +m[1]; if (it > saved.it) { cut = i; break; } }
+    else if (lines[i].startsWith('# done') || (it === saved.it && !lines[i].includes('timed run') && lines[i] !== '')) { cut = i; break; }
+  }
+  fs.writeFileSync(logFile, lines.slice(0, cut).filter(l => l !== '').join('\n') + '\n');
+  log(`# resumed at update ${saved.it} of ${args.iterations} (${new Date().toISOString()})`);
+} else {
+  fs.rmSync(logFile, {force: true}); fs.writeFileSync(logFile, '');   // a fresh file, so its creation time is the run's start
+  log(`# ${new Date().toISOString()} ${args.name}: ${JSON.stringify(args)}`);
+}
 
 // "all" = every training track; timed runs then on 4 of them unless evalTracks says otherwise
 const keys = args.tracks.flatMap(k => k === 'all' ? T.defaultPool() : [k]);
 const tracks = keys.map(k => T.getTrack(k)), evalTracks = (args.evalTracks || (args.tracks.includes('all') ? ['real:monza', 'real:monaco', 'real:spa', 'gen:1001'] : keys)).map(k => T.getTrack(k));
-const rng = new Rng(args.seed), ppo = new PPO(OBS_SIZE, N_ACT, args.ppo, args.seed + 7), genes = new Float32Array(N_GENES).fill(0.5);
+const rng = saved ? Rng.fromState(saved.envRng) : new Rng(args.seed), ppo = saved ? PPO.fromState(saved.ppo) : new PPO(OBS_SIZE, N_ACT, args.ppo, args.seed + 7), genes = new Float32Array(N_GENES).fill(0.5);
 if (args.randomSetup) { genes.set(randomGenes(new Rng(args.seed + 13))); genes[IDX.tyre1] = 0.5; }
 const envs = Array.from({length: args.envs}, () => new DriveEnv(tracks, rng, args.env, genes));
 const fmtLap = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
 const plain = x => JSON.stringify(x, (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v);
 
-const t0 = Date.now();
-let total = 0;
+const t0 = Date.now() - (saved?.elapsed ?? 0);
+let total = saved?.total ?? 0;
 const wallCostAt = it => { if (!args.wallRamp) return args.env.wallCost; const [a, b] = args.wallRamp; return args.env.wallCost * Math.min(1, Math.max(0, (it - a) / (b - a))); };
-for (let it = 1; it <= args.iterations; it++) {
+for (let it = (saved?.it ?? 0) + 1; it <= args.iterations; it++) {
   for (const e of envs) e.cfg.wallCost = wallCostAt(it);
   const ti = Date.now(), st = trainRound(ppo, envs, args.steps);
   total += st.decisions;
@@ -49,7 +73,11 @@ for (let it = 1; it <= args.iterations; it++) {
     const res = evalTracks.map(tr => ({tr, ...evaluate(ppo, tr, genes, {laps: app.evalLaps, timeCap: app.evalCap, stuckTimeout: args.env.stuckTimeout, repeat: args.env.repeat})}));
     log(`   timed run (start line, no noise, ${app.evalLaps} laps max): ` + res.map(r => `${r.tr.key} ${r.laps.length ? r.laps.map(fmtLap).join(' / ') : `${(r.dist / 1000).toFixed(2)} km${r.stuck ? ' stopped' : ''}`} wall ${r.wall}`).join(' | ')
       + `  · ${((Date.now() - t0) / 60000).toFixed(1)} min`);
-    fs.writeFileSync(path.join(ROOT, 'experiments', 'checkpoints', `${args.name}.json`), plain(ppo.state()));
+    const st = plain(ppo.state());
+    fs.writeFileSync(path.join(CKPT, `${args.name}.json`), st);
+    // the resume point; written to a temporary file first so a run stopped mid-write leaves the previous one intact
+    fs.writeFileSync(resumeFile + '.tmp', `{"it":${it},"total":${total},"elapsed":${Date.now() - t0},"envRng":${plain(rng.state())},"args":${JSON.stringify(args)},"ppo":${st}}`);
+    fs.renameSync(resumeFile + '.tmp', resumeFile);
   }
 }
 log(`# done in ${((Date.now() - t0) / 60000).toFixed(1)} min`);

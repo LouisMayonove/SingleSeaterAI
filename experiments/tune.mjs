@@ -6,8 +6,9 @@
 //
 // "configs": a number draws that many sets at random (the first is always the current settings, "base"),
 // or a list of {"ppo": {...}} to train exactly those. A run whose log already ends with "# done" is not
-// run again, so a stopped search picks up where it was. Results: experiments/logs/tune-<name>.md
-// (ranked table) and tune-<name>.json (every set with its scores).
+// run again, and a stopped one resumes from its last timed run, so a stopped search picks up where it
+// was. Results: experiments/logs/tune-<name>.md (ranked table) and tune-<name>.json (every set with its
+// scores).
 //
 // Score of one run: over the timed runs in the second half of training, the share that complete at least
 // one lap, averaged over the timed tracks. A set's score is the mean over its seeds, so a seed that never
@@ -83,7 +84,9 @@ function score(name) {
 
 function run(c, seed) {
   const name = runName(c, seed);
-  const opts = {name, tracks, evalTracks: args.evalTracks, iterations: args.iterations, evalEvery: args.evalEvery, seed, randomSetup: true, ppo: c.ppo};
+  const resume = fs.existsSync(path.join(ROOT, 'experiments', 'checkpoints', `${name}.resume.json`)) && fs.existsSync(logOf(name));
+  const opts = resume ? {name, resume: true, iterations: args.iterations}       // a stopped run carries on from its last timed run
+    : {name, tracks, evalTracks: args.evalTracks, iterations: args.iterations, evalEvery: args.evalEvery, seed, randomSetup: true, ppo: c.ppo};
   return new Promise(resolve => {
     const t0 = Date.now(), p = spawn(process.execPath, [path.join(ROOT, 'experiments', 'ppo-drive.mjs'), JSON.stringify(opts)], {stdio: 'ignore'});
     p.on('exit', code => { console.log(`${new Date().toTimeString().slice(0, 8)}  ${name} ${code === 0 ? 'done' : `failed (${code})`} in ${((Date.now() - t0) / 60000).toFixed(1)} min`); resolve(); });
