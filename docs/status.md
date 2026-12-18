@@ -449,6 +449,29 @@ them). Each continued 400 updates on every track, with damage rising from 0 to a
 * Lap times do not change. Practice episodes end more often (stuck or crashed 18% against 9%).
 * Two seeds and 400 updates: a first look, not a result.
 
+### Damage over 1,500 updates (18 December 2026)
+
+The same from all four base drivers (`base-p1-s11` to `-s14`), 1,500 updates, damage rising to a race's over
+the first 200 (`p2long-dmg-s*`) or none (`p2long-ctrl-s*`). Timed runs with a race's damage, mean of the
+four seeds (25 timed runs per track and window):
+
+| Updates | At least one lap: no damage / damage | Retired: no damage / damage |
+|---|---|---|
+| 201-500 | 25% / 62% | 65% / 51% |
+| 501-1,000 | 16% / 71% | 76% / 40% |
+| 1,001-1,500 | 19% / **77%** (70, 74, 82, 80 per seed) | 70% / **40%** |
+
+* **Training with damage works, and every seed gains:** in the last 500 updates the four drivers lap in
+  70-82% of timed runs, against 9-30% for the same drivers trained on without damage.
+* **Retirements fall to about 40% by update 1,000, then flatten.** Many come in the second lap after a
+  completed first one. Monaco: lapped 92-100%, retired 4-40%; Spa 48-88% / 4-64%.
+* **`gen:1008` (narrow) still ends in retirement 88-100% of the time,** though the drivers now often
+  complete its first lap.
+* Lap times are unchanged; wall impact in practice falls a little (7-9 per update against 9-13).
+* Drivers trained on without damage do not get better at surviving it: they need damage in practice.
+* Next: retirements flatten while wall contact stays, so the wall cost in the reward (0.3) is the next thing
+  to raise alongside damage.
+
 ## Running experiments in parallel on this computer
 
 AMD Ryzen 7 2700X: 8 cores, 16 threads, 15 GB. Median time per update of a 32-32 run: 1.0–1.1 s
