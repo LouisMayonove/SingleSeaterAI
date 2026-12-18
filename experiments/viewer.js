@@ -12,7 +12,7 @@ import {PPO} from '/js/rl/ppo.js';
 import {DriveEnv} from '/js/rl/env.js';
 import {Rng} from '/js/rng.js';
 import {N_GENES, IDX, randomGenes} from '/js/setup.js';
-import {SLOTS} from '/js/tabs/colors.js';
+import {SLOTS, diverging} from '/js/tabs/colors.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
@@ -312,16 +312,27 @@ function frame(t) {
     }
     replay.view.draw([{x, y, yaw, color: TEAMS[0].color, label: '', out: r.stopped[0] && !r.finished[0]}], {focus: 0});
     if ($('sightOn').checked) drawSight(r, {x, y, yaw, s: sNow, a: p ? a : 1});
+    if (t - (replay.outsAt || 0) > 100) { replay.outsAt = t; drawOuts(r); }
     const laps = [...Array(r.laps[0]).keys()].length ? `Last lap ${Number.isFinite(r.lastLap[0]) ? fmtLap(r.lastLap[0]) : '–'} · best ${Number.isFinite(r.bestLap[0]) ? fmtLap(r.bestLap[0]) : '–'}` : 'No lap yet';
     // a practice episode ends as in training: stuck or crashed out, or cut off at the time limit
     const e = replay.env, ended = r.stuck[0] || r.c.dnf[0] ? (r.c.dnf[0] ? 'Crashed out.' : 'Stopped: no progress for ' + r.cfg.stuckTimeout + ' s.') : null;
     $('status').innerHTML = e
       ? `<b>${(c.speed(0) * 3.6).toFixed(0)} km/h</b> · ${(Math.max(0, r.progress[0]) / 1000).toFixed(2)} km driven · ${r.t.toFixed(1)} of ${r.cfg.timeLimit} s<br>${startText(e)}<br>`
-        + `${ended || (r.done ? 'Cut off at the time limit, still going.' : 'Driving, with the training noise.')}<br><span class="small">Checkpoint after ${replay.updates} updates. Steering ${replay.out[0].toFixed(2)}, pedal ${replay.out[1].toFixed(2)}.</span>`
+        + `${ended || (r.done ? 'Cut off at the time limit, still going.' : 'Driving, with the training noise.')}<br><span class="small">Checkpoint after ${replay.updates} updates.</span>`
       : `<b>${(c.speed(0) * 3.6).toFixed(0)} km/h</b> · ${(Math.max(0, r.progress[0]) / 1000).toFixed(2)} km · ${r.t.toFixed(1)} s<br>${laps}<br>`
-      + `${r.finished[0] ? 'Finished its 2 laps.' : r.stopped[0] ? 'Stopped: no progress for ' + r.cfg.stuckTimeout + ' s.' : 'Driving.'}<br><span class="small">Checkpoint after ${replay.updates} updates. Steering ${replay.out[0].toFixed(2)}, pedal ${replay.out[1].toFixed(2)}.</span>`;
+      + `${r.finished[0] ? 'Finished its 2 laps.' : r.stopped[0] ? 'Stopped: no progress for ' + r.cfg.stuckTimeout + ' s.' : 'Driving.'}<br><span class="small">Checkpoint after ${replay.updates} updates.</span>`;
   }
   requestAnimationFrame(frame);
+}
+
+// Steering, pedal and reverse request, as the app's Brain tab shows them: a bar from the centre, coloured
+// by value. These are the values the car gets (clipped to -1..1; in practice starts, with the noise).
+const OUTS = ['Steer', 'Pedal', 'Reverse'];
+function drawOuts(r) {
+  const v = replay.out, c = r.c;
+  const words = [v[0] < -0.05 ? 'right' : v[0] > 0.05 ? 'left' : 'straight', v[1] >= 0 ? 'throttle' : 'brake', c.reverse[0] ? 'reverse' : v[2] > 0.5 ? 'asks' : 'forward'];
+  $('outs').innerHTML = OUTS.map((k, j) => `<div class="o"><span class="label">${k}</span><i><b style="left:${v[j] < 0 ? 50 + 50 * v[j] : 50}%;width:${50 * Math.abs(v[j])}%;background:${diverging(v[j])}"></b></i>`
+    + `<span class="num">${v[j].toFixed(2)} <span class="muted">${words[j]}</span></span></div>`).join('');
 }
 
 // what kind of practice start this episode had

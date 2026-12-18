@@ -15,6 +15,7 @@
   #track { width: 100%; height: 440px; display: block; background: #16201a; border-radius: 8px; }
   #status { font-variant-numeric: tabular-nums; }
   #status b { font-size: 20px; }
+  #outs .o { grid-template-columns: 58px minmax(0, 1fr) auto; }
   .table td.num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
 </style>
 <script type="module" src="viewer.js"></script>
@@ -51,6 +52,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
     <div class="panel">
       <h2>Now</h2>
       <div id="status" class="muted">Waiting for a checkpoint…</div>
+      <div class="outs" id="outs" style="margin-top:12px" aria-label="Steering, pedal and reverse request the car is getting"></div>
       <h2 style="margin-top:16px">Corners ahead</h2>
       <table class="table"><thead><tr><th>Window</th><th class="num">Input</th><th class="num">Radius it reports</th><th class="num">Real tightest</th></tr></thead><tbody id="sight"></tbody></table>
       <h2 style="margin-top:16px">Latest timed run</h2>
