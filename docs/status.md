@@ -395,6 +395,32 @@ with up to 8 runs at once, 2.0–2.1 s with 15. The second thread of a core adds
 (7.3 updates a second in total with 8 runs, 7.1 with 15), so run at most 8 at once and queue the
 rest. A run uses about 160 MB.
 
+## Planned stages of training
+
+Training has no stages yet: from the first round to the last, drivers practise alone on the same track
+pool with the same reward, damage and tyre wear off (`env.js`). Only the exploration noise and the input
+scaling change, through learning. The engine already simulates much more than training uses, and the
+driver already has inputs for it (tyres, damage, rivals, race), which are constant or empty today. The
+stages follow from what is switched off:
+
+| Stage | Switched on | What the driver has to learn | Before it can start |
+|---|---|---|---|
+| 1. Lapping (now) | alone, no damage, no tyre wear | getting round every track | most tracks are lapped; left: seeds stuck before a corner, a few hard places |
+| 2. Clean driving | damage, raised gradually | lapping without hitting walls; a hard hit can end the run | wall contact on narrow tracks must come down |
+| 3. Tyres | tyre wear and temperature | keeping grip over a stint (wear cliff past 70%, temperature window) | episodes are 40 s and the driver plans about 10 s ahead; tyre management plays out over laps, so longer episodes and probably a longer horizon (`gamma`) |
+| 4. Traffic | other cars: contact, dirty air, slipstream, stewards | following, overtaking, avoiding contact | rivals picked by distance along the track; teams practise against each other or copies of themselves |
+| 5. Races | grid starts, pit stops, strategy settings, points | racing over a distance, pit timing, tyre choice | the race rules exist in `race.js`; then a league with Elo ratings |
+
+To decide for each stage:
+
+* **When to move on:** a set number of rounds, or a level in the timed runs (e.g. 2 laps on every track
+  in most timed runs).
+* **How to ramp in:** switching a feature on fully at once tends to break what was learned (the wall
+  cost ramp showed the reverse: habits learned without a cost stayed). Raise it gradually and keep some
+  practice at the previous stage.
+* **Open questions:** whether stage 1 should itself be a curriculum by track difficulty; when to go from
+  alone to traffic; whether the app moves teams through the stages by itself or lets the user choose.
+
 ## Next steps
 
 In order of priority:
@@ -413,11 +439,12 @@ In order of priority:
    made Monaco more even, but the overall gain is not proven. Worth including in the 8–10-seed
    comparison of point 1.
 5. **Wall contact and damage**: before racing, drivers must finish without hitting walls; switch
-   damage on gradually during training once laps are reliable.
+   damage on gradually during training once laps are reliable (stage 2 of the plan above).
 6. **Curriculum by track difficulty** (one track first, then harder ones, keeping the earlier ones in
    practice): proposed, not built.
 7. Smaller items, unchanged: steering sawing on straights, track limits (running wide on tarmac
    run-off on purpose), rivals picked by distance along the track before racing with traffic,
    asymmetric track edges (the OSM sides give asymmetric walls, but the track edges are still
    symmetric about the centreline).
-8. **Later:** traffic, races, a league with Elo ratings, a settings panel in the app.
+8. **Later:** stages 3–5 of the plan above (tyres, traffic, races and a league), a settings panel in
+   the app.

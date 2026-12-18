@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0e11">
 <title>SingleSeater AI</title>
 <link rel="stylesheet" href="css/app.css">
 <script type="module" src="js/app.js"></script>
@@ -14,124 +15,273 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
 </script>
 </head>
 <body>
-<header>
-  <div class="brand"><h1>SingleSeater AI</h1><p>Neural-network drivers teach themselves to drive, live in your browser</p></div>
-  <nav><a class="on" href="#train">Train</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a><a href="#brain">Brain</a></nav>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <pattern id="chk-ui" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#f2f2f4"/><rect width="3" height="3" fill="#0b0b0d"/><rect x="3" y="3" width="3" height="3" fill="#0b0b0d"/></pattern>
+    <symbol id="flag" viewBox="0 0 16 16"><path d="M3 1.5v13" stroke="#8c8c96" stroke-width="1.5"/><path d="M3.8 2h10.2v7.5H3.8z"/></symbol>
+  </defs>
+</svg>
+
+<header class="top">
+  <a class="wordmark" href="#train">SingleSeater <b>AI</b></a>
+  <span class="tagline">Self-taught racing drivers, live in your browser</span>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#train" aria-current="page">Train</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a><a href="#brain">Brain</a>
+  </nav>
+  <span class="grow"></span>
+  <a class="how" id="howLink" href="#train">How training works</a>
 </header>
 
 <main>
+ <!-- ============================================================ Train -->
  <div id="tab-train" data-tab="train" class="tab">
-  <section class="controls">
-    <button id="start" class="primary">Start training</button>
-    <label>Threads <select id="threads"></select></label>
-    <label title="The tracks the teams practise on and are timed on">Tracks <select id="trackChoice"></select></label>
-    <div class="progress"><div id="progressBar"></div><span id="progressText">Paused</span></div>
-    <button id="exportBtn">Export run</button>
-    <button id="importBtn">Import run</button><input id="importFile" type="file" accept=".gz,.json,application/json,application/gzip" hidden>
-    <button id="reset" class="danger">New run</button>
+  <!-- Instrument bar: the session controls. Run management lives in the Run menu. -->
+  <section class="bar card" aria-label="Training controls">
+    <button class="btn btn-primary" id="start">
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg><span>Start training</span>
+    </button>
+    <div class="round"><span class="label">Round</span><span class="num" id="roundNum">0</span></div>
+    <div class="progress">
+      <div class="progress-text"><span class="disp" id="progressText">Paused</span><span class="num" id="progressCount"></span></div>
+      <div class="segments" id="segments" role="progressbar" aria-label="Teams done this round" aria-valuemin="0" aria-valuenow="0"></div>
+    </div>
+    <div class="settings">
+      <label><span class="label">Threads</span><select id="threads" aria-label="Threads"></select></label>
+      <label title="The tracks the teams practise on and are timed on"><span class="label">Tracks</span><select id="trackChoice" aria-label="Tracks"></select></label>
+    </div>
+    <div class="bar-end">
+      <button class="btn" id="detailsBtn" aria-pressed="false" aria-controls="details">Details</button>
+      <button class="btn" id="runBtn" aria-expanded="false" aria-controls="runMenu" aria-haspopup="menu">Run ▾</button>
+    </div>
+    <div class="menu" id="runMenu" role="menu" hidden>
+      <button role="menuitem" id="exportBtn">Export run<small id="exportName">Saves the run to a file</small></button>
+      <button role="menuitem" id="importBtn">Import run…<small>Continue a run exported earlier</small></button>
+      <input id="importFile" type="file" accept=".gz,.json,application/json,application/gzip" hidden>
+      <hr>
+      <button role="menuitem" class="danger" id="reset">New run…<small>Discards this run</small></button>
+    </div>
   </section>
 
-  <section class="status panel" aria-live="polite">
-    <div class="status-top"><h2>What is happening</h2><span id="trendBadge" class="badge"></span></div>
-    <p id="headline" class="headline"></p>
-  </section>
-
-  <section id="tiles" class="tiles"></section>
-
-  <section class="live">
-    <div class="stage-wrap">
-      <div class="live-head">
-        <div><h2 id="showTitle">Live</h2><p id="showSub" class="muted"></p></div>
-        <div class="seg">
-          <button data-cam="fit" class="on">Whole track</button><button data-cam="follow">Follow</button>
-        </div>
-        <div class="seg">
-          <button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="8">8×</button>
-        </div>
-        <button id="nextShow">Restart</button>
+  <!-- Status: one sentence; the method behind the i. -->
+  <section class="status" aria-label="Training status">
+    <div class="status-text">
+      <div class="status-tags">
+        <span class="flag-badge" id="trendBadge"><svg width="14" height="14" aria-hidden="true"><use href="#flag" fill="currentColor"/></svg><span></span></span>
+        <span class="label" id="statusRound"></span>
       </div>
-      <canvas id="race"></canvas>
+      <p class="headline" id="headline" aria-live="polite"></p>
     </div>
-    <aside class="board-wrap">
-      <div class="board-head"><h2>Standings</h2><span id="clock" class="muted"></span></div>
-      <table class="board"><tbody id="board"></tbody></table>
-      <p class="hint muted">Distance from the start line, then the best lap once a driver completes one. Click a driver to follow them; scroll to zoom while following.</p>
-    </aside>
+    <div class="lapped">
+      <span class="label">Teams that have lapped</span>
+      <span class="lights" id="lights" aria-hidden="true"></span>
+      <span class="num" id="lappedNum"></span>
+      <button class="info" id="infoBtn" aria-label="How a round works" aria-expanded="false" aria-controls="infoPop">i</button>
+    </div>
+    <div class="popover" id="infoPop" role="note" hidden>
+      <b>How a round works</b>
+      <p>Each team's driver practises on random tracks and learns from it, then is timed alone from the start line, without exploration noise.</p>
+      <p>A light turns green once a team has completed a lap in a timed run. The badge compares how far the teams got in the last 10 rounds with the 10 before.</p>
+    </div>
   </section>
 
-  <section class="charts">
+  <!-- The live timed run is the hero. -->
+  <section class="live" aria-label="Live timed run">
+    <div class="stage-view">
+      <div class="stage-head">
+        <div class="stage-title">
+          <span class="disp" id="showTitle">Live</span>
+          <small id="showSub"></small>
+          <span class="num clock" id="clock"></span>
+        </div>
+        <div class="ctl">
+          <div class="seg" role="group" aria-label="Camera"><button data-cam="fit" aria-pressed="true">Whole track</button><button data-cam="follow" aria-pressed="false">Follow</button></div>
+          <div class="seg" role="group" aria-label="Playback speed"><button data-speed="1" aria-pressed="true">1×</button><button data-speed="2" aria-pressed="false">2×</button><button data-speed="4" aria-pressed="false">4×</button><button data-speed="8" aria-pressed="false">8×</button></div>
+          <button class="btn" id="nextShow" title="Run the timed run again from the start">Restart</button>
+        </div>
+      </div>
+      <canvas id="race" role="img" aria-label="The latest timed run: every team's driver on the track. Click a car or a row of the timing tower to follow it."></canvas>
+      <div class="stage-foot">
+        <div class="car-card" id="carCard" hidden>
+          <span class="pos num" id="ccPos"></span>
+          <span class="team" id="ccTeam"></span>
+          <div class="who"><span class="num" id="ccName"></span><small class="label" id="ccState"></small></div>
+          <div class="tel"><span class="label">Speed</span><span class="num" id="ccSpeed">0<small>km/h</small></span></div>
+          <a class="cc-brain" id="ccBrain" href="#brain">Driver's view</a>
+        </div>
+        <span class="grow"></span>
+        <div class="zoom" role="group" aria-label="Zoom">
+          <button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tower card collapsed">
+      <div class="tower-head"><h2>Timed run</h2><span class="num" id="towerClock"></span></div>
+      <table class="standings">
+        <thead><tr><th class="p" scope="col">P</th><th scope="col">Team</th><th class="r" scope="col">Dist. / gap</th><th class="r" scope="col">Best lap</th></tr></thead>
+        <tbody id="board"></tbody>
+      </table>
+      <button class="btn show-all" id="showAll">Show all teams</button>
+      <p class="tower-foot" id="towerFoot">Click a row to follow that car</p>
+    </div>
+  </section>
+
+  <!-- A few numbers, one chart. Everything else is in Details. -->
+  <section class="numbers" aria-label="Key numbers and progress">
+    <div class="kpis card" id="kpis"></div>
     <div id="distChart"></div>
-    <div id="lapChart"></div>
   </section>
 
-  <section class="tables">
-    <div class="panel"><h2>Teams</h2><div class="scroll"><table id="teams" class="table"></table></div></div>
-    <div class="panel"><h2>Track records</h2><div class="scroll"><table id="records" class="table"></table></div></div>
-  </section>
+  <button class="btn details-phone" id="detailsPhone" aria-controls="details">Details</button>
 
-  <section class="log-wrap">
-    <div class="log-head">
-      <h2>Timeline</h2>
-      <label class="muted small"><input type="checkbox" id="everyGen"> Show every round</label>
-      <span class="grow"></span>
-      <span id="copyNote" class="muted small"></span>
-      <button id="copyDiag" title="Copies a short text summary of this run (settings, teams, records, every round) to paste into an AI assistant">Copy diagnostics for an AI</button>
+  <!-- The expert layer -->
+  <section class="details" id="details" aria-label="Details" hidden>
+    <div class="details-row">
+      <div class="rc panel">
+        <div class="panel-head">
+          <h2>Timeline</h2>
+          <div class="ctl">
+            <label class="check"><input type="checkbox" id="everyGen">Every round</label>
+            <button class="btn btn-sm" id="copyDiag" title="Copies a short text summary of this run (settings, teams, records, every round) to paste into an AI assistant">Copy diagnostics for an AI</button>
+          </div>
+        </div>
+        <p class="copy-note" id="copyNote" hidden></p>
+        <textarea id="diagText" class="diag" readonly hidden aria-label="Diagnostics text"></textarea>
+        <ul id="log"></ul>
+      </div>
+      <div id="lapChart"></div>
     </div>
-    <ul id="log"></ul>
-    <textarea id="diagText" class="diag" readonly hidden></textarea>
-  </section>
-
-  <section class="how">
-    <h2>How training works</h2>
-    <p class="muted">Ten teams each start with an untrained driver (a neural network with random weights) and a random car setup. Each team learns only from its own driving, by reinforcement learning: no team copies another, and nothing shows them how to drive. Different teams can find different ways to be fast.</p>
-    <div class="how-grid">
-      <div><h3>1 · Practise</h3><p>Every round, each team's driver practises on 32 cars at once, on random tracks, for about 26 s of driving each (8,192 decisions, 10 a second). A quarter start from the start line, standing. The rest start at a random point of the lap, or just before one of the tightest corners, mostly already moving at a random speed, line and angle, so the driver meets hard situations often. It tries small random variations of what it would normally do (the exploration noise). A car that makes no progress for 6 s is put back on track elsewhere.</p></div>
-      <div><h3>2 · Learn</h3><p>The reward is simple: metres of progress along the track, minus costs for hitting a wall, for crawling below 11 km/h and for getting stuck. A second network, the critic, learns how much reward to expect from each situation. The driver then makes the actions that turned out better than expected more likely, in small safe steps (PPO: proximal policy optimisation).</p></div>
-      <div><h3>3 · Timed run</h3><p>Then every team's driver is timed without any noise, alone from the start line of the round's track, for up to 2 laps. Its score is the distance it covers before it stops; once it gets round, its lap time. The best lap of every track is kept as the track record. Each round times on the next track of the rotation.</p></div>
+    <div class="details-row">
+      <div class="panel"><div class="panel-head"><h2>Teams</h2></div><div class="scroll"><table id="teams" class="tbl"></table></div></div>
+      <div class="panel"><div class="panel-head"><h2>Track records</h2></div><div class="scroll"><table id="records" class="tbl"></table></div></div>
     </div>
+    <section class="panel" aria-labelledby="howTitle">
+      <div class="panel-head"><h2 id="howTitle">How training works</h2></div>
+      <p class="steps-intro">Ten teams each start with an untrained driver (a neural network with random weights) and a random car setup. Each team learns only from its own driving, by reinforcement learning: no team copies another, and nothing shows them how to drive. Different teams can find different ways to be fast.</p>
+      <div class="steps">
+        <div><h3><span class="num">1</span>Practise</h3><p>Every round, each team's driver practises on 32 cars at once, on random tracks, for about 26 s of driving each (8,192 decisions, 10 a second). A quarter start from the start line, standing. The rest start at a random point of the lap, or just before one of the tightest corners, mostly already moving at a random speed, line and angle, so the driver meets hard situations often. It tries small random variations of what it would normally do (the exploration noise). A car that makes no progress for 6 s is put back on track elsewhere.</p></div>
+        <div><h3><span class="num">2</span>Learn</h3><p>The reward is simple: metres of progress along the track, minus costs for hitting a wall, for crawling below 11 km/h and for getting stuck. A second network, the critic, learns how much reward to expect from each situation. The driver then makes the actions that turned out better than expected more likely, in small safe steps (PPO: proximal policy optimisation).</p></div>
+        <div><h3><span class="num">3</span>Timed run</h3><p>Then every team's driver is timed without any noise, alone from the start line of the round's track, for up to 2 laps. Its score is the distance it covers before it stops; once it gets round, its lap time. The best lap of every track is kept as the track record. Each round times on the next track of the rotation.</p></div>
+      </div>
+    </section>
   </section>
  </div>
 
+ <!-- ============================================================ Tracks -->
  <div id="tab-tracks" data-tab="tracks" class="tab" hidden>
-  <section class="track-detail panel">
-    <div class="td-head"><div><h2></h2><p class="sub muted"></p></div>
+  <section class="page-head">
+    <div>
+      <span class="label kicker">Circuits</span>
+      <h1>Tracks</h1>
+      <p>Ten real circuits from OpenStreetMap, plus generated tracks. Pick one to see its layout, how fast it can be driven and how wide it is.</p>
+    </div>
+  </section>
+
+  <nav class="picker track-grid" aria-label="Choose a track"></nav>
+
+  <section class="track-detail" aria-labelledby="tdName">
+    <div class="detail-head">
+      <div><span class="label kicker td-kind">Real circuit</span><h2 id="tdName"></h2><p class="sub"></p></div>
       <div class="td-tools">
-        <button class="aerial" aria-pressed="false" title="Photographs from above under the track, to check it against the real circuit">Aerial photo</button>
-        <label class="track-alpha" hidden>Track <input type="range" min="0" max="100" value="45" aria-label="Opacity of the track over the photo"></label>
-        <span class="outlines" role="group" aria-label="Outlines to draw">
-          <button data-outline="osm" aria-pressed="false" title="The track edges from OpenStreetMap alone (outline, width tags, lanes or default)"><i style="background:#338ced"></i>OSM</button>
-          <button data-outline="tum" aria-pressed="false" title="The track edges measured by the TUM racetrack database"><i style="background:#e76624"></i>TUM</button>
-          <button data-outline="final" aria-pressed="false" title="The track edges the simulation uses"><i style="background:#00a888"></i>Final</button>
+        <button class="btn aerial" aria-pressed="false" title="Photographs from above under the track, to check it against the real circuit">Aerial photo</button>
+        <label class="track-alpha" hidden><span class="label">Track</span><input type="range" min="0" max="100" value="45" aria-label="Opacity of the track over the photo"></label>
+        <span class="seg outlines" role="group" aria-label="Outlines to draw">
+          <button data-outline="osm" aria-pressed="false" title="The track edges from OpenStreetMap alone (outline, width tags, lanes or default)"><i style="background:#2f8cff"></i> OSM</button>
+          <button data-outline="tum" aria-pressed="false" title="The track edges measured by the TUM racetrack database"><i style="background:#ff8a1f"></i> TUM</button>
+          <button data-outline="final" aria-pressed="false" title="The track edges the simulation uses"><i style="background:#00b3a4"></i> Final</button>
         </span>
-        <button class="reset-view" title="Show the whole circuit">Whole circuit</button>
-      </div></div>
-    <p class="muted small td-hint">Scroll or pinch to zoom, drag to move. Yellow marks: where the width sources disagree.</p>
-    <div class="td-body"><canvas></canvas><div class="kv"></div></div>
-    <div class="speed"></div><div class="width"></div>
+        <button class="btn reset-view" title="Show the whole circuit">Whole circuit</button>
+      </div>
+    </div>
+    <div class="detail">
+      <div class="panel map-panel">
+        <canvas role="img" aria-label="Track map, centreline coloured by the speed limit"></canvas>
+        <div class="map-legend"><span class="label">Speed limit</span><span class="num lo"></span><i></i><span class="num hi"></span></div>
+        <span class="map-hint">Scroll or pinch to zoom, drag to move. <span class="flag-hint">Yellow: width sources disagree.</span></span>
+      </div>
+      <div class="panel facts">
+        <div class="panel-head"><h2>Track facts</h2></div>
+        <div class="hero">
+          <div><span class="label">Top speed</span><span class="num fast v-top"></span></div>
+          <div><span class="label">Slowest corner</span><span class="num slow v-low"></span></div>
+        </div>
+        <div class="panel-body"><div class="kv"></div></div>
+      </div>
+    </div>
+    <div class="charts2"><div class="speed"></div><div class="width"></div></div>
   </section>
-  <section class="track-grid"></section>
  </div>
 
+ <!-- ============================================================ Physics -->
  <div id="tab-physics" data-tab="physics" class="tab" hidden>
-  <section class="intro"><h2>Physics, as the simulation computes it</h2>
-    <p class="muted">Every curve is computed from the constants the simulation runs on. Wing angles, brake bias, suspension balance and camber are part of the car setup, and every team has its own.</p></section>
-  <section class="charts"></section>
-  <section class="panel"><h2>Car specification</h2><table class="spec"></table></section>
- </div>
-
- <div id="tab-brain" data-tab="brain" class="tab" hidden>
-  <section class="intro"><h2>Driver brain</h2><p class="brain-sub muted"></p><div class="driver-pick"></div></section>
-  <section class="brain-grid">
-    <div class="panel"><h3>What the driver sees</h3><canvas class="see"></canvas>
-      <p class="muted small">The car points up. Blue dots: the track centre 10 to 300 m ahead, with the track edges. Grey bars: the walls beside the car. Orange boxes: the nearest rivals.</p></div>
-    <div class="panel"><h3>The network, firing</h3><canvas class="net"></canvas>
-      <p class="muted small">Neuron colour: activation (blue positive, red negative, grey near zero). Lines: the strongest contributions into each neuron right now.</p></div>
-    <div class="panel"><h3>Decision</h3><div class="outputs"></div></div>
+  <section class="page-head">
+    <div>
+      <span class="label kicker">The car</span>
+      <h1>Physics</h1>
+      <p>Every curve is computed from the constants the simulation runs on. Wing angles, brake bias, suspension balance and camber are part of each team's car setup.</p>
+    </div>
   </section>
-  <section class="panel"><h3>All inputs</h3><div class="inputs"></div></section>
+  <section class="panel" aria-label="The car at a glance">
+    <div class="panel-head"><h2>Spec sheet</h2></div>
+    <div class="spec-strip"></div>
+  </section>
+  <div class="groups"></div>
+  <section class="panel" aria-labelledby="specTitle">
+    <div class="panel-head"><h2 id="specTitle">Car specification</h2></div>
+    <table class="tbl spec"></table>
+  </section>
  </div>
 
+ <!-- ============================================================ Brain -->
+ <div id="tab-brain" data-tab="brain" class="tab" hidden>
+  <section class="page-head">
+    <div>
+      <span class="label kicker">The driver</span>
+      <h1>Driver's view</h1>
+      <p class="brain-sub">What one driver senses in the timed run, and how its network turns that into steering and pedal. Hover or tap a colour to link both sides.</p>
+    </div>
+  </section>
+  <div class="pick driver-pick" role="group" aria-label="Driver"></div>
+  <section class="panel" aria-label="Driver's view">
+    <div class="panel-head"><h2 class="brain-title"></h2><span class="label brain-net"></span></div>
+    <div class="cockpit">
+      <div>
+        <div class="see-wrap">
+          <canvas class="see" role="img" aria-label="The track ahead of the car as its inputs describe it, with the walls beside it and the nearest rivals"></canvas>
+          <div class="hud hud-who"><span class="team"></span><div><span class="num who-name"></span><small class="who-state"></small></div></div>
+          <div class="hud hud-out">
+            <div class="speed"><span class="num out-speed">0</span><small>km/h</small></div>
+            <div class="outs"></div>
+          </div>
+        </div>
+        <p class="caption" aria-live="polite"></p>
+      </div>
+      <div class="net-side">
+        <div class="net-wrap"><canvas class="net" role="img" aria-label="The network: inputs in groups, two hidden layers, three outputs"></canvas><div class="tip net-tip"></div></div>
+        <div class="scale-row"><span>Neuron value</span><span>−</span><i></i><span>+</span><span style="flex:1"></span><span>Lines: the strongest pulls into each neuron right now</span></div>
+      </div>
+    </div>
+  </section>
+  <section class="panel" aria-labelledby="inTitle">
+    <div class="panel-head"><h2 id="inTitle">All inputs</h2><button class="btn btn-sm in-btn" aria-expanded="false">Show</button></div>
+    <div class="inputs" hidden></div>
+  </section>
+ </div>
 </main>
+
+<nav class="tabs bottom" aria-label="Sections">
+  <a href="#train" aria-current="page">Train</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a><a href="#brain">Brain</a>
+</nav>
+
+<dialog id="newRun" aria-labelledby="nrTitle">
+  <form method="dialog">
+    <h2 id="nrTitle">Start a new run?</h2>
+    <p id="nrText">The current run is discarded. Export it first from the Run menu if you want to keep it.</p>
+    <label><span class="label">Tracks</span><select id="nrTracks"></select></label>
+    <div class="dialog-actions"><button class="btn" value="cancel">Cancel</button><button class="btn btn-danger" value="ok">Discard and start</button></div>
+  </form>
+</dialog>
 
 <footer>
   <p><span id="attribution"></span>. Generated tracks, physics and drivers: SingleSeater AI.</p>

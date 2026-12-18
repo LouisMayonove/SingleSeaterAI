@@ -4,10 +4,11 @@ import {SURFACES} from './track.js';
 //
 // Camera modes: 'fit' shows the whole circuit, 'follow' tracks one car (wheel or buttons to zoom).
 
-export const THEME = {
-  grass: '#16201a', runoff: '#3b3832', asphalt: '#2d3036', edge: '#d9dde3', wall: '#9aa3ad',
-  start: '#f2f2f2', label: '#efefef', labelBg: 'rgba(16,18,22,0.75)', caution: '#f5c518',   // caution: --yellow
+export const THEME = {   // the colours of docs/ui.md (--stage, --text, --yellow, --red)
+  grass: '#0f1012', runoff: '#3b3832', asphalt: '#2b2b31', edge: '#d7d7de', wall: '#8c8c96',
+  start: '#f2f2f4', label: '#f2f2f4', labelBg: 'rgba(11,11,13,0.85)', caution: '#f5c518', marker: '#e8202a',
 };
+const FONT = '"Bahnschrift", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
 
 // Aerial photographs for checking real circuits (the Tracks tab, off until asked for): Esri World Imagery tiles.
 // Loading them sends requests to Esri; nothing from them is stored or used by the simulation.
@@ -28,6 +29,8 @@ export class TrackView {
     this.aerial = null;             // {origin: [lat, lon] of x = y = 0, alpha: opacity of the track drawn over it}
     this.highlights = [];           // stretches of the lap to mark, [[from, to] (m along the lap), ...]
     this.outlines = [];             // edges to draw over the track: [{color, left, right}], offsets from the centreline per point (null: none)
+    this.lineColors = null;         // a colour per point to draw the centreline in (the speed limit on the Tracks tab), or null
+    this.marker = null;             // a distance along the lap (m) to mark with a dot, or null
     this.tiles = new Map();
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
@@ -152,6 +155,16 @@ export class TrackView {
         ctx.stroke();
       }
     }
+    // centreline coloured point by point
+    if (this.lineColors) {
+      ctx.lineWidth = Math.max(0.8, 3 * dpr / s); ctx.lineCap = 'round';
+      for (let i = 0; i < tr.n; i++) {
+        const k = (i + 1) % tr.n;
+        ctx.strokeStyle = this.lineColors[i];
+        ctx.beginPath(); ctx.moveTo(tr.px[i], tr.py[i]); ctx.lineTo(tr.px[k], tr.py[k]); ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+    }
     // start / finish line
     ctx.strokeStyle = THEME.start; ctx.lineWidth = Math.max(1.2, 3 * dpr / s);
     ctx.beginPath();
@@ -189,7 +202,7 @@ export class TrackView {
     ctx.globalAlpha = 1;
     // labels in screen space
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.font = `${11 * dpr}px system-ui, sans-serif`;
+    ctx.font = `600 ${12 * dpr}px ${FONT}`;
     ctx.textBaseline = 'middle';
     for (const c of cars) {
       if (!c.label || c.out) continue;
@@ -198,13 +211,21 @@ export class TrackView {
       ctx.fillStyle = c.color; ctx.fillRect(sx, sy - 8 * dpr, 3 * dpr, 16 * dpr);
       ctx.fillStyle = THEME.label; ctx.fillText(c.label, sx + 6 * dpr, sy);
     }
+    // the marked point of the lap, 8 px across on screen
+    if (this.marker != null) {
+      let k = 0;
+      while (k < tr.n - 1 && tr.cum[k + 1] <= this.marker) k++;
+      const sx = ox + tr.px[k] * s, sy = oy - tr.py[k] * s;
+      ctx.fillStyle = THEME.label; ctx.strokeStyle = THEME.marker; ctx.lineWidth = 3 * dpr;
+      ctx.beginPath(); ctx.arc(sx, sy, 7 * dpr, 0, 7); ctx.fill(); ctx.stroke();
+    }
     if (this.view || this.aerial) this.scaleBar(s);
     if (this.aerial) note = [note, AERIAL.credit].filter(Boolean).join(' · ');
     if (note) {
-      ctx.font = `${10 * dpr}px system-ui, sans-serif`;
+      ctx.font = `${11 * dpr}px ${FONT}`;
       ctx.textBaseline = 'bottom';
       if (this.aerial) { ctx.fillStyle = 'rgba(12,13,15,0.7)'; ctx.fillRect(0, H - 20 * dpr, ctx.measureText(note).width + 16 * dpr, 20 * dpr); }
-      ctx.fillStyle = 'rgba(239,239,239,0.75)'; ctx.fillText(note, 8 * dpr, H - 6 * dpr);
+      ctx.fillStyle = 'rgba(242,242,244,0.6)'; ctx.fillText(note, 8 * dpr, H - 6 * dpr);
     }
   }
 
@@ -219,7 +240,7 @@ export class TrackView {
     ctx.fillStyle = 'rgba(12,13,15,0.7)'; ctx.fillRect(x0 - 8 * d, y - 18 * d, w + 16 * d, 26 * d);
     ctx.strokeStyle = THEME.label; ctx.lineWidth = 2 * d;
     ctx.beginPath(); ctx.moveTo(x0, y - 4 * d); ctx.lineTo(x0, y); ctx.lineTo(x1, y); ctx.lineTo(x1, y - 4 * d); ctx.stroke();
-    ctx.font = `${11 * d}px system-ui, sans-serif`; ctx.fillStyle = THEME.label; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.font = `600 ${12 * d}px ${FONT}`; ctx.fillStyle = THEME.label; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
     ctx.fillText(m >= 1000 ? `${m / 1000} km` : `${m} m`, (x0 + x1) / 2, y - 4 * d);
     ctx.textAlign = 'left';
   }
