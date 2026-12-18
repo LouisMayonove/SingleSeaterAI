@@ -55,6 +55,102 @@ export class MLP {
       }
     }
   }
+
+  // The same two passes over a whole minibatch at once: the learning update's hot loop. The rows of X
+  // (each S wide) listed in `rows` go in, and the result is bit-for-bit what forward/backward give one
+  // row at a time, because every sum adds the same terms in the same order (a skipped term is an exact
+  // zero). Only the memory traffic changes: sums run in local variables, four at a time, over arrays
+  // read in order (weights and gradient inputs transposed first), and inputs that are zero in the
+  // whole batch (unused ones, about 30 of 103) are skipped. About 2-3 times faster.
+  // forwardBatch returns the output layer, rows x out (reused buffer).
+  forwardBatch(X, rows, S) {
+    const Z = this.sizes, L = Z.length - 1, p = this.p, bn = rows.length, a0 = Z[0];
+    if (!this.bA || this.bCap < bn) {
+      const big = Math.max(...Z);
+      this.bCap = bn;
+      this.bA = Z.map(s => new Float64Array(bn * s)); this.bD = Z.map(s => new Float64Array(bn * s));
+      this.bT1 = new Float64Array(big * bn); this.bT2 = new Float64Array(big * bn);
+      this.bWT = Z.slice(1).map((b, l) => new Float64Array(Z[l] * b));
+      this.bCols = new Int32Array(big); this.bAll = Int32Array.from({length: big}, (_, k) => k);
+    }
+    const A = this.bA, A0 = A[0];
+    for (let r = 0; r < bn; r++) { const xo = rows[r] * S, ro = r * a0; for (let k = 0; k < a0; k++) A0[ro + k] = X[xo + k]; }
+    let nc = 0;                                                // first-layer inputs that are not zero in every row
+    for (let k = 0; k < a0; k++) { for (let r = 0; r < bn; r++) if (A0[r * a0 + k] !== 0) { this.bCols[nc++] = k; break; } }
+    this.bNc = nc;
+    for (let l = 0; l < L; l++) {
+      const a = Z[l], b = Z[l + 1], ow = this.offs[l], ob = ow + a * b, inp = A[l], out = A[l + 1], act = l < L - 1, wt = this.bWT[l];
+      const cols = l === 0 ? this.bCols : this.bAll, n = l === 0 ? nc : a;
+      for (let k = 0; k < a; k++) for (let u = 0; u < b; u++) wt[u * a + k] = p[ow + k * b + u];
+      let r = 0;
+      for (; r + 4 <= bn; r += 4) {
+        const i0 = r * a, i1 = i0 + a, i2 = i1 + a, i3 = i2 + a;
+        for (let u = 0; u < b; u++) {
+          const wo = u * a;
+          let s0 = p[ob + u], s1 = s0, s2 = s0, s3 = s0;
+          for (let c = 0; c < n; c++) { const k = cols[c], w = wt[wo + k]; s0 += inp[i0 + k] * w; s1 += inp[i1 + k] * w; s2 += inp[i2 + k] * w; s3 += inp[i3 + k] * w; }
+          if (act) { s0 = Math.tanh(s0); s1 = Math.tanh(s1); s2 = Math.tanh(s2); s3 = Math.tanh(s3); }
+          out[r * b + u] = s0; out[(r + 1) * b + u] = s1; out[(r + 2) * b + u] = s2; out[(r + 3) * b + u] = s3;
+        }
+      }
+      for (; r < bn; r++) {
+        const i0 = r * a;
+        for (let u = 0; u < b; u++) {
+          const wo = u * a;
+          let s0 = p[ob + u];
+          for (let c = 0; c < n; c++) { const k = cols[c]; s0 += inp[i0 + k] * wt[wo + k]; }
+          out[r * b + u] = act ? Math.tanh(s0) : s0;
+        }
+      }
+    }
+    return A[L];
+  }
+  // After forwardBatch(): add d(loss)/d(params), summed over the bn rows, to grad. dOut: rows x out.
+  backwardBatch(dOut, grad, bn) {
+    const Z = this.sizes, L = Z.length - 1, p = this.p, A = this.bA, D = this.bD, inT = this.bT1, dT = this.bT2;
+    D[L].set(dOut.subarray(0, bn * Z[L]));
+    for (let l = L - 1; l >= 0; l--) {
+      const a = Z[l], b = Z[l + 1], ow = this.offs[l], ob = ow + a * b, inp = A[l], d = D[l + 1], dIn = D[l];
+      const cols = l === 0 ? this.bCols : this.bAll, n = l === 0 ? this.bNc : a;
+      for (let r = 0; r < bn; r++) for (let u = 0; u < b; u++) dT[u * bn + r] = d[r * b + u];
+      for (let c = 0; c < n; c++) { const k = cols[c]; for (let r = 0; r < bn; r++) inT[k * bn + r] = inp[r * a + k]; }
+      for (let u = 0; u < b; u++) { const o = u * bn; let g = grad[ob + u]; for (let r = 0; r < bn; r++) g += dT[o + r]; grad[ob + u] = g; }
+      for (let c = 0; c < n; c++) {                            // weights: grad[k][u] += sum over rows of input k x delta u
+        const k = cols[c], io = k * bn, row = ow + k * b;
+        let u = 0;
+        for (; u + 4 <= b; u += 4) {
+          const o0 = u * bn, o1 = o0 + bn, o2 = o1 + bn, o3 = o2 + bn;
+          let g0 = grad[row + u], g1 = grad[row + u + 1], g2 = grad[row + u + 2], g3 = grad[row + u + 3];
+          for (let r = 0; r < bn; r++) { const v = inT[io + r]; g0 += v * dT[o0 + r]; g1 += v * dT[o1 + r]; g2 += v * dT[o2 + r]; g3 += v * dT[o3 + r]; }
+          grad[row + u] = g0; grad[row + u + 1] = g1; grad[row + u + 2] = g2; grad[row + u + 3] = g3;
+        }
+        for (; u < b; u++) { const o = u * bn; let g = grad[row + u]; for (let r = 0; r < bn; r++) g += inT[io + r] * dT[o + r]; grad[row + u] = g; }
+      }
+      if (l === 0) continue;                                   // no deltas needed for the inputs
+      let r = 0;
+      for (; r + 4 <= bn; r += 4) {
+        const d0 = r * b, d1 = d0 + b, d2 = d1 + b, d3 = d2 + b;
+        for (let k = 0; k < a; k++) {
+          const row = ow + k * b;
+          let s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+          for (let u = 0; u < b; u++) { const w = p[row + u]; s0 += w * d[d0 + u]; s1 += w * d[d1 + u]; s2 += w * d[d2 + u]; s3 += w * d[d3 + u]; }
+          const v0 = inp[r * a + k], v1 = inp[(r + 1) * a + k], v2 = inp[(r + 2) * a + k], v3 = inp[(r + 3) * a + k];
+          dIn[r * a + k] = s0 * (1 - v0 * v0); dIn[(r + 1) * a + k] = s1 * (1 - v1 * v1);
+          dIn[(r + 2) * a + k] = s2 * (1 - v2 * v2); dIn[(r + 3) * a + k] = s3 * (1 - v3 * v3);
+        }
+      }
+      for (; r < bn; r++) {
+        const d0 = r * b;
+        for (let k = 0; k < a; k++) {
+          const row = ow + k * b;
+          let s0 = 0;
+          for (let u = 0; u < b; u++) s0 += p[row + u] * d[d0 + u];
+          const v = inp[r * a + k];
+          dIn[r * a + k] = s0 * (1 - v * v);
+        }
+      }
+    }
+  }
 }
 
 export class Adam {
@@ -131,7 +227,7 @@ export class PPO {
   // buf: {X (normalised obs), A (actions), LOGP, ADV, RET, rows}. Returns training statistics.
   update(buf) {
     const c = this.cfg, n = buf.rows, S = this.obsSize, M = this.actSize, nPi = this.pi.n;
-    const gPi = new Float64Array(nPi + M), gV = new Float64Array(this.vf.n), dMu = new Float64Array(M), dV = new Float64Array(1);
+    const gPi = new Float64Array(nPi + M), gV = new Float64Array(this.vf.n), dMu = new Float64Array(c.minibatch * M), dV = new Float64Array(c.minibatch);
     const order = Int32Array.from({length: n}, (_, i) => i), rng = this.rng;
     let piLoss = 0, vLoss = 0, kl = 0, clipFrac = 0, count = 0, stopped = false, epochsRun = 0;
     for (let ep = 0; ep < c.epochs && !stopped; ep++) {
@@ -145,10 +241,11 @@ export class PPO {
         for (const r of rows) as += (buf.ADV[r] - am) ** 2 / bn;
         as = Math.sqrt(as) + 1e-8;
         gPi.fill(0); gV.fill(0);
-        for (const r of rows) {
-          const mu = this.pi.forward(buf.X, r * S);
-          let logp = 0, sq = 0;
-          for (let j = 0; j < M; j++) { const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - mu[j]) / std; logp += -0.5 * z * z - this.logStd[j] - 0.5 * LOG2PI; sq += z * z; }
+        const MU = this.pi.forwardBatch(buf.X, rows, S);
+        for (let q = 0; q < bn; q++) {
+          const r = rows[q];
+          let logp = 0;
+          for (let j = 0; j < M; j++) { const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - MU[q * M + j]) / std; logp += -0.5 * z * z - this.logStd[j] - 0.5 * LOG2PI; }
           const adv = (buf.ADV[r] - am) / as, ratio = Math.exp(logp - buf.LOGP[r]);
           const clipped = (adv > 0 && ratio > 1 + c.clip) || (adv < 0 && ratio < 1 - c.clip);
           piLoss -= Math.min(ratio * adv, Math.max(1 - c.clip, Math.min(1 + c.clip, ratio)) * adv) / n;
@@ -156,17 +253,20 @@ export class PPO {
           if (clipped) clipFrac += 1 / n;
           const dLogp = clipped ? 0 : -ratio * adv / bn;       // d(policy loss)/d(log prob)
           for (let j = 0; j < M; j++) {
-            const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - mu[j]) / std;
-            dMu[j] = dLogp * z / std;
+            const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - MU[q * M + j]) / std;
+            dMu[q * M + j] = dLogp * z / std;
             gPi[nPi + j] += dLogp * (z * z - 1) - c.entCoef / bn;   // entropy bonus raises log std
           }
-          this.pi.backward(dMu, gPi);
-          const v = this.vf.forward(buf.X, r * S)[0];
-          vLoss += 0.5 * (v - buf.RET[r]) ** 2 / n;
-          dV[0] = c.vfCoef * (v - buf.RET[r]) / bn;
-          this.vf.backward(dV, gV);
           count++;
         }
+        this.pi.backwardBatch(dMu, gPi, bn);
+        const V = this.vf.forwardBatch(buf.X, rows, S);
+        for (let q = 0; q < bn; q++) {
+          const r = rows[q], v = V[q];
+          vLoss += 0.5 * (v - buf.RET[r]) ** 2 / n;
+          dV[q] = c.vfCoef * (v - buf.RET[r]) / bn;
+        }
+        this.vf.backwardBatch(dV, gV, bn);
         clipNorm(gPi, c.maxGradNorm); clipNorm(gV, c.maxGradNorm);
         const both = new Float64Array(nPi + M); both.set(this.pi.p); both.set(this.logStd, nPi);
         this.optPi.step(both, gPi);

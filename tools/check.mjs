@@ -116,6 +116,17 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   // 3 steps, 1 env, gamma 0.5, lambda 1, values 0, episode ends after step 2: returns are 1+0.5*1, 1, then 1 + 0.5*lastV
   const {RET} = gae(Float64Array.from([1, 1, 1]), Uint8Array.from([0, 1, 0]), new Float64Array(3), [2], 3, 1, 0.5, 1);
   check('PPO: backprop matches finite differences; GAE returns', worst < 1e-6 && RET.join() === '1.5,1,2', `max gradient error ${worst.toExponential(1)}`);
+
+  // The batched passes the update uses give exactly the per-row results: 7 rows (a block of 4 and 3
+  // left over), an input that is zero in every row and one that is zero in some.
+  const big = new MLP([6, 8, 8, 3], new R3(4), 0.5), S = 6, rows = Int32Array.from([5, 0, 3, 7, 1, 6, 2]), rr = new R3(9);
+  const X = Float32Array.from({length: 8 * S}, (_, i) => i % S === 2 ? 0 : i % S === 4 && i % 3 ? 0 : rr.normal(0, 1));
+  const dOut = Float64Array.from({length: rows.length * 3}, () => rr.normal(0, 1));
+  const gRow = new Float64Array(big.n), gBat = new Float64Array(big.n);
+  const outRow = [...rows].flatMap((r, q) => { const y = Array.from(big.forward(X, r * S)); big.backward(dOut.subarray(q * 3, q * 3 + 3), gRow); return y; });
+  const outBat = Array.from(big.forwardBatch(X, rows, S).subarray(0, rows.length * 3)); big.backwardBatch(dOut, gBat, rows.length);
+  const exact = outRow.every((v, i) => v === outBat[i]) && gRow.every((v, i) => v === gBat[i]);
+  check('PPO: batched passes give exactly the per-row outputs and gradients', exact, exact ? 'bit for bit' : 'differ');
 }
 
 // 14. the team trainer: a tiny run trains, times, records laps, and saves/restores exactly
