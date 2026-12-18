@@ -30,6 +30,9 @@ app keeps their form but shows what the engine has today:
   from the simulation's drawing fields (`slideF`/`slideR`, `spinR`, `lockF`, the surface under each
   wheel). Rubber marks and smoke on tarmac from about 70 kW of front sliding or 28 kW of rear (normal
   cornering stays below), ruts and thrown grass or gravel off track. Cleared with each new timed run.
+* **Time estimates** (status strip): each phase still to come shows "in ~25 min" in the stepper, and a
+  note beside it gives the pace and what 1,000 more rounds take (`timeEstimate` in `rl/teams.js`, from
+  recent rounds; marked rough under 5 rounds). Updated after every round, setting change and thread change.
 * **Race map** (Train tab): drag to pan, scroll or pinch to zoom, double-click (or Whole track) for the
   whole circuit; dragging while following a car lets go of it and keeps the view where it is; clicking
   a car follows it (`TrackView.enablePanZoom`, `onDetach`, `onTap`).

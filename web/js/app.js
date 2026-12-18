@@ -6,7 +6,7 @@
 // records and a timeline. The run is saved in the browser (IndexedDB) after every round and can be
 // exported to / imported from a file.
 
-import {TeamTrainer, teamsConfig} from './rl/teams.js';
+import {TeamTrainer, teamsConfig, timeEstimate} from './rl/teams.js';
 import {applyParams, getParam} from './rl/params.js';
 import {status as runStatus, tiles as runTiles, teamRows, records, timeline, diagnostics, fmtLap, fmtKm, teamName} from './rl/report.js';
 import {setCircuits, withTum, getTrack, defaultPool, circuitList} from './tracks.js';
@@ -187,6 +187,17 @@ function fillCfg() {
   for (const el of document.querySelectorAll('[data-cfg]')) el.textContent = v[el.dataset.cfg] ?? el.textContent;
 }
 
+// a duration, roughly: 40 s, 25 min, 3 h 10 min, 2 days 4 h
+function fmtDur(sec) {
+  if (sec < 90) return `${Math.max(1, Math.round(sec))} s`;
+  const m = Math.round(sec / 60);
+  if (m < 90) return `${m} min`;
+  const h = Math.floor(m / 60), mm = Math.round((m % 60) / 10) * 10;
+  if (h < 48) return mm && h < 10 ? `${h} h ${mm} min` : `${Math.round(m / 60)} h`;
+  const d = Math.floor(h / 24), hh = h % 24;
+  return hh ? `${d} days ${hh} h` : `${d} days`;
+}
+
 // The pre-season stepper in the status strip: the phase of the next round (runs saved before the
 // phases existed have no phase in their history and read as phase 1).
 function renderPhase() {
@@ -198,6 +209,21 @@ function renderPhase() {
   }
   const p2 = ui.phases.children[1].querySelector('span');
   p2.innerHTML = ph.phase === 2 && ph.ramp < 1 ? `Damage <span class="dmg">${Math.round(100 * ph.damage)}%</span>` : 'Damage';
+  // time left, from the pace of recent rounds (timeEstimate in rl/teams.js): on the phases still to come,
+  // and the pace with what 1,000 more rounds take beside the stepper; rough until a few rounds have run
+  const est = timeEstimate(trainer), rough = est && est.rounds < 5;
+  for (const li of ui.phases.children) {
+    const k = +li.dataset.phase, left = est && (k === 2 ? est.phase2 : k === 3 ? est.phase3 : 0);
+    let eta = li.querySelector('.eta');
+    if (!left) { eta?.remove(); continue; }
+    if (!eta) li.insertAdjacentHTML('beforeend', '<small class="eta"></small>'), eta = li.querySelector('.eta');
+    eta.textContent = `in ~${fmtDur(left)}`;
+  }
+  ui.pace.hidden = !est;
+  if (est) {
+    ui.pace.textContent = `~${est.perRound < 10 ? est.perRound.toFixed(1) : Math.round(est.perRound)} s a round · 1,000 more ~${fmtDur(est.toRound(trainer.round + 1000))}${rough ? ' (rough)' : ''}`;
+    ui.pace.title = `From the last ${est.rounds} round${est.rounds > 1 ? 's' : ''} on ${trainer.cfg.poolChoice === 'all' ? 'all tracks' : 'these tracks'}, at ${ui.threads.value} threads. Practice races make phase-3 rounds slower; changing threads or practice settings changes the pace.`;
+  }
   const pre = trainer.cfg.preseason;
   ui.phases.title = ph.phase === 1 && from != null ? `Phase 2 from round ${(from + 1).toLocaleString()}, then damage rises over ${pre.rampRounds} rounds`
     : ph.phase === 2 && pre?.racesFrom != null ? `Phase 3, practice races, from round ${(pre.racesFrom + 1).toLocaleString()}`
@@ -424,7 +450,7 @@ async function boot() {
   for (const id of ['log', 'progressText', 'progressCount', 'segments', 'roundNum', 'headline', 'trendBadge', 'statusRound', 'lights', 'lappedNum', 'kpis', 'records', 'teams',
     'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'exportName', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'towerClock',
     'towerFoot', 'showTitle', 'showSub', 'carCard', 'ccPos', 'ccTeam', 'ccName', 'ccState', 'ccSpeed', 'ccBrain', 'details', 'detailsBtn', 'detailsPhone', 'runBtn', 'runMenu',
-    'infoBtn', 'infoPop', 'newRun', 'nrTracks', 'nrText', 'phases', 'stageEmpty', 'seTitle', 'seText', 'expect', 'driverView', 'settingsBtn', 'settingsSub', 'settingsDlg', 'nrTeams', 'nrKeep', 'nrKeepRow', 'nrKeepText']) ui[id] = $(id);
+    'infoBtn', 'infoPop', 'newRun', 'nrTracks', 'nrText', 'phases', 'stageEmpty', 'seTitle', 'seText', 'expect', 'driverView', 'settingsBtn', 'settingsSub', 'settingsDlg', 'nrTeams', 'nrKeep', 'nrKeepRow', 'nrKeepText', 'pace']) ui[id] = $(id);
   const tum = await fetch('tracks/tum-widths.json').then(r => r.ok ? r.json() : null).catch(() => null);
   circuits = withTum(await (await fetch('tracks/circuits.json')).json(), tum);
   setCircuits(circuits);
@@ -521,6 +547,7 @@ async function boot() {
     session.length = 0; log(newRunText(trainer));
     refreshStats(); updateControls(); newShow();
   });
+  ui.threads.addEventListener('change', renderPhase);          // the pace note names the threads
   ui.trackChoice.onchange = async () => {
     trainer.cfg.poolChoice = ui.trackChoice.value;
     trainer.pool = poolFor(ui.trackChoice.value);
