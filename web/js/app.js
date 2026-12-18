@@ -490,7 +490,7 @@ async function boot() {
     else if (e.key === '-') zoomBy(1 / 1.5);
   });
   settings = initSettings(ui.settingsDlg, {trainer: () => trainer, running: () => running, applied: async made => {
-    const from = made[0].round + 1 + (running ? 1 : 0);
+    const from = made[0].round + 1;
     log(`Settings changed from round ${from.toLocaleString()}: ${made.map(c => { const P = byPath[c.path]; return `${P.label} ${fmtParam(P, c.from)} → ${fmtParam(P, c.to)}`; }).join('; ')}.`);
     if (!running) try { await saveRun(trainer.state()); } catch (err) { log('Could not save the run in this browser: ' + err.message, 'error'); }
     refreshStats();

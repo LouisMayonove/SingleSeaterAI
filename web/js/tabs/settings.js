@@ -47,7 +47,7 @@ export function initSettings(dlg, opts) {
   body.innerHTML = PARAM_GROUPS.map(g => `<section class="st-group" aria-labelledby="stg-${g.id}">
       <div class="st-ghead"><h3 id="stg-${g.id}">${esc(g.name)}</h3><p>${esc(g.say)}</p></div>
       ${TRAINING_PARAMS.filter(P => P.group === g.id).map(P => `<div class="st-row" data-row="${P.path}">
-        <div class="st-what"><label for="st-${P.path.replace(/\./g, '-')}">${esc(P.label)}</label><p>${esc(P.say.replace(/ \(counting from 0[^)]*\)/, ''))}</p></div>
+        <div class="st-what"><label for="st-${P.path.replace(/\./g, '-')}">${esc(P.label)}</label><p>${esc(P.say)}</p></div>
         <div class="st-ctl">${P.fixed ? '<span class="st-fixed num"></span>' : control(P)}</div>
         <div class="st-def">${P.fixed ? '<span>Set in New run</span>' : `<button type="button" class="st-reset" data-path="${P.path}"></button>`}</div>
       </div>`).join('')}
@@ -110,7 +110,7 @@ export function initSettings(dlg, opts) {
   applyBtn.onclick = () => {
     const t = opts.trainer(), want = {};
     for (const [p, v] of Object.entries(draft)) if (!same(v, getParam(t.cfg, p))) want[p] = v;
-    const made = t.setParams(want);
+    const made = t.setParams(want, {running: opts.running()});      // recorded with the round it really applies from
     draft = {};
     paint();
     if (made.length) opts.applied(made);
