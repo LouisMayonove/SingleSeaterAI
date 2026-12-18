@@ -320,7 +320,7 @@ function frame(t) {
     replay.view.draw([{x, y, yaw, color: TEAMS[0].color, label: '', out: r.stopped[0] && !r.finished[0]}], {focus: 0});
     if ($('sightOn').checked) drawSight(r, {x, y, yaw, s: sNow, a: p ? a : 1});
     if ($('hitsOn').checked) drawHits(r, {x, y});
-    if (t - (replay.outsAt || 0) > 100) { replay.outsAt = t; drawOuts(r); }
+    if (t - (replay.outsAt || 0) > 100) { replay.outsAt = t; drawOuts(r); drawDamage(r); }
     const laps = [...Array(r.laps[0]).keys()].length ? `Last lap ${Number.isFinite(r.lastLap[0]) ? fmtLap(r.lastLap[0]) : '–'} · best ${Number.isFinite(r.bestLap[0]) ? fmtLap(r.bestLap[0]) : '–'}` : 'No lap yet';
     // a practice episode ends as in training: stuck or crashed out, or cut off at the time limit
     const e = replay.env, ended = r.stuck[0] || r.c.dnf[0] ? (r.c.dnf[0] ? 'Crashed out.' : 'Stopped: no progress for ' + r.cfg.stuckTimeout + ' s.') : null;
@@ -363,12 +363,40 @@ function drawHits(r, car) {
   g.restore();
 }
 function hitsText(r) {
-  const hits = replay.hits, c = r.c, pct = v => `${Math.round(100 * v)}%`;
+  const hits = replay.hits;
   const hardest = hits.reduce((m, h) => Math.max(m, h.v), 0);
   let t = hits.length ? `Wall hits: <b style="font-size:inherit">${hits.length}</b>, hardest ${(hardest * 3.6).toFixed(0)} km/h` : 'No wall hits';
-  if (r.cfg.damageScale > 0) t += `<br>Damage (scale ${r.cfg.damageScale.toFixed(2)}): wing ${pct(c.dmgWing[0])} · floor ${pct(c.dmgFloor[0])} · suspension ${pct(c.dmgSusp[0])} · chassis ${pct(c.dmgChassis[0])}${c.punctF[0] || c.punctR[0] ? ' · puncture' : ''}${c.dnf[0] ? ' · <b style="font-size:inherit">retired</b>' : ''}`;
+  if (r.cfg.damageScale > 0) t += ` · damage on${r.cfg.damageScale < 1 ? ` (${Math.round(100 * r.cfg.damageScale)}% of a race's)` : ''}`;
   else t += ' · damage off';
   return `<span class="small">${t}</span>`;
+}
+
+// ---------------------------------------------------------------- car damage
+// The car from above, each part coloured by its damage (physics.js applyDamage): grey intact, then yellow,
+// orange, red at 100%. Shown only when the replay has damage on. Suspension or chassis at 100% retires the car.
+const DMG_STOPS = [[0, [58, 58, 66]], [0.25, [242, 193, 78]], [0.6, [255, 138, 31]], [1, [235, 75, 75]]];
+function dmgColor(v) {
+  v = Math.max(0, Math.min(1, v));
+  let k = 1; while (k < DMG_STOPS.length - 1 && v > DMG_STOPS[k][0]) k++;
+  const [a, ca] = DMG_STOPS[k - 1], [b, cb] = DMG_STOPS[k], f = (v - a) / (b - a);
+  return `rgb(${ca.map((x, i) => Math.round(x + (cb[i] - x) * f)).join(',')})`;
+}
+function drawDamage(r) {
+  const el = $('damage'), on = r.cfg.damageScale > 0;
+  el.hidden = !on;
+  if (!on) return;
+  const c = r.c, pct = v => `${Math.round(100 * Math.min(1, v))}%`, PUNCT = 'rgb(235,75,75)', TYRE = '#1c1c21';
+  $('dmgWingF').setAttribute('fill', dmgColor(c.dmgWing[0]));
+  for (const e of $('dmgFloor').children) e.setAttribute('fill', dmgColor(c.dmgFloor[0]));
+  $('dmgChassis').setAttribute('fill', dmgColor(c.dmgChassis[0]));
+  $('dmgArms').setAttribute('stroke', dmgColor(c.dmgSusp[0]));
+  for (const id of ['tyreFL', 'tyreFR']) $(id).setAttribute('fill', c.punctF[0] ? PUNCT : TYRE);
+  for (const id of ['tyreRL', 'tyreRR']) $(id).setAttribute('fill', c.punctR[0] ? PUNCT : TYRE);
+  const pull = c.steerPull[0], rows = [['Front wing', pct(c.dmgWing[0])], ['Floor', pct(c.dmgFloor[0])], ['Suspension', pct(c.dmgSusp[0])],
+    ['Chassis', pct(c.dmgChassis[0])], ['Tyres', c.punctF[0] || c.punctR[0] ? `puncture ${c.punctF[0] ? 'front' : ''}${c.punctF[0] && c.punctR[0] ? ' + ' : ''}${c.punctR[0] ? 'rear' : ''}` : 'fine']];
+  if (Math.abs(pull) > 0.001) rows.push(['Steering', `pulls ${pull > 0 ? 'left' : 'right'}`]);
+  $('damageList').innerHTML = rows.map(([k, v]) => `<span class="muted">${k}</span><span class="num">${v}</span>`).join('')
+    + (c.dnf[0] ? '<span style="grid-column:1/-1;color:#eb4b4b"><b>Retired</b>: race-ending damage</span>' : '');
 }
 
 // what kind of practice start this episode had

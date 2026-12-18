@@ -16,6 +16,11 @@
   #status { font-variant-numeric: tabular-nums; }
   #status b { font-size: 20px; }
   #outs .o { grid-template-columns: 58px minmax(0, 1fr) auto; }
+  .damage { display: flex; gap: 14px; align-items: center; margin-top: 12px; }
+  .damage svg { width: 72px; flex: none; }
+  .damage svg [id], .damage svg #dmgFloor rect { stroke: #111; stroke-width: 1; }
+  #damageList { display: grid; grid-template-columns: auto auto; gap: 2px 12px; font-size: 13px; }
+  #damageList .num { text-align: right; }
   .table td.num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
 </style>
 <script type="module" src="viewer.js"></script>
@@ -54,6 +59,18 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <h2>Now</h2>
       <div id="status" class="muted">Waiting for a checkpoint…</div>
       <div class="outs" id="outs" style="margin-top:12px" aria-label="Steering, pedal and reverse request the car is getting"></div>
+      <div id="damage" class="damage" hidden>
+        <svg viewBox="0 0 120 200" role="img" aria-label="The car from above, each part coloured by its damage">
+          <g id="dmgArms" stroke-width="3" stroke-linecap="round"><line x1="50" y1="50" x2="24" y2="45"/><line x1="70" y1="50" x2="96" y2="45"/><line x1="48" y1="155" x2="22" y2="158"/><line x1="72" y1="155" x2="98" y2="158"/></g>
+          <rect id="tyreFL" x="12" y="30" width="16" height="30" rx="4"/><rect id="tyreFR" x="92" y="30" width="16" height="30" rx="4"/>
+          <rect id="tyreRL" x="8" y="140" width="20" height="36" rx="4"/><rect id="tyreRR" x="92" y="140" width="20" height="36" rx="4"/>
+          <g id="dmgFloor"><rect x="32" y="82" width="14" height="62" rx="5"/><rect x="74" y="82" width="14" height="62" rx="5"/></g>
+          <polygon id="dmgChassis" points="54,16 66,16 71,70 74,150 67,182 53,182 46,150 49,70"/>
+          <rect id="dmgWingF" x="18" y="6" width="84" height="10" rx="2"/>
+          <rect x="30" y="184" width="60" height="10" rx="2" fill="#3a3a42"/>
+        </svg>
+        <div id="damageList"></div>
+      </div>
       <h2 style="margin-top:16px">Corners ahead</h2>
       <table class="table"><thead><tr><th>Window</th><th class="num">Input</th><th class="num">Radius it reports</th><th class="num">Real tightest</th></tr></thead><tbody id="sight"></tbody></table>
       <h2 style="margin-top:16px">Latest timed run</h2>
