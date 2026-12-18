@@ -223,7 +223,7 @@ const replay = {
     } else this.race = new Race(tr, 1, 1, rc, {genes: [genes], seed: 1, names: ['driver'], timing: true});
     this.acts = new Float32Array(this.race.n * N_ACT);
     this.prevAll = null;
-    Object.assign(this, {acc: 0, tick: 0, doneAt: 0, prev: null, updates: st.updates, hits: [], trail: [], accel: 0, learnerStuck: false});
+    Object.assign(this, {acc: 0, tick: 0, doneAt: 0, prev: null, updates: st.updates, hits: [], carHits: [], trail: [], accel: 0, learnerStuck: false});
     observe(this.race, this.seenNow); this.seenBefore.set(this.seenNow);
     this.view.setTrack(tr);
   },
@@ -245,12 +245,23 @@ const replay = {
       for (let j = 0; j < N_ACT; j++) this.out[j] = Math.max(-1, Math.min(1, d.a[j]));
       this.acts.set(this.out, 0);
     }
-    const before = c.wallImpact[0];
+    const before = c.wallImpact[0], contactBefore = r.contact[0], faultBefore = r.atFault[0];
     r.step(this.acts);
     // a practice race episode ends as in training: the run's driver stuck (its own, shorter rule) or out
     if (this.env && n > 1 && (c.dnf[0] || (c.active[0] && r.t - r.bestProgressT[0] > r.cfg.stuckTimeout))) { r.done = true; this.learnerStuck = !c.dnf[0]; }
     // a wall hit: the simulation adds up impact speed above 2.5 m/s (walls() in physics.js)
     if (c.wallImpact[0] > before) this.hits.push({x: c.x[0], y: c.y[0], v: c.wallImpact[0] - before + 2.5, t: r.t});
+    // a hit with another car: the race adds up the impact speed of every contact (race.js contact, atFault);
+    // contacts with the same car less than 0.6 s apart are one hit
+    const dc = r.contact[0] - contactBefore;
+    if (dc > 0.5) {
+      let j = -1, dj = Infinity;
+      for (let i = 1; i < n; i++) { const d = Math.hypot(c.x[i] - c.x[0], c.y[i] - c.y[0]); if (d < dj) { dj = d; j = i; } }
+      const last = this.carHits.at(-1), fault = r.atFault[0] - faultBefore;
+      // one hit: its hardest impact (a step's contact can add several small ones), fault summed for the share
+      if (last && last.j === j && r.t - last.end < 0.6) { last.v = Math.max(last.v, dc); last.sum += dc; last.fault += fault; last.end = r.t; }
+      else this.carHits.push({car: true, j, with: r.names[j], x: c.x[0], y: c.y[0], v: dc, sum: dc, fault, t: r.t, end: r.t});
+    }
     // trajectory: position, speed and the change of speed (m/s², lightly smoothed against step-to-step jitter)
     const v = c.speed(0), last = this.trail.at(-1);
     if (last) this.accel += ((v - last.v) / STEP - this.accel) * 0.5;
@@ -449,19 +460,26 @@ function drawTrail(g, {s, ox, oy}) {
   g.restore();
 }
 
-// ---------------------------------------------------------------- wall hits
+// ---------------------------------------------------------------- hits (walls and other cars)
 // A mark where each wall hit happened, sized and coloured by impact speed (yellow up to 18 km/h, orange up to
 // 36, red above), and a ring round the car for a moment after each hit.
 const hitColor = v => v * 3.6 < 18 ? '#f2c14e' : v * 3.6 < 36 ? '#ff8a1f' : '#eb4b4b';
+// Wall hits are dots, hits with other cars diamonds (white edge: the stewards' rule blames this driver).
+// Size and colour from the impact speed: yellow under 18 km/h, orange under 36, red above.
 function drawHits(r, car) {
-  const view = replay.view, g = view.ctx, {s, ox, oy} = viewTransform(view), px = view.dpr / s, hits = replay.hits;
-  if (!hits.length) return;
+  const view = replay.view, g = view.ctx, {s, ox, oy} = viewTransform(view), px = view.dpr / s, hits = replay.hits, carHits = replay.carHits;
+  if (!hits.length && !carHits.length) return;
   g.save(); g.setTransform(s, 0, 0, -s, ox, oy);
   for (const h of hits) {
     g.beginPath(); g.arc(h.x, h.y, (3 + Math.min(9, h.v * 0.6)) * px, 0, 2 * Math.PI);
     g.fillStyle = hitColor(h.v) + 'b0'; g.fill(); g.lineWidth = 1.5 * px; g.strokeStyle = '#111'; g.stroke();
   }
-  const last = hits.at(-1), age = r.t - last.t;
+  for (const h of carHits) {
+    const q = (4 + Math.min(10, h.v * 0.6)) * px;
+    g.beginPath(); g.moveTo(h.x, h.y + q); g.lineTo(h.x + q, h.y); g.lineTo(h.x, h.y - q); g.lineTo(h.x - q, h.y); g.closePath();
+    g.fillStyle = hitColor(h.v) + 'c0'; g.fill(); g.lineWidth = (h.fault > h.sum / 2 ? 2 : 1.5) * px; g.strokeStyle = h.fault > h.sum / 2 ? '#f2f2f4' : '#111'; g.stroke();
+  }
+  const last = [hits.at(-1), carHits.at(-1)].filter(Boolean).sort((p, q) => q.t - p.t)[0], age = r.t - last.t;
   if (age < 1.2) {
     g.beginPath(); g.arc(car.x, car.y, (14 + 22 * age) * px, 0, 2 * Math.PI);
     g.lineWidth = 3 * px; g.strokeStyle = hitColor(last.v); g.globalAlpha = 1 - age / 1.2; g.stroke();
@@ -471,7 +489,12 @@ function drawHits(r, car) {
 function hitsText(r) {
   const hits = replay.hits;
   const hardest = hits.reduce((m, h) => Math.max(m, h.v), 0);
-  let t = hits.length ? `Wall hits: <b style="font-size:inherit">${hits.length}</b>, hardest ${(hardest * 3.6).toFixed(0)} km/h` : 'No wall hits';
+  let t = hits.length ? `Wall hits (dots): <b style="font-size:inherit">${hits.length}</b>, hardest ${(hardest * 3.6).toFixed(0)} km/h` : 'No wall hits';
+  if (r.n > 1) {
+    const ch = replay.carHits, mine = ch.filter(h => h.fault > h.sum / 2).length, top = ch.reduce((m, h) => h.v > m.v ? h : m, {v: 0});
+    t += ch.length ? ` · hits with other cars (diamonds): <b style="font-size:inherit">${ch.length}</b>, ${mine} this driver's fault (white edge), hardest ${(top.v * 3.6).toFixed(0)} km/h with ${esc(top.with)}`
+      : ' · no hits with other cars';
+  }
   if (r.cfg.damageScale > 0) t += ` · damage on${r.cfg.damageScale < 1 ? ` (${Math.round(100 * r.cfg.damageScale)}% of a race's)` : ''}`;
   else t += ' · damage off';
   return `<span class="small">${t}</span>`;
