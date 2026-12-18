@@ -82,6 +82,38 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
     </div>
   </section>
 
+  <!-- The app's Brain tab (web/js/tabs/brain.js), on the replay above: same markup, so the same code and styles. -->
+  <section id="brain" aria-label="Driver's view">
+    <h2 style="margin:18px 0 4px">Driver's view</h2>
+    <p class="muted small">The replay's driver, as the app's Brain tab shows it: what it senses, its network firing, and what it decides
+      (the network's own output, without the training noise). In a practice race, pick any car.</p>
+    <div class="pick driver-pick" role="group" aria-label="Driver"></div>
+    <section class="panel">
+      <div class="panel-head"><h2 class="brain-title"></h2><span class="label brain-net"></span></div>
+      <div class="cockpit">
+        <div>
+          <div class="see-wrap">
+            <canvas class="see" role="img" aria-label="The track ahead of the car as its inputs describe it, with the walls beside it and the nearest rivals"></canvas>
+            <div class="hud hud-who"><span class="team"></span><div><span class="num who-name"></span><small class="who-state"></small></div></div>
+            <div class="hud hud-out">
+              <div class="speed"><span class="num out-speed">0</span><small>km/h</small></div>
+              <div class="outs"></div>
+            </div>
+          </div>
+          <p class="caption" aria-live="polite"></p>
+        </div>
+        <div class="net-side">
+          <div class="net-wrap"><canvas class="net" role="img" aria-label="The network: inputs in groups, hidden layers, three outputs"></canvas><div class="tip net-tip"></div></div>
+          <div class="scale-row"><span>Neuron value</span><span>−</span><i></i><span>+</span><span style="flex:1"></span><span>Lines: the strongest pulls into each neuron right now</span></div>
+        </div>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="inTitle">
+      <div class="panel-head"><h2 id="inTitle">All inputs</h2><button class="btn btn-sm in-btn" aria-expanded="false">Show</button></div>
+      <div class="inputs" hidden></div>
+    </section>
+  </section>
+
   <section class="charts">
     <div>
       <label class="muted small"><input type="checkbox" id="smoothEval" checked> Smooth: median of the last 9 timed runs</label>
