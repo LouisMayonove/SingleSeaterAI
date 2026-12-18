@@ -7,8 +7,10 @@
 // line of the round's track, without noise. The measures are the distance it covers before it stops
 // and, once it completes laps, its lap times.
 
-import {PPO, PPO_DEFAULTS} from './ppo.js';
+import {PPO, PPO_DEFAULTS, MLP, RunningNorm} from './ppo.js';
 import {DriveEnv, ENV_DEFAULTS} from './env.js';
+import {PackEnv} from './pack.js';
+import {TRAINING_PARAMS, getParam, setParam, checkParam} from './params.js';
 import {trainRound, evaluate} from './rollout.js';
 import {OBS_SIZE, N_ACT} from '../brain.js';
 import {Rng} from '../rng.js';
@@ -28,18 +30,42 @@ export function teamsConfig(over = {}) {
     // no damage, the wall cost above. Phase 2 from round damageFrom: damage rises from none to `damage`
     // (1 = a race's) over rampRounds rounds, and the wall cost with it from env.wallCost to `wallCost`
     // (experiments of 18 December: with damage, a wall cost of 1.0 halves wall contact and retirements
-    // fall). The timed runs use the same damage as that round's practice. Phase 3 (practice races) is to come.
-    preseason: {damageFrom: 1500, rampRounds: 200, damage: 1, wallCost: 1.0},
+    // fall). The timed runs use the same damage as that round's practice.
+    // Phase 3 from round racesFrom: practice races. A share raceShare of each team's practice cars race
+    // `cars` cars at a time against the other teams' latest drivers (no noise), with collisions, dirty air
+    // and the round's damage: standing starts on the grid (gridShare) or all cars scattered within `spread` m
+    // and moving. Contact costs contactCost per m/s (only contact the team's car caused, with
+    // contactFaultOnly); stopping costs stopCost. A share grassShare of the practice starts away from the
+    // line begin on the run-off beside the track, to learn to rejoin. Settings from the phase-3 experiments
+    // of 18 December (docs/status.md): racing a quarter of the time and grass starts keep the most of the
+    // drivers' solo driving. The timed run stays alone.
+    preseason: {damageFrom: 1500, rampRounds: 200, damage: 1, wallCost: 1.0,
+      racesFrom: 3000, raceShare: 0.25, cars: 5, gridShare: 0.5, spread: 150, contactCost: 1, contactFaultOnly: true, stopCost: 10, grassShare: 0.4},
     ...over,
   };
 }
+const PRESEASON_DEFAULTS = teamsConfig().preseason;
 
-// The pre-season phase of a round and its settings: {phase, damage, wallCost, ramp (0..1)}.
+// The pre-season phase of a round and its settings: {phase, damage, wallCost, ramp (0..1), races (share of
+// the practice cars racing; 0 before phase 3)}. Damage and wall cost follow phase 2's ramp in phase 3 too.
 export function phaseAt(cfg, round) {
-  const p = cfg.preseason;
-  if (!p || round < p.damageFrom) return {phase: 1, damage: 0, wallCost: cfg.env.wallCost, ramp: 0};
-  const f = Math.min(1, (round - p.damageFrom) / Math.max(1, p.rampRounds));
-  return {phase: 2, damage: p.damage * f, wallCost: cfg.env.wallCost + (p.wallCost - cfg.env.wallCost) * f, ramp: f};
+  const p = {...PRESEASON_DEFAULTS, ...cfg.preseason};
+  const f = round < p.damageFrom ? 0 : Math.min(1, (round - p.damageFrom) / Math.max(1, p.rampRounds));
+  const damage = p.damage * f, wallCost = cfg.env.wallCost + (p.wallCost - cfg.env.wallCost) * f;
+  const races = round >= p.racesFrom && cfg.teams > 1 ? p.raceShare : 0;
+  const phase = round >= p.racesFrom ? 3 : round >= p.damageFrom ? 2 : 1;
+  return {phase, damage, wallCost, ramp: f, races};
+}
+
+// What a rival needs to drive (PackEnv's rivalAction): its policy network and input scaling, as plain
+// arrays for a worker; and back.
+function driverState(ppo) {
+  return {sizes: ppo.pi.sizes, pi: Float32Array.from(ppo.pi.p), mean: Float32Array.from(ppo.norm.mean), var: Float32Array.from(ppo.norm.var)};
+}
+function driverFrom(d) {
+  const pi = new MLP(d.sizes, null); pi.p.set(d.pi);
+  const norm = new RunningNorm(d.sizes[0]); norm.mean.set(d.mean); norm.var.set(d.var);
+  return {pi, norm, _x: new Float64Array(d.sizes[0])};
 }
 
 // A team's car: its own random setup; strategy genes stay neutral until strategy matters (pit stops).
@@ -65,17 +91,53 @@ export class TeamTrainer {
   trackFor(round) { return this.pool[round % this.pool.length]; }
   phase(round = this.round) { return phaseAt(this.cfg, round); }
 
-  // One job per team: its state goes to a worker, which trains it for a round and evaluates it.
+  // One job per team: its state goes to a worker, which trains it for a round and evaluates it. The team's
+  // learning settings come from the run's settings (the user may have changed them), its network sizes stay.
+  // In phase 3 every job also carries the other teams' drivers, its rivals in practice races.
   jobs() {
-    const track = this.trackFor(this.round), ph = this.phase(), env = {...this.cfg.env, damage: ph.damage, wallCost: ph.wallCost};
-    return this.teams.map(t => ({kind: 'team', team: t.id, round: this.round, ppo: t.ppo.state(), genes: Array.from(t.genes),
-      seed: t.envSeed + this.round, pool: this.pool, evalTrack: track, cfg: {envs: this.cfg.envs, steps: this.cfg.steps, env,
-        evalLaps: this.cfg.evalLaps, evalCap: this.cfg.evalCap, evalDamage: ph.damage}}));
+    const track = this.trackFor(this.round), ph = this.phase(), p = {...PRESEASON_DEFAULTS, ...this.cfg.preseason};
+    const env = {...this.cfg.env, damage: ph.damage, wallCost: ph.wallCost, ...(ph.races ? {grassShare: p.grassShare} : {})};
+    let drivers = null;
+    if (ph.races) {
+      // a team's weights for inputs it has never seen (rivals, dirty air) were never trained: cleared once,
+      // before its first practice race, so it starts by ignoring them (docs/status.md, phase 3)
+      for (const t of this.teams) if (!t.raced) { t.ppo.clearUnseenInputs(); t.raced = true; }
+      drivers = this.teams.map(t => ({team: t.id, genes: Array.from(t.genes), ...driverState(t.ppo)}));
+    }
+    const pack = ph.races ? {envShare: ph.races, cars: p.cars, gridShare: p.gridShare, spread: p.spread, contactCost: p.contactCost,
+      contactFaultOnly: p.contactFaultOnly, stopCost: p.stopCost} : null;
+    const {hidden, vfHidden, ...learn} = this.cfg.ppo;
+    return this.teams.map(t => {
+      const st = t.ppo.state();
+      return {kind: 'team', team: t.id, round: this.round, ppo: {...st, cfg: {...st.cfg, ...learn}}, genes: Array.from(t.genes),
+        seed: t.envSeed + this.round, pool: this.pool, evalTrack: track, cfg: {envs: this.cfg.envs, steps: this.cfg.steps, env, pack,
+          evalLaps: this.cfg.evalLaps, evalCap: this.cfg.evalCap, evalDamage: ph.damage},
+        rivals: drivers ? drivers.filter(d => d.team !== t.id) : null};
+    });
+  }
+
+  // Change training settings during a run: {path: value}, paths and limits as in params.js (TRAINING_PARAMS).
+  // Values are checked and kept within limits; each change is recorded with the round it applies from.
+  // Returns the changes made.
+  setParams(changes) {
+    const made = [];
+    for (const [path, value] of Object.entries(changes)) {
+      const P = PARAMS_BY_PATH[path];
+      if (!P) throw new Error(`unknown setting ${path}`);
+      if (P.fixed) throw new Error(`${P.label} is set when starting a new run`);
+      const v = checkParam(P, value), from = getParam(this.cfg, path);
+      if (v === from) continue;
+      setParam(this.cfg, path, v);
+      made.push({round: this.round, path, from, to: v});
+    }
+    (this.changes ??= []).push(...made);
+    return made;
   }
 
   complete(results, seconds = 0) {
     const track = this.trackFor(this.round), ph = this.phase();
     const rec = {round: this.round, track, seconds: +seconds.toFixed(1), phase: ph.phase, damage: +ph.damage.toFixed(3), teams: []};
+    if (ph.races) rec.races = ph.races;
     for (const r of results) {
       const t = this.teams[r.team];
       t.ppo = PPO.fromState(r.ppo);
@@ -86,6 +148,7 @@ export class TeamTrainer {
       if (best !== null && !(prev.lap <= best)) { row.lapRecord = {lap: best, prev: prev.lap ?? null}; t.records[track] = {...prev, lap: best}; }
       if (!(prev.dist >= ev.dist)) t.records[track] = {...(t.records[track] || prev), dist: ev.dist};
       if (best !== null && !t.firstLap) { t.firstLap = {round: this.round, track, lap: best}; row.firstLap = true; }
+      if (r.race) row.race = r.race;
       rec.teams[r.team] = row;
     }
     this.history.push(rec);
@@ -96,29 +159,44 @@ export class TeamTrainer {
   // ---------------- persistence
   state() {
     return {kind: 'ppo-teams', version: 1, cfg: this.cfg, pool: this.pool, round: this.round, rng: this.rng.state(), history: this.history,
+      changes: this.changes ?? [],
       teams: this.teams.map(t => ({id: t.id, genes: Array.from(t.genes), ppo: t.ppo.state(), envSeed: t.envSeed, decisions: t.decisions,
-        episodes: t.episodes, records: t.records, firstLap: t.firstLap ?? null}))};
+        episodes: t.episodes, records: t.records, firstLap: t.firstLap ?? null, raced: !!t.raced}))};
   }
   static fromState(s) {
     if (s?.kind !== 'ppo-teams' || s.teams?.some(t => t.ppo.obsSize !== OBS_SIZE || t.ppo.actSize !== N_ACT))
       throw new Error('This run was made by an older version of the app and cannot be loaded.');
     const tt = Object.create(TeamTrainer.prototype);
     // runs saved before the pre-season existed get its default settings (they enter phase 2 at its round)
-    Object.assign(tt, {cfg: {...s.cfg, preseason: s.cfg.preseason ?? teamsConfig().preseason}, pool: s.pool, round: s.round, history: s.history, rng: Rng.fromState(s.rng)});
+    Object.assign(tt, {cfg: {...s.cfg, preseason: {...PRESEASON_DEFAULTS, ...s.cfg.preseason}}, pool: s.pool, round: s.round, history: s.history,
+      changes: s.changes ?? [], rng: Rng.fromState(s.rng)});
     tt.teams = s.teams.map(t => ({...t, genes: Float32Array.from(t.genes), ppo: PPO.fromState(t.ppo), firstLap: t.firstLap ?? undefined}));
     return tt;
   }
 }
 
-// Worker side: train one team for a round and evaluate it.
+// Worker side: train one team for a round and evaluate it. In phase 3 a share of its practice cars race
+// the other teams' drivers (PackEnv); their episodes are summed up in `race`.
 export function runTeamJob(job, getTrack) {
   const ppo = PPO.fromState(job.ppo), rng = new Rng(job.seed), genes = Float32Array.from(job.genes);
-  const tracks = job.pool.map(k => getTrack(k));
-  const envs = Array.from({length: job.cfg.envs}, () => new DriveEnv(tracks, rng, job.cfg.env, genes));
+  const tracks = job.pool.map(k => getTrack(k)), pack = job.cfg.pack;
+  const rivals = pack && job.rivals?.length ? job.rivals.map(d => ({ppo: driverFrom(d), genes: Float32Array.from(d.genes), team: d.team})) : [];
+  const nPack = rivals.length ? Math.round(job.cfg.envs * pack.envShare) : 0, raceEps = [];
+  const envs = Array.from({length: job.cfg.envs}, (_, e) => {
+    if (e >= nPack) return new DriveEnv(tracks, rng, job.cfg.env, genes);
+    const pe = new PackEnv(tracks, rng, {...job.cfg.env, ...pack}, genes, rivals);
+    pe.sink = raceEps;
+    return pe;
+  });
   const train = trainRound(ppo, envs, job.cfg.steps);
+  const mean = k => raceEps.length ? +(raceEps.reduce((s, e) => s + +e[k], 0) / raceEps.length).toFixed(3) : null;
+  const race = nPack ? {episodes: raceEps.length, out: mean('failed'), retired: mean('retired'), contact: mean('contact'), atFault: mean('atFault'), dist: mean('dist')} : null;
   const ev = evaluate(ppo, getTrack(job.evalTrack), genes, {laps: job.cfg.evalLaps, timeCap: job.cfg.evalCap,
     stuckTimeout: job.cfg.env.stuckTimeout, repeat: job.cfg.env.repeat || 1, damage: job.cfg.evalDamage || 0});
-  return {kind: 'team', team: job.team, ppo: ppo.state(), train, eval: ev};
+  return {kind: 'team', team: job.team, ppo: ppo.state(), train, eval: ev, race};
 }
 
 export const N_TEAM_GENES = N_GENES;
+
+// training settings the user can change (params.js), by path
+const PARAMS_BY_PATH = Object.fromEntries(TRAINING_PARAMS.map(P => [P.path, P]));
