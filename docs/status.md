@@ -39,8 +39,10 @@ line, corners tighter than 15 m), wall cost 0.3, 32-32 networks.
    the trained drivers and for the imitation copy alike.
 3. **Wall contact on narrow tracks** stays high (Baku and `gen:1008` laps: wall 110–230). Training has
    no damage, so in a race with damage these drivers would retire.
-4. **Not checked in the browser:** every result is from `ppo-drive.mjs`. The app's 10-team training
-   has not been run on the final code.
+4. **The browser app matches:** run on the final code in Firefox (15 threads, 18 December), the
+   10-team training did about 21 rounds a minute with no console errors; first lap at round 30, 8 of
+   10 teams lapping Baku by round 63. So the app's teams reach 600 updates each after about 30
+   minutes and 3,000 after about 2.5 hours.
 
 ## Setting up on another computer
 
@@ -407,17 +409,15 @@ In order of priority:
 3. **Sliding and near-wall starts.** Practice starts never begin sliding, rotating, above the speed
    limit or near a wall, so recovering from a mistake is only learned from the driver's own mistakes.
    Laps are decided by small errors in a few places (imitation check), so recovery practice may help.
-4. **Run the app's 10-team training in the browser** on the final code, to check it matches the
-   experiments.
-5. **Decide on the track pool for the app:** adding mirrored and reversed circuits costs nothing and
+4. **Decide on the track pool for the app:** adding mirrored and reversed circuits costs nothing and
    made Monaco more even, but the overall gain is not proven. Worth including in the 8–10-seed
    comparison of point 1.
-6. **Wall contact and damage**: before racing, drivers must finish without hitting walls; switch
+5. **Wall contact and damage**: before racing, drivers must finish without hitting walls; switch
    damage on gradually during training once laps are reliable.
-7. **Curriculum by track difficulty** (one track first, then harder ones, keeping the earlier ones in
+6. **Curriculum by track difficulty** (one track first, then harder ones, keeping the earlier ones in
    practice): proposed, not built.
-8. Smaller items, unchanged: steering sawing on straights, track limits (running wide on tarmac
+7. Smaller items, unchanged: steering sawing on straights, track limits (running wide on tarmac
    run-off on purpose), rivals picked by distance along the track before racing with traffic,
    asymmetric track edges (the OSM sides give asymmetric walls, but the track edges are still
    symmetric about the centreline).
-9. **Later:** traffic, races, a league with Elo ratings, a settings panel in the app.
+8. **Later:** traffic, races, a league with Elo ratings, a settings panel in the app.
