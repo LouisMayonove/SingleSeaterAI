@@ -273,7 +273,7 @@ function drawSight(r, pose) {
       const at = off => W(p.f + p.nf * sg * off, p.l + p.nl * sg * off), seg = (a, z, col, w) => {
         const [x1, y1] = at(a), [x2, y2] = at(z); g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
       };
-      seg(0, edge, '#7fd6a8', 2.5 * px);
+      seg(0, edge, '#8fd3ff', 2.5 * px);
       seg(edge, wall, RUNOFF_COLORS[Math.round(surf * 2)], 4 * px);
       const [cx1, cy1] = W(p.f + p.nf * sg * wall - p.nl * 3, p.l + p.nl * sg * wall + p.nf * 3), [cx2, cy2] = W(p.f + p.nf * sg * wall + p.nl * 3, p.l + p.nl * sg * wall - p.nf * 3);
       g.strokeStyle = '#9aa3ad'; g.lineWidth = 3 * px; g.beginPath(); g.moveTo(cx1, cy1); g.lineTo(cx2, cy2); g.stroke();
