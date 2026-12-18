@@ -24,7 +24,7 @@ line, corners tighter than 15 m), wall cost 0.3, 32-32 networks.
 | Free walls early (ramp) or a lower wall cost? | No: drivers keep a wall-bouncing style; the reward is not what stops them |
 | Bigger networks? | No: 64-64 is worse at twice the cost; 32-32 is enough (imitation check) |
 | Are the inputs enough for a clean lap? | Yes: a 32-32 copy of the test driver lapped Monaco and Spa cleanly, though not reliably |
-| Does longer training help? | Yes: by 3,000 updates 4 of 5 drivers lap Monaco reliably and 6–12 s faster; lap times flatten around 2,000 |
+| Does longer training help? | Yes: by 3,000 updates 4 of 5 drivers lap Monaco reliably, and laps are 10–16 s faster (median first lap, Monaco 100 → 89 s); lap times flatten around 2,000 |
 | Mirrored and reversed circuits? | About as good overall as generated tracks; less wall contact and every seed gets round Monaco sometimes. No clear winner |
 | Do drivers handle circuits they never trained on? | Baku yes (95–98 of 100); Zandvoort partly (62–81) |
 
