@@ -7,6 +7,7 @@
 // exported to / imported from a file.
 
 import {TeamTrainer, teamsConfig} from './rl/teams.js';
+import {applyParams} from './rl/params.js';
 import {status as runStatus, tiles as runTiles, teamRows, records, timeline, diagnostics, fmtLap, fmtKm, teamName} from './rl/report.js';
 import {setCircuits, withTum, getTrack, defaultPool, circuitList} from './tracks.js';
 import {WorkerPool} from './pool.js';
@@ -21,6 +22,7 @@ import * as tracksTab from './tabs/tracks.js';
 import * as physicsTab from './tabs/physics.js';
 import * as brainTab from './tabs/brain.js';
 import * as welcomeTab from './tabs/welcome.js';
+import {initSettings, changedParams, fmtParam, byPath} from './tabs/settings.js';
 
 const $ = id => document.getElementById(id);
 const STEP = 0.05;                                 // simulated seconds per control step
@@ -31,6 +33,7 @@ const ICON = {
 
 let circuits, trainer, pool = null;
 let running = false;
+let settings = null;                                // the training settings dialog (tabs/settings.js)
 const ui = {};
 const tabs = {};
 let driver = null, wantDriver = false;      // the driver's view (tabs/brain.js), a camera mode of the Train tab
@@ -82,9 +85,10 @@ function renderTimeline() {
   }).join('');
 }
 
-function newTrainer(choice) {
+// a new run: teams and the settings carried over ({path: value}, params.js) on top of the defaults
+function newTrainer(choice, params = {}) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0] % 1e9;
-  return new TeamTrainer(teamsConfig({seed, poolChoice: choice}), poolFor(choice));
+  return new TeamTrainer(applyParams(teamsConfig({seed, poolChoice: choice}), params), poolFor(choice));
 }
 const newRunText = t => `New run: ${t.teams.length} teams, each with an untrained driver and its own random car setup.`;
 
@@ -97,7 +101,7 @@ async function trainLoop() {
   while (running) {
     const jobs = trainer.jobs(), t0 = performance.now(), round = trainer.round;
     const ph = trainer.phase(round);
-    const what = `Pre-season phase ${ph.phase}${ph.phase === 2 ? ` (damage ${Math.round(100 * ph.damage)}%)` : ''}: practise, learn, then timed run on ${trackName(trainer.trackFor(round))}`;
+    const what = `Pre-season phase ${ph.phase}${ph.phase === 2 ? ` (damage ${Math.round(100 * ph.damage)}%)` : ph.phase === 3 ? ` (practice races, damage ${Math.round(100 * ph.damage)}%)` : ''}: practise, learn, then timed run on ${trackName(trainer.trackFor(round))}`;
     ui.roundNum.textContent = round + 1;                 // rounds are shown counting from 1: this is the one under way
     setProgress(0, jobs.length, what);
     let results;
@@ -149,12 +153,17 @@ function refreshStats() {
   ui.kpis.innerHTML = `<div class="kpi-main"><div class="label">${esc(key.k)}</div><div class="big"><span class="num">${esc(kv)}</span>${kof ? `<span class="of">of ${esc(kof)}</span>` : ''}</div><div class="sub">${esc(key.d)}</div></div>`
     + `<div class="kpi-grid">${rest.map(t => `<div><span class="label">${esc(t.k)}</span><span class="num">${esc(t.v)}</span><span class="sub">${esc(t.d)}</span></div>`).join('')}</div>`;
 
+  ui.lapChart.yMax = n;
+  const nc = Object.keys(changedParams(trainer.cfg)).length;
+  ui.settingsSub.textContent = nc ? `${nc} changed from the defaults` : 'Learning, practice, phases';
+  fillCfg();
+  settings?.refresh();
   renderPhase();
   renderGuide();
   renderTimeline();
   renderTables();
   const med = a => { const q = [...a].sort((x, y) => x - y); return q[q.length >> 1]; };
-  const note = r => trackName(r.track) + ((r.phase ?? 1) === 2 ? ` · damage ${Math.round(100 * (r.damage ?? 0))}%` : '');
+  const note = r => trackName(r.track) + ((r.phase ?? 1) === 3 ? ' · practice races' : '') + ((r.phase ?? 1) >= 2 ? ` · damage ${Math.round(100 * (r.damage ?? 0))}%` : '');
   const dist = h.map(r => {
     const L = trackLen(r.track), d = r.teams.map(x => Math.max(0, x.dist) / L);      // share of a lap
     return {x: r.round + 1, a: Math.max(...d), b: med(d), note: note(r)};
@@ -169,6 +178,15 @@ function refreshStats() {
   ui.lapChart.setFinding(ll ? `<b>${ll.a} of ${n}</b> teams completed a lap in round ${ll.x}, on ${esc(ll.note)}.` : '');
 }
 
+// Text that quotes the run's settings (How training works, the welcome screen): [data-cfg] spans.
+function fillCfg() {
+  const c = trainer.cfg, n = c.teams, words = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+  const decide = 20 / (c.env.repeat || 1), share = v => v === 0.25 ? 'A quarter' : v === 0.5 ? 'Half' : `${Math.round(100 * v)}%`;
+  const v = {teams: words[n] ?? n, envs: c.envs, secs: Math.round(c.steps / decide), decisions: (c.envs * c.steps).toLocaleString(), decide,
+    startLine: share(c.env.startLineShare), stuck: c.env.stuckTimeout, laps: c.evalLaps, lapsWord: c.evalLaps === 1 ? 'lap' : 'laps'};
+  for (const el of document.querySelectorAll('[data-cfg]')) el.textContent = v[el.dataset.cfg] ?? el.textContent;
+}
+
 // The pre-season stepper in the status strip: the phase of the next round (runs saved before the
 // phases existed have no phase in their history and read as phase 1).
 function renderPhase() {
@@ -180,7 +198,10 @@ function renderPhase() {
   }
   const p2 = ui.phases.children[1].querySelector('span');
   p2.innerHTML = ph.phase === 2 && ph.ramp < 1 ? `Damage <span class="dmg">${Math.round(100 * ph.damage)}%</span>` : 'Damage';
-  ui.phases.title = ph.phase === 1 && from != null ? `Phase 2 from round ${(from + 1).toLocaleString()}, then damage rises over ${trainer.cfg.preseason.rampRounds} rounds` : '';
+  const pre = trainer.cfg.preseason;
+  ui.phases.title = ph.phase === 1 && from != null ? `Phase 2 from round ${(from + 1).toLocaleString()}, then damage rises over ${pre.rampRounds} rounds`
+    : ph.phase === 2 && pre?.racesFrom != null ? `Phase 3, practice races, from round ${(pre.racesFrom + 1).toLocaleString()}`
+    : ph.phase === 3 ? `${Math.round(100 * ph.races)}% of each team's practice cars race the other teams' drivers` : '';
 }
 
 // What a newcomer needs before the first laps: an overlay on the stage until a round has been timed,
@@ -193,7 +214,7 @@ function renderGuide() {
   if (!h.length) {
     ui.seTitle.textContent = running ? 'Round 1 under way' : 'Nothing timed yet';
     ui.seText.textContent = running
-      ? 'Every team is practising, then learning. When all ten have driven their timed run, it replays here, ranked on the timing board.'
+      ? `Every team is practising, then learning. When all ${n === 10 ? 'ten' : n} have driven their timed run, it replays here, ranked on the timing board.`
       : 'Press Start training. Each round, every team practises, learns, then drives a timed run from the start line. It replays here, ranked on the timing board.';
   }
   let text = '';
@@ -213,7 +234,7 @@ function phaseBands(h) {
     if (b && b.phase === p) b.to = x; else out.push({phase: p, from: x, to: x});
   }
   if (out.length < 2) return [];
-  return out.map(b => ({from: b.from, to: b.to, alt: b.phase === 2, label: b.phase === 2 ? 'Phase 2 · damage' : `Phase ${b.phase}`}));
+  return out.map(b => ({from: b.from, to: b.to, alt: b.phase === 2, label: ['', 'Phase 1', 'Phase 2 · damage', 'Phase 3 · races'][b.phase] ?? `Phase ${b.phase}`}));
 }
 
 function renderTables() {
@@ -223,11 +244,14 @@ function renderTables() {
   ui.records.innerHTML = rows.length ? `<thead><tr><th>Track</th><th class="num">Record</th><th>Team</th><th class="num">Round</th></tr></thead><tbody>${rows.map(([k, r]) =>
     `<tr><td>${esc(trackName(k))}</td><td class="num" style="color:var(--purple)">${fmtLap(r.lap)}</td>${teamCell(r.team)}<td class="num muted">${r.round + 1}</td></tr>`).join('')}</tbody>`
     : '<tbody><tr class="empty-row"><td>No lap completed yet. A lap time is recorded the first time a team\'s driver gets round in its timed run.</td></tr></tbody>';
+  const lastRace = trainer.history.findLast(r => r.races);
+  const raceCell = k => { const x = lastRace?.teams[k]?.race; return x ? `<td class="num">${Math.round(100 * x.out)}% out · ${x.atFault.toFixed(1)} m/s</td>` : '<td class="num muted">–</td>'; };
+  const raceHead = lastRace ? `<th class="num" title="Its practice races in round ${lastRace.round + 1}: share of them it did not finish (stopped, crashed out or retired), then the car contact it caused, in m/s of impact per race">Practice races</th>` : '';
   ui.teams.innerHTML = `<thead><tr><th>Team</th><th class="num" title="Front / rear wing angle of the team's car">Wings F / R</th><th class="num" title="Simulated driving the team has practised">Practice</th>
-    <th class="num" title="Random variation on steering / pedal / reverse while practising: it shrinks as the driver gets sure of itself">Exploration</th><th class="num">Last timed run</th><th>First lap</th><th class="num">Records</th></tr></thead><tbody>${teamRows(trainer).map(r =>
+    <th class="num" title="Random variation on steering / pedal / reverse while practising: it shrinks as the driver gets sure of itself">Exploration</th><th class="num">Last timed run</th><th>First lap</th><th class="num">Records</th>${raceHead}</tr></thead><tbody>${teamRows(trainer).map((r, k) =>
     `<tr>${teamCell(r.team)}<td class="num">${Math.round(100 * r.front)}/${Math.round(100 * r.rear)}</td>
     <td class="num">${r.hours.toFixed(1)} h</td><td class="num">${r.noise.map(v => v.toFixed(2)).join(' / ')}</td><td class="num">${esc(r.now)}</td>
-    <td>${r.firstLap ? `Round ${r.firstLap.round + 1}, ${esc(trackName(r.firstLap.track))}` : '<span class="muted">Not yet</span>'}</td><td class="num">${r.records}</td></tr>`).join('')}</tbody>`;
+    <td>${r.firstLap ? `Round ${r.firstLap.round + 1}, ${esc(trackName(r.firstLap.track))}` : '<span class="muted">Not yet</span>'}</td><td class="num">${r.records}</td>${lastRace ? raceCell(k) : ''}</tr>`).join('')}</tbody>`;
 }
 
 function updateControls() {
@@ -398,7 +422,7 @@ async function boot() {
   for (const id of ['log', 'progressText', 'progressCount', 'segments', 'roundNum', 'headline', 'trendBadge', 'statusRound', 'lights', 'lappedNum', 'kpis', 'records', 'teams',
     'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'exportName', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'towerClock',
     'towerFoot', 'showTitle', 'showSub', 'carCard', 'ccPos', 'ccTeam', 'ccName', 'ccState', 'ccSpeed', 'ccBrain', 'details', 'detailsBtn', 'detailsPhone', 'runBtn', 'runMenu',
-    'infoBtn', 'infoPop', 'newRun', 'nrTracks', 'nrText', 'phases', 'stageEmpty', 'seTitle', 'seText', 'expect', 'driverView']) ui[id] = $(id);
+    'infoBtn', 'infoPop', 'newRun', 'nrTracks', 'nrText', 'phases', 'stageEmpty', 'seTitle', 'seText', 'expect', 'driverView', 'settingsBtn', 'settingsSub', 'settingsDlg', 'nrTeams', 'nrKeep', 'nrKeepRow', 'nrKeepText']) ui[id] = $(id);
   const tum = await fetch('tracks/tum-widths.json').then(r => r.ok ? r.json() : null).catch(() => null);
   circuits = withTum(await (await fetch('tracks/circuits.json')).json(), tum);
   setCircuits(circuits);
@@ -465,15 +489,27 @@ async function boot() {
     if (e.key === '+' || e.key === '=') zoomBy(1.5);
     else if (e.key === '-') zoomBy(1 / 1.5);
   });
+  settings = initSettings(ui.settingsDlg, {trainer: () => trainer, running: () => running, applied: async made => {
+    const from = made[0].round + 1 + (running ? 1 : 0);
+    log(`Settings changed from round ${from.toLocaleString()}: ${made.map(c => { const P = byPath[c.path]; return `${P.label} ${fmtParam(P, c.from)} → ${fmtParam(P, c.to)}`; }).join('; ')}.`);
+    if (!running) try { await saveRun(trainer.state()); } catch (err) { log('Could not save the run in this browser: ' + err.message, 'error'); }
+    refreshStats();
+  }});
+  ui.settingsBtn.onclick = () => { popup(ui.runBtn, ui.runMenu, false); settings.open(); };
+  ui.nrTeams.innerHTML = Array.from({length: 9}, (_, k) => `<option value="${k + 2}">${k + 2} teams</option>`).join('');
   ui.reset.onclick = () => {
     popup(ui.runBtn, ui.runMenu, false);
     ui.nrTracks.value = ui.trackChoice.value;
+    ui.nrTeams.value = trainer.cfg.teams;
+    const nc = Object.keys(changedParams(trainer.cfg)).length;
+    ui.nrKeepRow.hidden = !nc; ui.nrKeep.checked = true;
+    ui.nrKeepText.textContent = `Keep this run's ${nc} changed setting${nc > 1 ? 's' : ''}`;
     ui.nrText.textContent = `The current run (round ${trainer.round}) is discarded. Export it first from the Run menu if you want to keep it.`;
     ui.newRun.showModal();
   };
   ui.newRun.addEventListener('close', async () => {
     if (ui.newRun.returnValue !== 'ok' || running) return;
-    trainer = newTrainer(ui.nrTracks.value);
+    trainer = newTrainer(ui.nrTracks.value, {teams: +ui.nrTeams.value, ...(ui.nrKeep.checked && !ui.nrKeepRow.hidden ? changedParams(trainer.cfg) : {})});
     await saveRun(trainer.state());
     session.length = 0; log(newRunText(trainer));
     refreshStats(); updateControls(); newShow();

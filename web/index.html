@@ -68,7 +68,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
         <li class="part"><span class="label">Pre-season</span><span>One long training run on every track builds each team's driver</span></li>
         <li class="on" data-phase="1"><b>Getting round</b><span>Each driver practises alone, with no damage, until it can complete laps</span></li>
         <li class="on" data-phase="2"><b>Damage</b><span id="wlP2">Hitting a wall costs speed and can retire the car</span></li>
-        <li data-phase="3"><b>Practice races</b><span>Several cars on track together, from a grid</span></li>
+        <li class="on" data-phase="3"><b>Practice races</b><span id="wlP3">Part of each team's practice is spent racing the other teams' drivers: contact, dirty air and damage</span></li>
         <li class="part"><span class="label">Race weekends</span><span>A calendar of tracks; points from both races make a championship</span></li>
         <li><b>Practice</b><span>Each driver is tuned to that weekend's track</span></li>
         <li><b>Qualifying</b><span>Timed laps alone; the best lap sets the grid</span></li>
@@ -81,7 +81,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
     <div class="panel-head"><h2 id="wlRound">What happens in one training round</h2><span class="label">Then the next round, on the next track</span></div>
     <div class="panel-body">
       <ol class="wl-round">
-        <li><span class="num">1</span><b>Practise</b><span>Every team drives 32 cars from random points of random tracks, trying slightly different moves</span></li>
+        <li><span class="num">1</span><b>Practise</b><span>Every team drives <span data-cfg="envs">32</span> cars from random points of random tracks, trying slightly different moves</span></li>
         <li><span class="num">2</span><b>Learn</b><span>Its network is adjusted towards the moves that earned more: metres of progress, minus a cost for hitting walls</span></li>
         <li><span class="num">3</span><b>Timed run</b><span>The driver starts from the start line, at its best. This is what you watch live and what the charts plot</span></li>
       </ol>
@@ -119,6 +119,8 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <button class="btn" id="runBtn" aria-expanded="false" aria-controls="runMenu" aria-haspopup="menu">Run ▾</button>
     </div>
     <div class="menu" id="runMenu" role="menu" hidden>
+      <button role="menuitem" id="settingsBtn">Training settings…<small id="settingsSub">Learning, practice, phases</small></button>
+      <hr>
       <button role="menuitem" id="exportBtn">Export run<small id="exportName">Saves the run to a file</small></button>
       <button role="menuitem" id="importBtn">Import run…<small>Continue a run exported earlier</small></button>
       <input id="importFile" type="file" accept=".gz,.json,application/json,application/gzip" hidden>
@@ -136,7 +138,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
         <ol class="phases" id="phases" aria-label="Pre-season phase">
           <li data-phase="1" title="Phase 1: each team practises alone, with no damage, until it can get round the tracks"><b>P1</b><span>Getting round</span></li>
           <li data-phase="2" title="Phase 2: car damage rises from none to full over the first rounds of the phase, so contact with the wall costs speed and can retire the car"><b>P2</b><span>Damage</span></li>
-          <li data-phase="3" title="Phase 3: practice races, several cars on track together (to come)"><b>P3</b><span>Practice races</span></li>
+          <li data-phase="3" title="Phase 3: practice races. Part of each team's practice is spent racing the other teams' drivers, with contact, dirty air and damage"><b>P3</b><span>Practice races</span></li>
         </ol>
       </div>
       <p class="headline" id="headline" aria-live="polite"></p>
@@ -265,11 +267,11 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
     </section>
     <section class="panel" aria-labelledby="howTitle">
       <div class="panel-head"><h2 id="howTitle">How training works</h2></div>
-      <p class="steps-intro">Ten teams each start with an untrained driver (a neural network with random weights) and a random car setup. Each team learns only from its own driving, by reinforcement learning: no team copies another, and nothing shows them how to drive. Different teams can find different ways to be fast.</p>
+      <p class="steps-intro"><span data-cfg="teams">Ten</span> teams each start with an untrained driver (a neural network with random weights) and a random car setup. Each team learns only from its own driving, by reinforcement learning: no team copies another, and nothing shows them how to drive. Different teams can find different ways to be fast.</p>
       <div class="steps">
-        <div><h3><span class="num">1</span>Practise</h3><p>Every round, each team's driver practises on 32 cars at once, on random tracks, for about 26 s of driving each (8,192 decisions, 10 a second). A quarter start from the start line, standing. The rest start at a random point of the lap, or just before one of the tightest corners, mostly already moving at a random speed, line and angle, so the driver meets hard situations often. It tries small random variations of what it would normally do (the exploration noise). A car that makes no progress for 6 s is put back on track elsewhere.</p></div>
+        <div><h3><span class="num">1</span>Practise</h3><p>Every round, each team's driver practises on <span data-cfg="envs">32</span> cars at once, on random tracks, for about <span data-cfg="secs">26</span> s of driving each (<span data-cfg="decisions">8,192</span> decisions, <span data-cfg="decide">10</span> a second). <span data-cfg="startLine">A quarter</span> start from the start line, standing. The rest start at a random point of the lap, or just before one of the tightest corners, mostly already moving at a random speed, line and angle, so the driver meets hard situations often. It tries small random variations of what it would normally do (the exploration noise). A car that makes no progress for <span data-cfg="stuck">6</span> s is put back on track elsewhere. From pre-season phase 3, some of a team's practice cars race the other teams' latest drivers instead, with contact, dirty air and damage; touching another car costs reward. The timed run stays alone.</p></div>
         <div><h3><span class="num">2</span>Learn</h3><p>The reward is simple: metres of progress along the track, minus costs for hitting a wall, for crawling below 11 km/h and for getting stuck. A second network, the critic, learns how much reward to expect from each situation. The driver then makes the actions that turned out better than expected more likely, in small safe steps (PPO: proximal policy optimisation).</p></div>
-        <div><h3><span class="num">3</span>Timed run</h3><p>Then every team's driver is timed without any noise, alone from the start line of the round's track, for up to 2 laps. Its score is the distance it covers before it stops; once it gets round, its lap time. The best lap of every track is kept as the track record. Each round times on the next track of the rotation.</p></div>
+        <div><h3><span class="num">3</span>Timed run</h3><p>Then every team's driver is timed without any noise, alone from the start line of the round's track, for up to <span data-cfg="laps">2</span> <span data-cfg="lapsWord">laps</span>. Its score is the distance it covers before it stops; once it gets round, its lap time. The best lap of every track is kept as the track record. Each round times on the next track of the rotation.</p></div>
       </div>
     </section>
   </section>
@@ -359,11 +361,26 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
   <a href="#train" aria-current="page">Train</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a>
 </nav>
 
+<dialog id="settingsDlg" class="st-dlg" aria-labelledby="stTitle">
+  <div class="st-head">
+    <div><h2 id="stTitle">Training settings</h2><p class="st-note"></p></div>
+    <form method="dialog"><button class="btn btn-sm" aria-label="Close">Close</button></form>
+  </div>
+  <div class="st-body"></div>
+  <div class="st-foot">
+    <button type="button" class="btn st-defaults" title="Set every setting back to its default; nothing changes until you apply">All to defaults</button>
+    <span class="grow"></span>
+    <button type="button" class="btn btn-danger st-apply" disabled>Apply</button>
+  </div>
+</dialog>
+
 <dialog id="newRun" aria-labelledby="nrTitle">
   <form method="dialog">
     <h2 id="nrTitle">Start a new run?</h2>
     <p id="nrText">The current run is discarded. Export it first from the Run menu if you want to keep it.</p>
     <label><span class="label">Tracks</span><select id="nrTracks"></select></label>
+    <label><span class="label">Teams</span><select id="nrTeams"></select></label>
+    <label class="check nr-keep" id="nrKeepRow"><input type="checkbox" id="nrKeep" checked><span id="nrKeepText">Keep this run's changed settings</span></label>
     <div class="dialog-actions"><button class="btn" value="cancel">Cancel</button><button class="btn btn-danger" value="ok">Discard and start</button></div>
   </form>
 </dialog>

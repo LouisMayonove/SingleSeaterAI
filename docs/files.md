@@ -64,6 +64,7 @@ step: what is in `web/` is exactly what the browser runs.
 | `carview.js` | The setup lab's side view of the car: forces on the wings and drag to scale, and animated airflow |
 | `welcome.js` | Welcome screen shown on a first visit: what the app is, how the season is organised, the visitor's run on a track |
 | `brain.js` | The driver's view, a camera mode of the Train tab (also used by the experiment viewer): a team's driver live, what it sees, its network firing, its decision and every input |
+| `settings.js` | The Train tab's Training settings dialog (Run menu): every setting of `rl/params.js` with its explanation, marks for values that differ from the default, the run's record of changes; applied from the next round |
 | `colors.js` | Chart colours from the theme, the orange-grey-blue scale for activations and the speed-limit scale for maps |
 
 ## `tools/`: command-line helpers (Node.js)

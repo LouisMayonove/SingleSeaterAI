@@ -19,6 +19,13 @@ app keeps their form but shows what the engine has today:
   completed a lap. The timing tower shows distance or gap and best lap, not tyres (the timed run has
   no tyre wear). Details holds the timeline, the lap chart, the teams and records tables and how
   training works.
+* **Training settings** (Run menu, `tabs/settings.js`): grouped rows of label, one-line explanation,
+  slider and number box (shares in %, rounds counted from 1), a yellow edge on settings that differ from
+  the default with a "Default x" button, and the run's list of changes. Edits apply together from the next
+  round. The number of teams and whether to keep changed settings are chosen in New run.
+* **Pre-season phases**: phase 3 (practice races) is in the app; the stepper, chart bands, welcome
+  season and Physics tags (dirty air from `racesFrom`) follow the run's own settings. The teams table
+  gains a Practice races column (share not finished, contact caused) once a round has had races.
 * **Race map** (Train tab): drag to pan, scroll or pinch to zoom, double-click (or Whole track) for the
   whole circuit; dragging while following a car lets go of it and keeps the view where it is; clicking
   a car follows it (`TrackView.enablePanZoom`, `onDetach`, `onTap`).

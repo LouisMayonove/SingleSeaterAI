@@ -141,10 +141,10 @@ export function init(root, ctx) {
   const raceG = group('phRacing', 'Racing', 'Following other cars, and contact');
   addChart(raceG, 'wake', {title: 'Dirty air & slipstream', series: [{key: 'down', name: 'Downforce lost', color: SLOTS[0]}, {key: 'drag', name: 'Drag saved', color: SLOTS[1]}],
     xName: 'Gap', xFmt: v => v + ' m', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 0, finding: 'Following: <b>slower in corners</b>, <b>faster on straights</b>.',
-    note: `Directly behind another car: downforce lost in its dirty air and drag saved in its slipstream, against the gap. Dirty air also heats the tyres, up to ${Math.round(100 * WAKE_HEAT)}% faster right behind. Training drives each car alone for now: practice races (pre-season phase 3) will bring this in.`}, 'no', true).update(fixed.wake);
+    note: `Directly behind another car: downforce lost in its dirty air and drag saved in its slipstream, against the gap. Dirty air also heats the tyres, up to ${Math.round(100 * WAKE_HEAT)}% faster right behind. In training from pre-season phase 3, in practice races; the timed run stays alone.`}, 'damage').update(fixed.wake);
   const dmg = addChart(raceG, 'damage', {title: 'Damage', series: [{key: 'chassis', name: 'Chassis', color: SLOTS[0]}, {key: 'wing', name: 'Front wing', color: SLOTS[1]}, {key: 'floor', name: 'Floor', color: SLOTS[3]}, {key: 'susp', name: 'Suspension', color: SLOTS[2]}],
     xName: 'Impact', xFmt: v => v.toFixed(0) + ' km/h', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 0, yMax: 100, finding: 'Damage grows <b>fast with impact speed</b>.',
-    note: `Damage from one hit, against the speed into the wall or the other car. Which parts it reaches depends on where the car is hit: the front wing on the nose or a front wheel, the floor on the body, the suspension on a wheel, the chassis always. 100% chassis or suspension damage retires the car; a damaged wing or floor loses downforce. Hitting another car with a wheel can also puncture the tyre: the chance rises from 0 at ${fixed.puncture.from} km/h to ${fixed.puncture.max}% at ${fixed.puncture.full} km/h. In training, damage comes from wall hits only.`}, 'damage');
+    note: `Damage from one hit, against the speed into the wall or the other car. Which parts it reaches depends on where the car is hit: the front wing on the nose or a front wheel, the floor on the body, the suspension on a wheel, the chassis always. 100% chassis or suspension damage retires the car; a damaged wing or floor loses downforce. Hitting another car with a wheel can also puncture the tyre: the chance rises from 0 at ${fixed.puncture.from} km/h to ${fixed.puncture.max}% at ${fixed.puncture.full} km/h. In training, damage comes from wall hits from phase 2, and from car contact too in phase 3's practice races.`}, 'damage');
   dmg.update(fixed.damage);
 
   // ---------------- the setup-dependent charts
@@ -216,6 +216,8 @@ export function init(root, ctx) {
       const p = preseason();
       const tag = dmg.head.querySelector('.tag');
       tag.textContent = p ? `In training from round ${(p.damageFrom + 1).toLocaleString()}` : 'In training';
+      const wt = charts.wake.head.querySelector('.tag');
+      wt.textContent = p?.racesFrom != null ? `In training from round ${(p.racesFrom + 1).toLocaleString()}` : 'In training';
       refresh();
     },
     hide() { car.stop(); },

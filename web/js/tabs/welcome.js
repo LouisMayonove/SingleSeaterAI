@@ -52,6 +52,7 @@ export function init(root, ctx) {
         if (here) li.querySelector('b').insertAdjacentHTML('afterend', `<span class="you">Your run${t.round ? ` · after round ${t.round.toLocaleString()}` : ''}</span>`);
       }
       if (pre) $('#wlP2').textContent = `From round ${(pre.damageFrom + 1).toLocaleString()}, damage rises over ${pre.rampRounds} rounds: hitting a wall costs speed and can retire the car`;
+      if (pre?.racesFrom != null) $('#wlP3').textContent = `From round ${(pre.racesFrom + 1).toLocaleString()}, ${Math.round(100 * pre.raceShare)}% of each team's practice cars race ${pre.cars - 1} of the other teams' drivers: contact, dirty air and damage`;
       $('#wlGo span').textContent = t.round ? 'Back to training' : 'Go to training';
       requestAnimationFrame(() => picture(t));        // after the tab is visible, so the canvas has its size
     },
