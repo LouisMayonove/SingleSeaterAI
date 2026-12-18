@@ -35,7 +35,7 @@ export function init(root, ctx) {
         return {...car(tm.id, d % tr.length, 0, top.has(k) ? name(tm.id) : ''), out: !!r?.dnf}; });
       view.mode = 'fit'; view.view = null;
       view.draw(cars, {});
-      caption = `<b>${esc(ctx.trackName(key))}</b>Round ${last.round.toLocaleString()}: where each team's timed run ended`;
+      caption = `<b>${esc(ctx.trackName(key))}</b>Round ${(last.round + 1).toLocaleString()}: where each team's timed run ended`;
     }
     $('#wlCaption').innerHTML = caption;
   }
@@ -49,9 +49,9 @@ export function init(root, ctx) {
         const here = +li.dataset.phase === ph.phase;
         li.classList.toggle('here', here);
         li.querySelector('.you')?.remove();
-        if (here) li.querySelector('b').insertAdjacentHTML('afterend', `<span class="you">Your run${t.round ? ` · round ${t.round.toLocaleString()}` : ''}</span>`);
+        if (here) li.querySelector('b').insertAdjacentHTML('afterend', `<span class="you">Your run${t.round ? ` · after round ${t.round.toLocaleString()}` : ''}</span>`);
       }
-      if (pre) $('#wlP2').textContent = `From round ${pre.damageFrom.toLocaleString()}, damage rises over ${pre.rampRounds} rounds: hitting a wall costs speed and can retire the car`;
+      if (pre) $('#wlP2').textContent = `From round ${(pre.damageFrom + 1).toLocaleString()}, damage rises over ${pre.rampRounds} rounds: hitting a wall costs speed and can retire the car`;
       $('#wlGo span').textContent = t.round ? 'Back to training' : 'Go to training';
       requestAnimationFrame(() => picture(t));        // after the tab is visible, so the canvas has its size
     },

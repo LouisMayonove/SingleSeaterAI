@@ -1,6 +1,7 @@
 // The Train tab's plain-language readout of a team run: status headline, tiles, lap records, the
 // teams table, the timeline of milestones and a text summary to paste into an AI assistant.
-// Everything is read from the run's history, so it survives a reload.
+// Everything is read from the run's history, so it survives a reload. Rounds are 0-based in the data
+// and shown counting from 1 (round 1 is the first round played).
 
 import {TEAMS} from '../config.js';
 
@@ -37,7 +38,7 @@ export function status(tt, trackName, trackLen) {
   const L = trackLen(last.track), lapped = last.teams.filter(r => r.laps.length).length;
   const order = last.teams.map((r, t) => t).sort((a, b) => bestLap(last.teams[a]) - bestLap(last.teams[b]) || last.teams[b].dist - last.teams[a].dist);
   const top = order[0], tr = last.teams[top];
-  let headline = `Round ${last.round} on ${trackName(last.track)}: `;
+  let headline = `Round ${last.round + 1} on ${trackName(last.track)}: `;
   if (!lapped) headline += `no team completed a lap. Furthest: ${teamName(top)}, ${fmtKm(tr.dist)} (${Math.round(100 * tr.dist / L)}% of the lap) before ${tr.stuck ? 'it stopped' : 'time ran out'}.`;
   else headline += `${lapped} of ${n} teams completed ${lapped > 1 ? 'laps' : 'a lap'}. Fastest: ${teamName(top)}, ${fmtLap(bestLap(tr))}.`;
   // trend: median distance share over the last 10 rounds vs the 10 before
@@ -74,11 +75,11 @@ export function teamRows(tt) {
 // Milestones, newest first: first laps, track records, and (optionally) a line per round.
 export function timeline(tt, trackName, everyRound = false) {
   const out = [];
-  for (const t of tt.teams) if (t.firstLap) out.push({gen: t.firstLap.round, cls: 'good', text: `${teamName(t.id)} completed its first lap: ${trackName(t.firstLap.track)} in ${fmtLap(t.firstLap.lap)}.`});
-  for (const e of records(tt).events) out.push({gen: e.round, cls: 'share', text: `${trackName(e.track)} record: ${teamName(e.team)} ${fmtLap(e.lap)}${e.prev ? ` (was ${fmtLap(e.prev.lap)}, ${teamName(e.prev.team)})` : ''}.`});
+  for (const t of tt.teams) if (t.firstLap) out.push({gen: t.firstLap.round + 1, cls: 'good', text: `${teamName(t.id)} completed its first lap: ${trackName(t.firstLap.track)} in ${fmtLap(t.firstLap.lap)}.`});
+  for (const e of records(tt).events) out.push({gen: e.round + 1, cls: 'share', text: `${trackName(e.track)} record: ${teamName(e.team)} ${fmtLap(e.lap)}${e.prev ? ` (was ${fmtLap(e.prev.lap)}, ${teamName(e.prev.team)})` : ''}.`});
   if (everyRound) for (const h of tt.history) {
     const lapped = h.teams.filter(r => r.laps.length).length;
-    out.push({gen: h.round, cls: 'gen', text: `${trackName(h.track)}: furthest ${fmtKm(Math.max(...h.teams.map(r => r.dist)))}, ${lapped} team${lapped === 1 ? '' : 's'} lapped (${h.seconds} s).`});
+    out.push({gen: h.round + 1, cls: 'gen', text: `${trackName(h.track)}: furthest ${fmtKm(Math.max(...h.teams.map(r => r.dist)))}, ${lapped} team${lapped === 1 ? '' : 's'} lapped (${h.seconds} s).`});
   }
   return out;
 }
@@ -91,16 +92,16 @@ export function diagnostics(tt, trackName, trackLen) {
   lines.push(`tracks: ${tt.pool.join(', ')}`);
   lines.push('');
   lines.push('teams: name | front/rear wing | practice h | exploration std steer/pedal | firstLap');
-  for (const r of teamRows(tt)) lines.push(`  ${r.name} | ${(r.front * 100).toFixed(0)}/${(r.rear * 100).toFixed(0)} | ${r.hours.toFixed(1)} | ${r.noise.map(v => v.toFixed(2)).join('/')} | ${r.firstLap ? `round ${r.firstLap.round} ${r.firstLap.track} ${fmtLap(r.firstLap.lap)}` : '-'}`);
+  for (const r of teamRows(tt)) lines.push(`  ${r.name} | ${(r.front * 100).toFixed(0)}/${(r.rear * 100).toFixed(0)} | ${r.hours.toFixed(1)} | ${r.noise.map(v => v.toFixed(2)).join('/')} | ${r.firstLap ? `round ${r.firstLap.round + 1} ${r.firstLap.track} ${fmtLap(r.firstLap.lap)}` : '-'}`);
   lines.push('');
   lines.push('track records:');
-  for (const [k, r] of Object.entries(records(tt).rec)) lines.push(`  ${trackName(k)}: ${fmtLap(r.lap)} ${teamName(r.team)} (round ${r.round})`);
+  for (const [k, r] of Object.entries(records(tt).rec)) lines.push(`  ${trackName(k)}: ${fmtLap(r.lap)} ${teamName(r.team)} (round ${r.round + 1})`);
   lines.push('');
   lines.push('rounds (timed run from the start line, no noise; per team: distance m or best lap s, s = stopped; then training: mean episode distance, stuck share, KL):');
   const pick = h.length <= 60 ? h : [...h.slice(0, -40).filter(r => r.round % 10 === 0), ...h.slice(-40)];
   for (const r of pick) {
     const L = trackLen(r.track);
-    lines.push(`  r${r.round} ${r.track} (${(L / 1000).toFixed(2)} km): ` + r.teams.map(x => x.laps.length ? `${bestLap(x).toFixed(1)}s` : `${x.dist.toFixed(0)}${x.stuck ? 's' : ''}`).join(' ')
+    lines.push(`  r${r.round + 1} ${r.track} (${(L / 1000).toFixed(2)} km): ` + r.teams.map(x => x.laps.length ? `${bestLap(x).toFixed(1)}s` : `${x.dist.toFixed(0)}${x.stuck ? 's' : ''}`).join(' ')
       + ` | ep ${median(r.teams.map(x => x.epDist)).toFixed(0)} m, stuck ${(100 * median(r.teams.map(x => x.epStuck))).toFixed(0)}%, kl ${median(r.teams.map(x => x.kl)).toFixed(4)}`);
   }
   return lines.join('\n');

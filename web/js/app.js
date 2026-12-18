@@ -97,7 +97,7 @@ async function trainLoop() {
     const jobs = trainer.jobs(), t0 = performance.now(), round = trainer.round;
     const ph = trainer.phase(round);
     const what = `Pre-season phase ${ph.phase}${ph.phase === 2 ? ` (damage ${Math.round(100 * ph.damage)}%)` : ''}: practise, learn, then timed run on ${trackName(trainer.trackFor(round))}`;
-    ui.roundNum.textContent = round;
+    ui.roundNum.textContent = round + 1;                 // rounds are shown counting from 1: this is the one under way
     setProgress(0, jobs.length, what);
     let results;
     try {
@@ -112,7 +112,7 @@ async function trainLoop() {
     try { await saveRun(trainer.state()); } catch (err) { log('Could not save the run in this browser: ' + err.message, 'error'); }
     refreshStats();
   }
-  log(`Paused after round ${trainer.round - 1}. The run is saved in this browser.`);
+  log(`Paused after round ${trainer.round}. The run is saved in this browser.`);
   setProgress(0, 0, '');
   updateControls();
 }
@@ -134,7 +134,7 @@ function refreshStats() {
   ui.roundNum.textContent = trainer.round;
   ui.headline.textContent = s.headline;
   ui.trendBadge.querySelector('span').textContent = s.badge[0]; ui.trendBadge.className = 'flag-badge ' + s.badge[1];
-  ui.statusRound.textContent = h.length ? `After round ${h.at(-1).round}` : '';
+  ui.statusRound.textContent = h.length ? `After round ${h.at(-1).round + 1}` : '';
   ui.exportName.textContent = `singleseater-round${trainer.round}.json.gz`;
 
   // teams that have lapped: a light per team, green once it has
@@ -156,13 +156,13 @@ function refreshStats() {
   const note = r => trackName(r.track) + ((r.phase ?? 1) === 2 ? ` · damage ${Math.round(100 * (r.damage ?? 0))}%` : '');
   const dist = h.map(r => {
     const L = trackLen(r.track), d = r.teams.map(x => Math.max(0, x.dist) / L);      // share of a lap
-    return {x: r.round, a: Math.max(...d), b: med(d), note: note(r)};
+    return {x: r.round + 1, a: Math.max(...d), b: med(d), note: note(r)};
   });
   const bands = phaseBands(h);
   ui.distChart.update(dist, bands);
   const last = dist.at(-1);
   ui.distChart.setFinding(last ? `In round ${last.x} on ${esc(last.note)}, the median team covered <b>${pct(last.b)}</b> of a lap, the furthest <b>${pct(last.a)}</b>.` : '');
-  const laps = h.map(r => ({x: r.round, a: r.teams.filter(x => x.laps.length).length, note: note(r)}));
+  const laps = h.map(r => ({x: r.round + 1, a: r.teams.filter(x => x.laps.length).length, note: note(r)}));
   ui.lapChart.update(laps, bands);
   const ll = laps.at(-1);
   ui.lapChart.setFinding(ll ? `<b>${ll.a} of ${n}</b> teams completed a lap in round ${ll.x}, on ${esc(ll.note)}.` : '');
@@ -179,12 +179,13 @@ function renderPhase() {
   }
   const p2 = ui.phases.children[1].querySelector('span');
   p2.innerHTML = ph.phase === 2 && ph.ramp < 1 ? `Damage <span class="dmg">${Math.round(100 * ph.damage)}%</span>` : 'Damage';
-  ui.phases.title = ph.phase === 1 && from != null ? `Phase 1 until round ${from.toLocaleString()}, then damage rises over ${trainer.cfg.preseason.rampRounds} rounds` : '';
+  ui.phases.title = ph.phase === 1 && from != null ? `Phase 2 from round ${(from + 1).toLocaleString()}, then damage rises over ${trainer.cfg.preseason.rampRounds} rounds` : '';
 }
 
 // What a newcomer needs before the first laps: an overlay on the stage until a round has been timed,
 // and a line under the headline saying that crashing is normal until the first laps. The round
-// numbers are from the browser test in docs/status.md (first lap at round 30, 8 of 10 teams by 63).
+// numbers are from the browser test in docs/status.md (first lap at round 30, 8 of 10 teams by 63, counted
+// from 0 there; shown here from 1).
 function renderGuide() {
   const h = trainer.history, n = trainer.teams.length, lapped = trainer.teams.filter(t => t.firstLap).length;
   ui.stageEmpty.hidden = h.length > 0;
@@ -196,9 +197,9 @@ function renderGuide() {
   }
   let text = '';
   if (h.length && !lapped) text = trainer.round < 60
-    ? '<b>Normal for now:</b> untrained drivers crash or stop within the first corners, and get a little further round by round. In a test run the first lap came at round 30.'
-    : '<b>Slower than the test run</b> (first lap at round 30). Narrow, twisty tracks take longer; the distance chart shows whether drivers are still getting further.';
-  else if (lapped && lapped < n && trainer.round < 150) text = `<b>${lapped} of ${n} teams have lapped.</b> The others usually follow: in a test run 8 of 10 were lapping by round 63.`;
+    ? '<b>Normal for now:</b> untrained drivers crash or stop within the first corners, and get a little further round by round. In a test run the first lap came at round 31.'
+    : '<b>Slower than the test run</b> (first lap at round 31). Narrow, twisty tracks take longer; the distance chart shows whether drivers are still getting further.';
+  else if (lapped && lapped < n && trainer.round < 150) text = `<b>${lapped} of ${n} teams have lapped.</b> The others usually follow: in a test run 8 of 10 were lapping by round 64.`;
   ui.expect.innerHTML = text; ui.expect.hidden = !text;
 }
 
@@ -207,7 +208,8 @@ function phaseBands(h) {
   const out = [];
   for (const r of h) {
     const p = r.phase ?? 1, b = out.at(-1);
-    if (b && b.phase === p) b.to = r.round; else out.push({phase: p, from: r.round, to: r.round});
+    const x = r.round + 1;                                // the charts' x: rounds counted from 1
+    if (b && b.phase === p) b.to = x; else out.push({phase: p, from: x, to: x});
   }
   if (out.length < 2) return [];
   return out.map(b => ({from: b.from, to: b.to, alt: b.phase === 2, label: b.phase === 2 ? 'Phase 2 · damage' : `Phase ${b.phase}`}));
@@ -218,13 +220,13 @@ function renderTables() {
   const rows = Object.entries(rec).sort((a, b) => trackName(a[0]).localeCompare(trackName(b[0])));
   const teamCell = t => `<td class="team"><span class="tbar" style="background:${teamColor(t)}"></span>${esc(teamName(t))}</td>`;
   ui.records.innerHTML = rows.length ? `<thead><tr><th>Track</th><th class="num">Record</th><th>Team</th><th class="num">Round</th></tr></thead><tbody>${rows.map(([k, r]) =>
-    `<tr><td>${esc(trackName(k))}</td><td class="num" style="color:var(--purple)">${fmtLap(r.lap)}</td>${teamCell(r.team)}<td class="num muted">${r.round}</td></tr>`).join('')}</tbody>`
+    `<tr><td>${esc(trackName(k))}</td><td class="num" style="color:var(--purple)">${fmtLap(r.lap)}</td>${teamCell(r.team)}<td class="num muted">${r.round + 1}</td></tr>`).join('')}</tbody>`
     : '<tbody><tr class="empty-row"><td>No lap completed yet. A lap time is recorded the first time a team\'s driver gets round in its timed run.</td></tr></tbody>';
   ui.teams.innerHTML = `<thead><tr><th>Team</th><th class="num" title="Front / rear wing angle of the team's car">Wings F / R</th><th class="num" title="Simulated driving the team has practised">Practice</th>
     <th class="num" title="Random variation on steering / pedal / reverse while practising: it shrinks as the driver gets sure of itself">Exploration</th><th class="num">Last timed run</th><th>First lap</th><th class="num">Records</th></tr></thead><tbody>${teamRows(trainer).map(r =>
     `<tr>${teamCell(r.team)}<td class="num">${Math.round(100 * r.front)}/${Math.round(100 * r.rear)}</td>
     <td class="num">${r.hours.toFixed(1)} h</td><td class="num">${r.noise.map(v => v.toFixed(2)).join(' / ')}</td><td class="num">${esc(r.now)}</td>
-    <td>${r.firstLap ? `Round ${r.firstLap.round}, ${esc(trackName(r.firstLap.track))}` : '<span class="muted">Not yet</span>'}</td><td class="num">${r.records}</td></tr>`).join('')}</tbody>`;
+    <td>${r.firstLap ? `Round ${r.firstLap.round + 1}, ${esc(trackName(r.firstLap.track))}` : '<span class="muted">Not yet</span>'}</td><td class="num">${r.records}</td></tr>`).join('')}</tbody>`;
 }
 
 function updateControls() {
@@ -256,7 +258,7 @@ function newShow() {
   ui.view.setTrack(tr);
   ui.showTitle.textContent = trackName(key);
   ui.showSub.textContent = trainer.round === 0 ? 'Untrained drivers, one per team · alone on track, no exploration noise'
-    : `Every team's driver after round ${trainer.round - 1} · ${cfg.evalLaps} laps from the start line, alone, no noise${ph.damage ? ` · damage ${Math.round(100 * ph.damage)}%` : ''}`;
+    : `Round ${trainer.round}'s timed run · ${cfg.evalLaps} laps from the start line, alone, no noise${ph.damage ? ` · damage ${Math.round(100 * ph.damage)}%` : ''}`;
   ui.towerFoot.textContent = `Click a row to follow that car. A car with no progress for ${cfg.env.stuckTimeout} s is stopped: the distance it reached is its score.`;
 }
 
