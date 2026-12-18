@@ -198,7 +198,18 @@ details.how p + p { margin-top: 6px; }
 /* ---------------------------------------------------------------- Train: status */
 .status { position: relative; display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); align-items: center; }
 .status-text { flex: 1 1 420px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.status-tags { display: flex; align-items: center; gap: 12px; }
+.status-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+/* pre-season phase stepper: done phases dim, the current one lit, later ones outlined */
+.phases { display: flex; gap: 2px; margin: 0 0 0 auto; padding: 0; list-style: none; }
+.phases li { display: flex; align-items: baseline; gap: 6px; padding: 3px 9px; background: #1a1a20; color: var(--label); font: 600 11.5px var(--display); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.phases li:first-child { border-radius: 2px 0 0 2px; }
+.phases li:last-child { border-radius: 0 2px 2px 0; }
+.phases li b { font-weight: 700; color: var(--text-2); }
+.phases li.done { color: var(--label); opacity: .7; }
+.phases li.now { background: #2e2608; color: var(--yellow); }
+.phases li.now b { color: var(--yellow); }
+.phases li.later { opacity: .55; }
+.phases li .dmg { font-variant-numeric: tabular-nums; }
 .flag-badge { display: inline-flex; align-items: center; gap: 6px; font: 700 12.5px var(--display); font-stretch: 85%; letter-spacing: .1em; text-transform: uppercase; padding: 3px 9px 3px 7px; border-radius: 2px; background: #1f1f25; color: var(--text-2); }
 .flag-badge svg { flex: none; }
 .flag-badge.good { background: #0f2a18; color: var(--green); }
@@ -435,6 +446,8 @@ footer p { margin: 4px 0; }
   .details-phone { display: flex; }
   .headline { font-size: 16px; }
   .status-text { flex-basis: 100%; }
+  .phases { margin-left: 0; }
+  .phases li:not(.now) span { display: none; }
 
   .stage-head { position: static; padding: 10px var(--s3) 0; }
   .stage-title { background: none; margin: 0; padding: 0; }

@@ -147,20 +147,48 @@ function refreshStats() {
   ui.kpis.innerHTML = `<div class="kpi-main"><div class="label">${esc(key.k)}</div><div class="big"><span class="num">${esc(kv)}</span>${kof ? `<span class="of">of ${esc(kof)}</span>` : ''}</div><div class="sub">${esc(key.d)}</div></div>`
     + `<div class="kpi-grid">${rest.map(t => `<div><span class="label">${esc(t.k)}</span><span class="num">${esc(t.v)}</span><span class="sub">${esc(t.d)}</span></div>`).join('')}</div>`;
 
+  renderPhase();
   renderTimeline();
   renderTables();
   const med = a => { const q = [...a].sort((x, y) => x - y); return q[q.length >> 1]; };
+  const note = r => trackName(r.track) + ((r.phase ?? 1) === 2 ? ` · damage ${Math.round(100 * (r.damage ?? 0))}%` : '');
   const dist = h.map(r => {
     const L = trackLen(r.track), d = r.teams.map(x => Math.max(0, x.dist) / L);      // share of a lap
-    return {x: r.round, a: Math.max(...d), b: med(d), note: trackName(r.track)};
+    return {x: r.round, a: Math.max(...d), b: med(d), note: note(r)};
   });
-  ui.distChart.update(dist);
+  const bands = phaseBands(h);
+  ui.distChart.update(dist, bands);
   const last = dist.at(-1);
   ui.distChart.setFinding(last ? `In round ${last.x} on ${esc(last.note)}, the median team covered <b>${pct(last.b)}</b> of a lap, the furthest <b>${pct(last.a)}</b>.` : '');
-  const laps = h.map(r => ({x: r.round, a: r.teams.filter(x => x.laps.length).length, note: trackName(r.track)}));
-  ui.lapChart.update(laps);
+  const laps = h.map(r => ({x: r.round, a: r.teams.filter(x => x.laps.length).length, note: note(r)}));
+  ui.lapChart.update(laps, bands);
   const ll = laps.at(-1);
   ui.lapChart.setFinding(ll ? `<b>${ll.a} of ${n}</b> teams completed a lap in round ${ll.x}, on ${esc(ll.note)}.` : '');
+}
+
+// The pre-season stepper in the status strip: the phase of the next round (runs saved before the
+// phases existed have no phase in their history and read as phase 1).
+function renderPhase() {
+  const ph = trainer.phase(), from = trainer.cfg.preseason?.damageFrom;
+  for (const li of ui.phases.children) {
+    const k = +li.dataset.phase;
+    li.className = k < ph.phase ? 'done' : k === ph.phase ? 'now' : 'later';
+    if (k === ph.phase) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+  }
+  const p2 = ui.phases.children[1].querySelector('span');
+  p2.innerHTML = ph.phase === 2 && ph.ramp < 1 ? `Damage <span class="dmg">${Math.round(100 * ph.damage)}%</span>` : 'Damage';
+  ui.phases.title = ph.phase === 1 && from != null ? `Phase 1 until round ${from.toLocaleString()}, then damage rises over ${trainer.cfg.preseason.rampRounds} rounds` : '';
+}
+
+// Chart bands, one per run of rounds in the same phase; none until a second phase has begun.
+function phaseBands(h) {
+  const out = [];
+  for (const r of h) {
+    const p = r.phase ?? 1, b = out.at(-1);
+    if (b && b.phase === p) b.to = r.round; else out.push({phase: p, from: r.round, to: r.round});
+  }
+  if (out.length < 2) return [];
+  return out.map(b => ({from: b.from, to: b.to, alt: b.phase === 2, label: b.phase === 2 ? 'Phase 2 · damage' : `Phase ${b.phase}`}));
 }
 
 function renderTables() {
@@ -330,7 +358,7 @@ async function boot() {
   for (const id of ['log', 'progressText', 'progressCount', 'segments', 'roundNum', 'headline', 'trendBadge', 'statusRound', 'lights', 'lappedNum', 'kpis', 'records', 'teams',
     'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'exportName', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'towerClock',
     'towerFoot', 'showTitle', 'showSub', 'carCard', 'ccPos', 'ccTeam', 'ccName', 'ccState', 'ccSpeed', 'ccBrain', 'details', 'detailsBtn', 'detailsPhone', 'runBtn', 'runMenu',
-    'infoBtn', 'infoPop', 'newRun', 'nrTracks', 'nrText']) ui[id] = $(id);
+    'infoBtn', 'infoPop', 'newRun', 'nrTracks', 'nrText', 'phases']) ui[id] = $(id);
   const tum = await fetch('tracks/tum-widths.json').then(r => r.ok ? r.json() : null).catch(() => null);
   circuits = withTum(await (await fetch('tracks/circuits.json')).json(), tum);
   setCircuits(circuits);

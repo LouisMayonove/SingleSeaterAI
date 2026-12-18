@@ -69,6 +69,11 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <div class="status-tags">
         <span class="flag-badge" id="trendBadge"><svg width="14" height="14" aria-hidden="true"><use href="#flag" fill="currentColor"/></svg><span></span></span>
         <span class="label" id="statusRound"></span>
+        <ol class="phases" id="phases" aria-label="Pre-season phase">
+          <li data-phase="1" title="Phase 1: each team practises alone, with no damage, until it can get round the tracks"><b>P1</b><span>Getting round</span></li>
+          <li data-phase="2" title="Phase 2: car damage rises from none to full over the first rounds of the phase, so contact with the wall costs speed and can retire the car"><b>P2</b><span>Damage</span></li>
+          <li data-phase="3" title="Phase 3: practice races, several cars on track together (to come)"><b>P3</b><span>Practice races</span></li>
+        </ol>
       </div>
       <p class="headline" id="headline" aria-live="polite"></p>
     </div>
