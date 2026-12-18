@@ -1,12 +1,14 @@
 // Tracks tab: every track in the library, with a detail view (map, stats, speed and width along the lap).
 import {TrackView} from '../render.js';
 import {LineChart} from '../chart.js';
-import {speedProfile} from '../limits.js';
+import {reachableSpeed} from '../limits.js';
 import {defaultPool} from '../tracks.js';
 import {SLOTS, speedColor} from './colors.js';
 
 function stats(tr) {
-  const n = tr.n, prof = speedProfile(tr, 1);
+  // the fastest the car can go at each point on a flying lap: grip in corners, braking for what comes
+  // next, and what the engine can gain out of the corner before (mid wings, fresh tyres)
+  const n = tr.n, prof = reachableSpeed(tr);
   let lap = 0, kmax = 0, corners = 0, inCorner = false, straight = 0, run = 0;
   let wMin = Infinity, wMax = 0, rMin = Infinity;
   for (let i = 0; i < n; i++) {
@@ -43,10 +45,10 @@ export function init(root, ctx) {
   detail.querySelector('.reset-view').onclick = () => { view.view = null; view.redraw(); };
   // hovering a chart marks the same place on the map
   const mark = km => { view.marker = km == null ? null : km * 1000; view.redraw(); };
-  const speedChart = new LineChart(q('.speed'), {title: 'Speed limit along the lap',
-    note: 'The most the car\'s grip allows at each point (mid wing settings, fresh tyres), braking in time for every corner ahead. Hover or tap to find the spot on the map.',
-    series: [{key: 'v', name: 'Speed limit', color: '#22c55e'}], xName: 'At', xFmt: v => v.toFixed(2) + ' km', xInteger: false, fmt: v => v.toFixed(0) + ' km/h', yMin: 0, height: 190, onHover: mark,
-    label: 'Speed limit in km/h along the lap'});
+  const speedChart = new LineChart(q('.speed'), {title: 'Fastest possible speed along the lap',
+    note: 'The fastest the car can go at each point on a flying lap (mid wing settings, fresh tyres): no faster than its grip allows in the corners, braking in time for every corner ahead, and accelerating out of each corner as fast as its engine and grip allow. A perfect driver\'s speed, not the trained drivers\'. Hover or tap to find the spot on the map.',
+    series: [{key: 'v', name: 'Fastest possible', color: '#22c55e'}], xName: 'At', xFmt: v => v.toFixed(2) + ' km', xInteger: false, fmt: v => v.toFixed(0) + ' km/h', yMin: 0, height: 190, onHover: mark,
+    label: 'Fastest possible speed in km/h along the lap'});
   const widthChart = new LineChart(q('.width'), {title: 'Track width along the lap',
     note: 'From OpenStreetMap width tags and the TUM racetrack database where they exist, the circuit\'s default width elsewhere. Generated tracks vary their width on purpose.',
     series: [{key: 'w', name: 'Width', color: SLOTS[0]}], xName: 'At', xFmt: v => v.toFixed(2) + ' km', xInteger: false, fmt: v => v.toFixed(1) + ' m', yMin: 0, height: 150, onHover: mark,
@@ -60,7 +62,7 @@ export function init(root, ctx) {
     const meta = real ? ctx.circuits.circuits.find(c => `real:${c.id}` === key) : null;
     if (key !== view.track?.key) view.view = null;
     view.setTrack(tr);
-    // the centreline coloured by the speed limit, red where slowest to green where fastest
+    // the centreline coloured by the fastest possible speed, red where slowest to green where fastest
     let lo = Infinity, hi = 0;
     for (const v of s.prof) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
     view.lineColors = Array.from(s.prof, v => speedColor((v - lo) / (hi - lo || 1)));

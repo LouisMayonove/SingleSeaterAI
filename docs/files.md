@@ -57,7 +57,7 @@ step: what is in `web/` is exactly what the browser runs.
 
 | File | Purpose |
 |---|---|
-| `tracks.js` | Tracks tab: every circuit with its map, statistics, speed limit and width along the lap |
+| `tracks.js` | Tracks tab: every circuit with its map, statistics, fastest possible speed and width along the lap |
 | `physics.js` | Physics tab: curves of downforce, grip, tyre wear and more, computed from the simulation's own constants |
 | `brain.js` | Brain tab: a team's driver live, what it sees, its network firing, its decision and every input |
 | `colors.js` | Chart colours from the theme, the orange-grey-blue scale for activations and the speed-limit scale for maps |

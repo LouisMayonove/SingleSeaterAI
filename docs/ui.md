@@ -21,8 +21,8 @@ app keeps their form but shows what the engine has today:
   training works.
 * **Brain:** the drawing is decoded from the driver's own inputs on a canvas, not from the track
   geometry; 10 input groups and 3 outputs (steer, pedal, reverse), as in `web/js/brain.js`.
-* **Tracks:** the map is the canvas renderer (`render.js`) with run-off surfaces, the speed limit as a
-  coloured centreline, and a dot that follows the hovered point of either chart.
+* **Tracks:** the map is the canvas renderer (`render.js`) with run-off surfaces, the fastest possible
+  speed (`reachableSpeed` in `limits.js`) as a coloured centreline, and a dot that follows the hovered point of either chart.
 
 ## Philosophy
 
