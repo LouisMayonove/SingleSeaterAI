@@ -85,7 +85,7 @@ export function init(root, ctx) {
     sel = Math.min(sel, s.race.n - 1);
     if (pick) pick.innerHTML = s.race.names.map((nm, i) => `<button data-i="${i}" aria-pressed="${i === sel}"><i style="background:${TEAMS[s.teams[i] % TEAMS.length].color}"></i>${esc(nm)}</button>`).join('');
     q('.brain-title').textContent = `${s.race.names[sel]} · ${ctx.trackName(s.key)}`;
-    q('.brain-net').textContent = `Network ${s.ppos[0].pi.sizes.join(' → ')} · decides 10 times a second`;
+    q('.brain-net').textContent = `Network ${s.ppos[0].pi.sizes.join(' → ')}${s.repeat ? ` · decides ${20 / s.repeat} times a second` : ''}`;   // 20 control steps a second, each decision held for `repeat`
     q('.hud-who .team').style.background = TEAMS[s.teams[sel] % TEAMS.length].color;
     q('.who-name').textContent = s.race.names[sel];
   }
