@@ -168,8 +168,12 @@ export class TeamTrainer {
     if (s?.kind !== 'ppo-teams' || s.teams?.some(t => t.ppo.obsSize !== OBS_SIZE || t.ppo.actSize !== N_ACT))
       throw new Error('This run was made by an older version of the app and cannot be loaded.');
     const tt = Object.create(TeamTrainer.prototype);
-    // runs saved before the pre-season existed get its default settings (they enter phase 2 at its round)
-    Object.assign(tt, {cfg: {...s.cfg, preseason: {...PRESEASON_DEFAULTS, ...s.cfg.preseason}}, pool: s.pool, round: s.round, history: s.history,
+    // runs saved before the pre-season existed get its default settings (they enter phase 2 at its round);
+    // settings a run never had are filled with the values its practice and learning already fell back to
+    // (ENV_DEFAULTS, PPO_DEFAULTS), so the settings panel shows what the run really uses. Settings the run
+    // has keep their values: a run keeps the defaults of the day it was started.
+    Object.assign(tt, {cfg: {...s.cfg, env: {...ENV_DEFAULTS, ...s.cfg.env}, ppo: {...PPO_DEFAULTS, ...s.cfg.ppo},
+      preseason: {...PRESEASON_DEFAULTS, ...s.cfg.preseason}}, pool: s.pool, round: s.round, history: s.history,
       changes: s.changes ?? [], rng: Rng.fromState(s.rng)});
     tt.teams = s.teams.map(t => ({...t, genes: Float32Array.from(t.genes), ppo: PPO.fromState(t.ppo), firstLap: t.firstLap ?? undefined}));
     return tt;
