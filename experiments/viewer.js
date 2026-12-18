@@ -178,7 +178,7 @@ const replay = {
       this.env.reset();
       this.race = this.env.race;
     } else this.race = new Race(tr, 1, 1, rc, {genes: [genes], seed: 1, names: ['driver'], timing: true});
-    Object.assign(this, {acc: 0, tick: 0, doneAt: 0, prev: null, updates: st.updates, hits: []});
+    Object.assign(this, {acc: 0, tick: 0, doneAt: 0, prev: null, updates: st.updates, hits: [], trail: [], accel: 0});
     observe(this.race, this.seenNow); this.seenBefore.set(this.seenNow);
     this.view.setTrack(tr);
   },
@@ -197,6 +197,10 @@ const replay = {
     r.step(this.out);
     // a wall hit: the simulation adds up impact speed above 2.5 m/s (walls() in physics.js)
     if (c.wallImpact[0] > before) this.hits.push({x: c.x[0], y: c.y[0], v: c.wallImpact[0] - before + 2.5, t: r.t});
+    // trajectory: position, speed and the change of speed (m/s², lightly smoothed against step-to-step jitter)
+    const v = c.speed(0), last = this.trail.at(-1);
+    if (last) this.accel += ((v - last.v) / STEP - this.accel) * 0.5;
+    this.trail.push({x: c.x[0], y: c.y[0], v, a: this.accel});
     observe(r, this.seenNow);
   },
 };
@@ -321,6 +325,7 @@ function frame(t) {
       sNow = p.s + ds * a;
     }
     replay.view.draw([{x, y, yaw, color: TEAMS[0].color, label: '', out: r.stopped[0] && !r.finished[0]}], {focus: 0});
+    if ($('trailOn').checked) drawTrail();
     if ($('sightOn').checked) drawSight(r, {x, y, yaw, s: sNow, a: p ? a : 1});
     if ($('hitsOn').checked) drawHits(r, {x, y});
     if (t - (replay.outsAt || 0) > 100) { replay.outsAt = t; drawOuts(r); drawDamage(r); }
@@ -344,6 +349,42 @@ function drawOuts(r) {
   const words = [v[0] < -0.05 ? 'right' : v[0] > 0.05 ? 'left' : 'straight', v[1] >= 0 ? 'throttle' : 'brake', c.reverse[0] ? 'reverse' : v[2] > 0.5 ? 'asks' : 'forward'];
   $('outs').innerHTML = OUTS.map((k, j) => `<div class="o"><span class="label">${k}</span><i><b style="left:${v[j] < 0 ? 50 + 50 * v[j] : 50}%;width:${50 * Math.abs(v[j])}%;background:${diverging(v[j])}"></b></i>`
     + `<span class="num">${v[j].toFixed(2)} <span class="muted">${words[j]}</span></span></div>`).join('');
+}
+
+// ---------------------------------------------------------------- trajectory
+// The line behind the car: width from speed, colour from acceleration (blue up to 8 m/s², light grey when
+// coasting, orange then red braking down to -35 m/s²). Consecutive pieces of the same colour and width are
+// drawn as one path, so a long replay stays cheap to draw.
+const COAST = [190, 190, 200], ACCEL = [47, 140, 255], BRAKE1 = [255, 138, 31], BRAKE2 = [235, 60, 60];
+const mix = (p, q, f) => p.map((x, i) => Math.round(x + (q[i] - x) * f));
+function trailColor(a) {
+  if (a >= 0) return mix(COAST, ACCEL, Math.min(1, a / 8));
+  const t = Math.min(1, -a / 35);
+  return t < 0.5 ? mix(COAST, BRAKE1, t * 2) : mix(BRAKE1, BRAKE2, (t - 0.5) * 2);
+}
+function drawTrail() {
+  const tr = replay.trail;
+  if (tr.length < 2) return;
+  const view = replay.view, g = view.ctx, {s, ox, oy} = viewTransform(view), px = view.dpr / s;
+  g.save(); g.setTransform(s, 0, 0, -s, ox, oy); g.lineCap = 'round'; g.lineJoin = 'round';
+  // quantised colour (21 steps from braking to accelerating) and width (12 steps up to 300 km/h)
+  const ci = a => a >= 0 ? 10 + Math.round(10 * Math.min(1, a / 8)) : 10 - Math.round(10 * Math.min(1, -a / 35));
+  const wi = v => Math.round(11 * Math.min(1, v / 83.3));
+  let key = -1;
+  // up to the step before the newest: the car is drawn between those two, so the line stays behind it
+  for (let i = 1; i < tr.length - 1; i++) {
+    const p = tr[i - 1], q = tr[i], k = ci(q.a) * 100 + wi(q.v);
+    if (Math.hypot(q.x - p.x, q.y - p.y) > 50) { if (key >= 0) g.stroke(); key = -1; continue; }   // a jump: new episode or reset
+    if (k !== key) {
+      if (key >= 0) g.stroke();
+      key = k; const c = Math.floor(k / 100) - 10, w = k % 100;
+      g.strokeStyle = `rgb(${trailColor(c >= 0 ? c / 10 * 8 : c / 10 * 35).join(',')})`; g.lineWidth = (1.5 + 7.5 * w / 11) * px;
+      g.beginPath(); g.moveTo(p.x, p.y);
+    }
+    g.lineTo(q.x, q.y);
+  }
+  if (key >= 0) g.stroke();
+  g.restore();
 }
 
 // ---------------------------------------------------------------- wall hits

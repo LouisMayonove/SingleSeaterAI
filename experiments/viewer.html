@@ -51,8 +51,12 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
         <div class="seg"><button data-cam="fit">Whole track</button><button data-cam="follow" class="on">Follow</button></div>
         <label class="muted small"><input type="checkbox" id="sightOn" checked> Show what the driver sees</label>
         <label class="muted small"><input type="checkbox" id="hitsOn" checked> Show wall hits</label>
+        <label class="muted small"><input type="checkbox" id="trailOn" checked> Show trajectory</label>
       </div>
       <canvas id="track"></canvas>
+      <p class="muted small">Trajectory: the line behind the car is where it went; its width is the speed (thin when slow, thick at 300 km/h)
+        and its colour how hard it was speeding up or slowing down: <b style="color:#2f8cff">blue</b> accelerating, <b style="color:#bebec8">grey</b> coasting,
+        <b style="color:#ff8a1f">orange</b> to <b style="color:#eb3c3c">red</b> braking (red at 3.5 g). From the car's actual change of speed, so a wall or the grass slowing it shows too.</p>
       <p class="muted small">Overlay, decoded from the driver's own inputs: <b style="color:#338ced">blue dots</b> are the 10 centreline points it sees (10 to 300 m ahead), joined as the dashed path its network gets; at 0, 30, 80, 160 and 300 m, on each side, a <b style="color:#8fd3ff">light blue bar</b> to the track edge, then the run-off out to the wall (grey cap) coloured by surface: <b style="color:#c3c8d0">tarmac</b>, <b style="color:#5fbf6a">grass</b> or <b style="color:#d9a35b">gravel</b>; grey bars beside the car its distance to each wall; the <b style="color:#f2c14e">coloured</b> <b style="color:#e76624">bands</b> the four corner-ahead windows, labelled with the tightest radius each input reports. The real track is underneath.</p>
     </div>
     <div class="panel">
