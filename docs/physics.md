@@ -161,4 +161,4 @@ The car **retires (DNF)** when suspension or chassis damage reaches 100%. A squa
 about 80 km/h, or a heavy T-bone, ends the race. Some outcomes are random (punctures), so the same
 risky move can be harmless one time and race-ending the next.
 
-`raceConfig().damageScale` scales all damage (0 = indestructible). Training ramps it up gradually.
+`raceConfig().damageScale` scales all damage (0 = indestructible). Training runs with damage off for now (`damage: 0` in `web/js/rl/env.js`); switching it on gradually is planned (see [status.md](status.md)).
