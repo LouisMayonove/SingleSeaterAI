@@ -26,6 +26,10 @@ app keeps their form but shows what the engine has today:
 * **Pre-season phases**: phase 3 (practice races) is in the app; the stepper, chart bands, welcome
   season and Physics tags (dirty air from `racesFrom`) follow the run's own settings. The teams table
   gains a Practice races column (share not finished, contact caused) once a round has had races.
+* **Skid marks, smoke and spray** (`TrackFx` in `render.js`, on the race map and the driver's view):
+  from the simulation's drawing fields (`slideF`/`slideR`, `spinR`, `lockF`, the surface under each
+  wheel). Rubber marks and smoke on tarmac from about 70 kW of front sliding or 28 kW of rear (normal
+  cornering stays below), ruts and thrown grass or gravel off track. Cleared with each new timed run.
 * **Race map** (Train tab): drag to pan, scroll or pinch to zoom, double-click (or Whole track) for the
   whole circuit; dragging while following a car lets go of it and keeps the view where it is; clicking
   a car follows it (`TrackView.enablePanZoom`, `onDetach`, `onTap`).

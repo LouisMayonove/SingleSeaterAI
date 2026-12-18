@@ -119,6 +119,7 @@ export function init(root, ctx) {
     if (tv) {
       if (trackSeen !== tr) { tv.setTrack(tr); mini?.setTrack(tr); trackSeen = tr; }
       tv.zoom = sc / dpr; tv.heading = camTh; tv.anchor = anchor;
+      tv.fx = ctx.show?.fx ?? null;
       tv.draw(cars.map((c, k) => k === i ? {...c, ghost: false} : c), {focus: i});
     }
     g.setTransform(1, 0, 0, 1, 0, 0);

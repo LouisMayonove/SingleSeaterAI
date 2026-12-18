@@ -1,4 +1,5 @@
 import {SURFACES} from './track.js';
+import {wheelPositions} from './physics.js';
 
 // Draws a track and cars on a canvas. North is up; 1 unit = 1 metre in world space.
 //
@@ -19,6 +20,114 @@ export const AERIAL = {
   credit: 'Aerial imagery: Esri, Maxar, Earthstar Geographics and the GIS User Community',
 };
 
+// Skid marks, tyre smoke and run-off spray, from the fields the simulation writes for drawing
+// (physics.js: slideF/slideR in W, spinR, lockF, the surface under each wheel, wheelPositions).
+// step(race) after every physics step records what happened; a TrackView with .fx draws it at the
+// simulated time fx.now: marks under the cars, smoke under them, thrown grass and gravel over them.
+// Particles move as a pure function of their age, so any number of views draw the same moment.
+// Thresholds from the backend's measurements (three tracks, a phase-2 driver): normal cornering stays
+// under 70 kW of front sliding and 28 kW of rear; marks start there and are full at 180 / 45 kW.
+const SURF_KEYS = ['surfFL', 'surfFR', 'surfRL', 'surfRR'];
+const MARK_COLOR = ['4,4,6', '4,4,6', '13,29,17', '38,32,22'];      // by surface: track, tarmac run-off, grass, gravel
+const SPRAY = {2: ['#3f7a45', '#5a4630', '#4f8a4a'], 3: ['#8a7a5c', '#6b5f48', '#a39373']};
+const MAX_MARKS = 6000, MAX_PARTS = 1500;
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+
+export class TrackFx {
+  constructor() { this.wp = new Float64Array(8); this.clear(); }
+  clear() { this.marks = []; this.last = new Map(); this.parts = []; this.now = 0; this.seed = 12345; }
+  rnd() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
+
+  step(race) {
+    const c = race.c, t = race.t, wp = this.wp;
+    for (let i = 0; i < race.n; i++) {
+      if (!c.active[i] || c.dnf[i]) { for (let w = 0; w < 4; w++) this.last.delete(4 * i + w); continue; }
+      wheelPositions(c, i, wp);
+      const [vx, vy] = c.worldVel(i), sp = Math.hypot(vx, vy), pedal = Math.max(0, c.pedal[i]);
+      const sF = clamp01((c.slideF[i] - 70e3) / 110e3), sR = clamp01((c.slideR[i] - 28e3) / 17e3);
+      for (let w = 0; w < 4; w++) {
+        const front = w < 2, surf = c[SURF_KEYS[w]][i], onTarmac = surf <= 1, key = 4 * i + w;
+        const s = front ? Math.max(sF, c.lockF[i]) : Math.max(sR, c.spinR[i]);
+        const x = wp[2 * w], y = wp[2 * w + 1], prev = this.last.get(key);
+        // marks: rubber on tarmac when the tyre slides; ruts in grass and gravel whenever the wheel rolls there
+        const a = onTarmac ? (s > 0 ? 0.25 + 0.5 * s : 0) : sp > 2 ? 0.3 + 0.35 * Math.max(s, front ? 0 : pedal) : 0;
+        if (a > 0 && prev && (x - prev[0]) ** 2 + (y - prev[1]) ** 2 < 25) this.marks.push({x0: prev[0], y0: prev[1], x1: x, y1: y, a, col: surf});
+        this.last.set(key, [x, y]);
+        if (onTarmac) {
+          // smoke from a hard slide, a lock-up or wheelspin: left behind, drifting a little with the car
+          if (s > 0.25 && this.rnd() < s * 0.8) {
+            const k = 0.15 + 0.15 * this.rnd();
+            this.parts.push({kind: 0, x, y, vx: vx * k + (this.rnd() - 0.5) * 2, vy: vy * k + (this.rnd() - 0.5) * 2, t0: t, life: 1.1 + 0.9 * this.rnd(),
+              r0: 0.35, r1: 2.2 + 2.2 * s, a: 0.1 + 0.16 * s, col: '214,214,220'});
+          }
+        } else if (sp > 3) {
+          // spray: grass and gravel thrown back from the tyre, more with speed, throttle and wheelspin; gravel heavier and dustier
+          const gravel = surf === 3, rate = Math.min(1.6, sp / 25) * (front ? 0.35 : 0.5 + pedal + 2 * c.spinR[i]) * (gravel ? 1.4 : 1);
+          let n = Math.floor(rate * 2 + this.rnd());
+          const cols = SPRAY[surf] ?? SPRAY[2];
+          while (n-- > 0) {
+            const k = (front ? 0.35 : 0.2) + 0.45 * this.rnd() - (front ? 0 : 0.5 * c.spinR[i]), ang = (this.rnd() - 0.5) * 1.2, cs = Math.cos(ang), sn = Math.sin(ang);
+            this.parts.push({kind: 1, x, y, vx: (vx * cs - vy * sn) * k, vy: (vx * sn + vy * cs) * k, t0: t, life: (gravel ? 0.35 : 0.5) + 0.35 * this.rnd(),
+              size: (gravel ? 0.13 : 0.18) + 0.14 * this.rnd(), fill: cols[(this.rnd() * cols.length) | 0]});
+          }
+          if (gravel && this.rnd() < 0.5 * rate) this.parts.push({kind: 0, x, y, vx: vx * 0.25, vy: vy * 0.25, t0: t, life: 1.4 + this.rnd(),
+            r0: 0.5, r1: 3.5, a: 0.14, col: '163,147,115'});
+        }
+      }
+    }
+    if (this.marks.length > MAX_MARKS) this.marks.splice(0, this.marks.length - MAX_MARKS + 500);
+    if (this.parts.length > MAX_PARTS || (race.t * 20 | 0) % 10 === 0) this.parts = this.parts.filter(p => t - p.t0 < p.life).slice(-MAX_PARTS);
+  }
+
+  // in world coordinates (the view's transform is set); sc: canvas pixels a metre
+  drawMarks(ctx, sc) {
+    if (!this.marks.length || 0.3 * sc < 0.4) return;           // narrower than half a pixel: not worth drawing
+    ctx.lineWidth = 0.32; ctx.lineCap = 'round';
+    const groups = new Map();
+    for (const m of this.marks) {
+      const k = m.col * 8 + Math.min(7, Math.round(m.a * 10));
+      let p = groups.get(k);
+      if (!p) groups.set(k, p = new Path2D());
+      p.moveTo(m.x0, m.y0); p.lineTo(m.x1, m.y1);
+    }
+    for (const [k, p] of groups) { ctx.strokeStyle = `rgba(${MARK_COLOR[k >> 3] ?? MARK_COLOR[0]},${(k & 7) / 10})`; ctx.stroke(p); }
+    ctx.lineCap = 'butt';
+  }
+  puff(ctx, col) {
+    this.puffs ??= new Map();
+    let g = this.puffs.get(col);
+    if (!g) {
+      g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, `rgba(${col},1)`); g.addColorStop(0.45, `rgba(${col},0.55)`); g.addColorStop(1, `rgba(${col},0)`);
+      this.puffs.set(col, g);
+    }
+    return g;
+  }
+  drawParts(ctx, sc, kind) {
+    if (!this.parts.length || sc < 1.5) return;
+    const now = this.now;
+    for (const p of this.parts) {
+      if (p.kind !== kind) continue;
+      const age = now - p.t0;
+      if (age < 0 || age > p.life) continue;
+      const f = age / p.life, tau = kind ? 0.3 : 0.7, d = tau * (1 - Math.exp(-age / tau));
+      const x = p.x + p.vx * d, y = p.y + p.vy * d;
+      if (kind === 0) {          // a soft puff: a radial gradient of radius 1, scaled
+        const rr = p.r0 + (p.r1 - p.r0) * Math.sqrt(f);
+        ctx.fillStyle = this.puff(ctx, p.col);
+        ctx.globalAlpha = Math.min(1, 1.6 * p.a * (1 - f) * (1 - f));
+        ctx.save(); ctx.translate(x, y); ctx.scale(rr, rr);
+        ctx.beginPath(); ctx.arc(0, 0, 1, 0, 7); ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.globalAlpha = 1 - f * f; ctx.fillStyle = p.fill;
+        ctx.fillRect(x - p.size / 2, y - p.size / 2, p.size, p.size);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
 export class TrackView {
   constructor(canvas) {
     this.canvas = canvas;
@@ -30,6 +139,7 @@ export class TrackView {
     this.aerial = null;             // {origin: [lat, lon] of x = y = 0, alpha: opacity of the track drawn over it}
     this.lineColors = null;         // a colour per point to draw the centreline in (the speed limit on the Tracks tab), or null
     this.marker = null;             // a distance along the lap (m) to mark with a dot, or null
+    this.fx = null;                 // a TrackFx: skid marks, smoke and spray to draw, or null
     this.thin = false;              // a thumbnail: the track alone on a transparent background
     this.heading = null;            // driver mode: the direction drawn pointing up (rad), or null for the car's own
     this.anchor = 0.72;             // driver mode: how far down the canvas the car sits
@@ -156,6 +266,8 @@ export class TrackView {
     ctx.lineTo(tr.px[0] - tr.vnx[0] * tr.hw[0], tr.py[0] - tr.vny[0] * tr.hw[0]);
     ctx.stroke();
 
+    // skid marks and smoke on the track, under the cars
+    if (this.fx && !this.thin) { this.fx.drawMarks(ctx, s / dpr); this.fx.drawParts(ctx, s / dpr, 0); }
     // optional: something drawn on the track but under the cars (the experiment viewer's trajectory)
     if (this.underlay) { ctx.save(); this.underlay(ctx, this.xf); ctx.restore(); }
     // cars: real shape when big enough, otherwise a dot
@@ -186,6 +298,7 @@ export class TrackView {
       }
     }
     ctx.globalAlpha = 1;
+    if (this.fx && !this.thin) this.fx.drawParts(ctx, s / dpr, 1);       // grass and gravel thrown over the cars
     // labels in screen space
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.font = `600 ${12 * dpr}px ${FONT}`;

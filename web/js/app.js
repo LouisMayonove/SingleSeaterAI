@@ -12,7 +12,7 @@ import {status as runStatus, tiles as runTiles, teamRows, records, timeline, dia
 import {setCircuits, withTum, getTrack, defaultPool, circuitList} from './tracks.js';
 import {WorkerPool} from './pool.js';
 import {saveRun, loadRun, exportRun, importRun} from './store.js';
-import {TrackView} from './render.js';
+import {TrackView, TrackFx} from './render.js';
 import {LineChart} from './chart.js';
 import {Race} from './race.js';
 import {raceConfig, TEAMS} from './config.js';
@@ -268,7 +268,7 @@ function updateControls() {
 // ---------------------------------------------------------------- live run
 // Every team's current driver, alone on the latest round's track from the start line (cars are
 // ghosts), without exploration noise: the same test as the timed run.
-const show = {race: null, speed: 1, acc: 0, last: 0, doneAt: 0, focus: -1, lbAt: 0, ccAt: 0};
+const show = {fx: new TrackFx(), race: null, speed: 1, acc: 0, last: 0, doneAt: 0, focus: -1, lbAt: 0, ccAt: 0};
 // what the tab modules can see
 const ctx = {get trainer() { return trainer; }, get circuits() { return circuits; }, show, trackName, getTrack, frameHooks: [], brainPick: -1};
 
@@ -280,7 +280,7 @@ function newShow() {
   const race = new Race(tr, n, 1, rc, {genes: trainer.teams.map(t => t.genes), seed: 1, names: trainer.teams.map(t => teamName(t.id)), timing: true});
   Object.assign(show, {race, key, round: trainer.round, teams: trainer.teams.map(t => t.id), ppos: trainer.teams.map(t => t.ppo),
     obs: new Float32Array(n * OBS_SIZE), out: new Float32Array(N_ACT * n), repeat: cfg.env.repeat || 1, tick: 0, prev: null, acc: 0, doneAt: 0});
-  ui.view.setTrack(tr);
+  ui.view.setTrack(tr); show.fx.clear();
   ui.showTitle.textContent = trackName(key);
   ui.showSub.textContent = trainer.round === 0 ? 'Untrained drivers, one per team · alone on track, no exploration noise'
     : `Round ${trainer.round}'s timed run · ${cfg.evalLaps} laps from the start line, alone, no noise${ph.damage ? ` · damage ${Math.round(100 * ph.damage)}%` : ''}`;
@@ -298,6 +298,7 @@ function stepShow() {
     }
   }
   r.step(show.out);
+  show.fx.step(r);
 }
 
 function standings() {
@@ -321,6 +322,7 @@ function frame(t) {
   else if (t - show.doneAt > 4000) newShow();
 
   const c = show.race.c, a = show.race.done ? 1 : Math.min(1, show.acc / STEP), p = show.prev;
+  show.fx.now = show.race.t - (1 - a) * STEP;          // the moment drawn, between the last two steps
   const order = standings(), rank = new Int32Array(c.n);
   order.forEach((i, k) => { rank[i] = k; });
   const lead = order[0];
@@ -441,6 +443,7 @@ async function boot() {
   }
 
   ui.view = new TrackView($('race'));
+  ui.view.fx = show.fx;
   ui.view.enablePanZoom();
   ui.view.scaleInset = 104;                                    // clear of the zoom buttons
   ui.view.onDetach = () => setCamera('fit', -1, true);          // dragging the map lets go of the followed car
