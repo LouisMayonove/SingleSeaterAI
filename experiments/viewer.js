@@ -152,8 +152,11 @@ const replay = {
     this.ppo = PPO.fromState(st);
     const env = parsed?.args?.env || {};
     this.repeat = env.repeat || 1;
+    // damage as the run had it: its timed runs' (evalDamage), or in practice its damage at this checkpoint
+    const a0 = parsed?.args || {}, itNow = parsed?.its.at(-1)?.it ?? 0, ramp = a0.damageRamp;
+    const practiceDamage = ramp ? (ramp[2] ?? 1) * Math.min(1, Math.max(0, (itNow - ramp[0]) / (ramp[1] - ramp[0]))) : env.damage ?? 0;
     const tr = getTrack(key), rc = raceConfig({mode: 'laps', nLaps: 2, timeLimit: 300, collisions: false, dirtyAir: false, tyreWear: 0, fuelKg: 0,
-      pitstops: false, damageScale: 0, stuckTimeout: env.stuckTimeout ?? 6});
+      pitstops: false, damageScale: a0.evalDamage ?? 0, stuckTimeout: env.stuckTimeout ?? 6});
     // the car the run trained and was timed with: neutral, or with "randomSetup" the random setup
     // ppo-drive.mjs draws from the seed (a driver trained on one setup can fail on another)
     const args = parsed?.args || {}, genes = new Float32Array(N_GENES).fill(0.5);
@@ -168,10 +171,11 @@ const replay = {
       }
       this.env = new DriveEnv([tr], new Rng(Math.floor(Math.random() * 1e9)), env, genes);
       this.env.ownPoints = own.filter(p => p.key === key).map(p => ({tr, s: p.s}));
+      this.env.rc.damageScale = practiceDamage;
       this.env.reset();
       this.race = this.env.race;
     } else this.race = new Race(tr, 1, 1, rc, {genes: [genes], seed: 1, names: ['driver'], timing: true});
-    Object.assign(this, {acc: 0, tick: 0, doneAt: 0, prev: null, updates: st.updates});
+    Object.assign(this, {acc: 0, tick: 0, doneAt: 0, prev: null, updates: st.updates, hits: []});
     observe(this.race, this.seenNow); this.seenBefore.set(this.seenNow);
     this.view.setTrack(tr);
   },
@@ -186,7 +190,10 @@ const replay = {
       const d = this.ppo.act(this.obs, 0, null, 0, this.mode !== 'practice');
       for (let j = 0; j < N_ACT; j++) this.out[j] = Math.max(-1, Math.min(1, d.a[j]));
     }
+    const before = c.wallImpact[0];
     r.step(this.out);
+    // a wall hit: the simulation adds up impact speed above 2.5 m/s (walls() in physics.js)
+    if (c.wallImpact[0] > before) this.hits.push({x: c.x[0], y: c.y[0], v: c.wallImpact[0] - before + 2.5, t: r.t});
     observe(r, this.seenNow);
   },
 };
@@ -312,15 +319,16 @@ function frame(t) {
     }
     replay.view.draw([{x, y, yaw, color: TEAMS[0].color, label: '', out: r.stopped[0] && !r.finished[0]}], {focus: 0});
     if ($('sightOn').checked) drawSight(r, {x, y, yaw, s: sNow, a: p ? a : 1});
+    if ($('hitsOn').checked) drawHits(r, {x, y});
     if (t - (replay.outsAt || 0) > 100) { replay.outsAt = t; drawOuts(r); }
     const laps = [...Array(r.laps[0]).keys()].length ? `Last lap ${Number.isFinite(r.lastLap[0]) ? fmtLap(r.lastLap[0]) : '–'} · best ${Number.isFinite(r.bestLap[0]) ? fmtLap(r.bestLap[0]) : '–'}` : 'No lap yet';
     // a practice episode ends as in training: stuck or crashed out, or cut off at the time limit
     const e = replay.env, ended = r.stuck[0] || r.c.dnf[0] ? (r.c.dnf[0] ? 'Crashed out.' : 'Stopped: no progress for ' + r.cfg.stuckTimeout + ' s.') : null;
     $('status').innerHTML = e
       ? `<b>${(c.speed(0) * 3.6).toFixed(0)} km/h</b> · ${(Math.max(0, r.progress[0]) / 1000).toFixed(2)} km driven · ${r.t.toFixed(1)} of ${r.cfg.timeLimit} s<br>${startText(e)}<br>`
-        + `${ended || (r.done ? 'Cut off at the time limit, still going.' : 'Driving, with the training noise.')}<br><span class="small">Checkpoint after ${replay.updates} updates.</span>`
+        + `${ended || (r.done ? 'Cut off at the time limit, still going.' : 'Driving, with the training noise.')}<br><span class="small">Checkpoint after ${replay.updates} updates.</span><br>${hitsText(r)}`
       : `<b>${(c.speed(0) * 3.6).toFixed(0)} km/h</b> · ${(Math.max(0, r.progress[0]) / 1000).toFixed(2)} km · ${r.t.toFixed(1)} s<br>${laps}<br>`
-      + `${r.finished[0] ? 'Finished its 2 laps.' : r.stopped[0] ? 'Stopped: no progress for ' + r.cfg.stuckTimeout + ' s.' : 'Driving.'}<br><span class="small">Checkpoint after ${replay.updates} updates.</span>`;
+      + `${r.finished[0] ? 'Finished its 2 laps.' : c.dnf[0] ? 'Retired: race-ending damage.' : r.stopped[0] ? 'Stopped: no progress for ' + r.cfg.stuckTimeout + ' s.' : 'Driving.'}<br><span class="small">Checkpoint after ${replay.updates} updates.</span><br>${hitsText(r)}`;
   }
   requestAnimationFrame(frame);
 }
@@ -333,6 +341,34 @@ function drawOuts(r) {
   const words = [v[0] < -0.05 ? 'right' : v[0] > 0.05 ? 'left' : 'straight', v[1] >= 0 ? 'throttle' : 'brake', c.reverse[0] ? 'reverse' : v[2] > 0.5 ? 'asks' : 'forward'];
   $('outs').innerHTML = OUTS.map((k, j) => `<div class="o"><span class="label">${k}</span><i><b style="left:${v[j] < 0 ? 50 + 50 * v[j] : 50}%;width:${50 * Math.abs(v[j])}%;background:${diverging(v[j])}"></b></i>`
     + `<span class="num">${v[j].toFixed(2)} <span class="muted">${words[j]}</span></span></div>`).join('');
+}
+
+// ---------------------------------------------------------------- wall hits
+// A mark where each wall hit happened, sized and coloured by impact speed (yellow up to 18 km/h, orange up to
+// 36, red above), and a ring round the car for a moment after each hit.
+const hitColor = v => v * 3.6 < 18 ? '#f2c14e' : v * 3.6 < 36 ? '#ff8a1f' : '#eb4b4b';
+function drawHits(r, car) {
+  const view = replay.view, g = view.ctx, {s, ox, oy} = viewTransform(view), px = view.dpr / s, hits = replay.hits;
+  if (!hits.length) return;
+  g.save(); g.setTransform(s, 0, 0, -s, ox, oy);
+  for (const h of hits) {
+    g.beginPath(); g.arc(h.x, h.y, (3 + Math.min(9, h.v * 0.6)) * px, 0, 2 * Math.PI);
+    g.fillStyle = hitColor(h.v) + 'b0'; g.fill(); g.lineWidth = 1.5 * px; g.strokeStyle = '#111'; g.stroke();
+  }
+  const last = hits.at(-1), age = r.t - last.t;
+  if (age < 1.2) {
+    g.beginPath(); g.arc(car.x, car.y, (14 + 22 * age) * px, 0, 2 * Math.PI);
+    g.lineWidth = 3 * px; g.strokeStyle = hitColor(last.v); g.globalAlpha = 1 - age / 1.2; g.stroke();
+  }
+  g.restore();
+}
+function hitsText(r) {
+  const hits = replay.hits, c = r.c, pct = v => `${Math.round(100 * v)}%`;
+  const hardest = hits.reduce((m, h) => Math.max(m, h.v), 0);
+  let t = hits.length ? `Wall hits: <b style="font-size:inherit">${hits.length}</b>, hardest ${(hardest * 3.6).toFixed(0)} km/h` : 'No wall hits';
+  if (r.cfg.damageScale > 0) t += `<br>Damage (scale ${r.cfg.damageScale.toFixed(2)}): wing ${pct(c.dmgWing[0])} · floor ${pct(c.dmgFloor[0])} · suspension ${pct(c.dmgSusp[0])} · chassis ${pct(c.dmgChassis[0])}${c.punctF[0] || c.punctR[0] ? ' · puncture' : ''}${c.dnf[0] ? ' · <b style="font-size:inherit">retired</b>' : ''}`;
+  else t += ' · damage off';
+  return `<span class="small">${t}</span>`;
 }
 
 // what kind of practice start this episode had
