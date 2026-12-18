@@ -30,7 +30,8 @@ const F64 = ['hw', 'x', 'y', 'yaw', 'vx', 'vy', 'r', 'delta', 'steer', 'pedal', 
   'dmgWing', 'dmgFloor', 'dmgSusp', 'dmgChassis', 'punctF', 'punctR', 'steerPull',
   'ghost', 'wake', 'slip', 's', 'd', 'wallL', 'wallR',
   'wallImpact',
-  'revReq', 'revHold'];   // reverse-gear request (driver's third output) and how long it has been held at a standstill      // total wall impact speed above 2.5 m/s (m/s), for the time-trial score
+  'revReq', 'revHold',
+  'spinR', 'lockF'];   // for drawing only: rear wheelspin and front lock-up, 0..1 (see integrate)   // reverse-gear request (driver's third output) and how long it has been held at a standstill      // total wall impact speed above 2.5 m/s (m/s), for the time-trial score
 const U8 = ['active', 'dnf', 'offtrack', 'compound',
   'surfFL', 'surfFR', 'surfRL', 'surfRR',   // surface under each wheel: 0 track or kerb, 1 + run-off surface
   'runL', 'runR',
@@ -65,6 +66,15 @@ export function aero(c, i) {
   const clr = CAR.clrBase + CAR.clrRange * c.rearWing[i];
   const cda = CAR.cdaBase + CAR.cdaFront * c.frontWing[i] + CAR.cdaRear * c.rearWing[i];
   return [clf, clr, cda];
+}
+
+// Where each wheel of car i is, in world metres, in the order of the surface fields (front left, front right,
+// rear left, rear right): for skid marks, smoke and spray. out: an array of 8 numbers (x, y per wheel).
+export const WHEELS = [['FL', CAR.a, HALF_TRACK], ['FR', CAR.a, -HALF_TRACK], ['RL', -CAR.b, HALF_TRACK], ['RR', -CAR.b, -HALF_TRACK]];
+export function wheelPositions(c, i, out = new Float64Array(8)) {
+  const cy = Math.cos(c.yaw[i]), sy = Math.sin(c.yaw[i]);
+  WHEELS.forEach(([, fwd, side], w) => { out[2 * w] = c.x[i] + cy * fwd - sy * side; out[2 * w + 1] = c.y[i] + sy * fwd + cy * side; });
+  return out;
 }
 
 // Small pure formulas, used by the simulation below and drawn by the Physics tab (so it shows what the
@@ -160,6 +170,10 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     const fDrive = rev ? -3500 * throttle : throttle * Math.min(sp.power / Math.max(vx, 5), sp.maxDriveForce);
     const fBrake = brake * sp.maxBrakeForce * Math.abs(dir);
     const fxF = -dir * Math.min(fBrake * c.brakeBias[i], 0.98 * capF);
+    // for drawing (skid marks, smoke): how far the asked-for drive and front braking go beyond the tyres'
+    // grip, as a share of it (0 = within grip, 1 = twice the grip or more); the forces stay capped below
+    c.spinR[i] = Math.min(1, Math.max(0, Math.abs(fDrive) - 0.98 * capR) / Math.max(capR, 1));
+    c.lockF[i] = Math.min(1, Math.max(0, fBrake * c.brakeBias[i] - 0.98 * capF) / Math.max(capF, 1));
     const rearBrake = Math.min(fBrake * (1 - c.brakeBias[i]), 0.75 * capR);
     let fxR = fDrive - dir * rearBrake;
     fxR = Math.max(-0.98 * capR, Math.min(0.98 * capR, fxR));
