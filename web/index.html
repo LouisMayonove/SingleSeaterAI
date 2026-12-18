@@ -24,16 +24,81 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
 </svg>
 
 <header class="top">
-  <a class="wordmark" href="#train">SingleSeater <b>AI</b></a>
+  <a class="wordmark" href="#welcome" title="About this app">SingleSeater <b>AI</b></a>
   <span class="tagline">Self-taught racing drivers, live in your browser</span>
   <nav class="tabs" aria-label="Sections">
     <a href="#train" aria-current="page">Train</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a><a href="#brain">Brain</a>
   </nav>
   <span class="grow"></span>
+  <a class="how about" href="#welcome">About</a>
   <a class="how" id="howLink" href="#train">How training works</a>
 </header>
 
 <main>
+ <!-- ============================================================ Welcome
+      The first screen of a first visit: what the app is and how training is organised. -->
+ <div id="tab-welcome" data-tab="welcome" class="tab welcome" hidden>
+  <section class="page-head">
+    <div>
+      <span class="label kicker">Welcome</span>
+      <h1>Ten AI teams teach themselves to race</h1>
+      <p>Each team's driver is a small neural network. It starts knowing nothing, crashes at the first corner, and learns to drive a single-seater by trial and error, in a physics simulation running in this browser.</p>
+    </div>
+  </section>
+
+  <section class="wl-facts" aria-label="At a glance">
+    <div class="card"><span class="num">10</span><span class="label">Teams</span><p>Each with its own driver and its own car setup. They learn separately, not from each other.</p></div>
+    <div class="card"><span class="num">10+</span><span class="label">Tracks</span><p>Ten real circuits from open map data, plus generated tracks.</p></div>
+    <div class="card"><span class="num">m · s</span><span class="label">Measured by</span><p>How far a driver gets from the start line, then its lap time once it gets round.</p></div>
+  </section>
+
+  <section class="panel" aria-labelledby="wlSeason">
+    <div class="panel-head"><h2 id="wlSeason">How the season is organised</h2><span class="label" id="wlWhere"></span></div>
+    <div class="panel-body">
+      <div class="wl-season">
+        <div class="wl-block">
+          <h3 class="label">1 · Pre-season</h3>
+          <p class="wl-sub">One long training run on every track builds each team's driver.</p>
+          <ol class="wl-steps">
+            <li data-phase="1"><b>Phase 1 · Getting round</b><span>Each driver practises alone, with no damage, until it can complete laps.</span><i class="chip ok">In the app</i></li>
+            <li data-phase="2"><b>Phase 2 · Damage</b><span id="wlP2">Damage switches on: hitting a wall costs speed and can retire the car.</span><i class="chip ok">In the app</i></li>
+            <li data-phase="3"><b>Phase 3 · Practice races</b><span>Several cars on track together, from a grid.</span><i class="chip">Coming</i></li>
+          </ol>
+        </div>
+        <div class="wl-block">
+          <h3 class="label">2 · Race weekends</h3>
+          <p class="wl-sub">A calendar of tracks; points from both races make a championship.</p>
+          <ol class="wl-steps">
+            <li><b>Practice</b><span>Each driver is tuned to that weekend's track.</span><i class="chip">Coming</i></li>
+            <li><b>Qualifying</b><span>Timed laps alone; the best lap sets the grid.</span><i class="chip">Coming</i></li>
+            <li><b>Race 1 and race 2</b><span>Race 2 starts from a reversed grid.</span><i class="chip">Coming</i></li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="wlRound">
+    <div class="panel-head"><h2 id="wlRound">What happens in one training round</h2></div>
+    <div class="panel-body">
+      <ol class="wl-round">
+        <li><span class="num">1</span><b>Practise</b><span>Every team drives 32 cars from random points of random tracks, trying slightly different moves.</span></li>
+        <li><span class="num">2</span><b>Learn</b><span>Its network is adjusted towards the moves that earned more: metres of progress, minus a cost for hitting walls.</span></li>
+        <li><span class="num">3</span><b>Timed run</b><span>The driver starts from the start line, at its best. This is what you watch live, and what the charts plot.</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="wl-go" aria-label="Start">
+    <ul class="wl-notes">
+      <li>Training runs on this computer's processor cores; you choose how many.</li>
+      <li>The run is saved here after every round: pause, close the page, carry on later. Nothing is uploaded.</li>
+      <li>Expect crashes at first. Laps come after many rounds.</li>
+    </ul>
+    <a class="btn btn-primary" id="wlGo" href="#train"><span>Go to training</span></a>
+  </section>
+ </div>
+
  <!-- ============================================================ Train -->
  <div id="tab-train" data-tab="train" class="tab">
   <!-- Instrument bar: the session controls. Run management lives in the Run menu. -->

@@ -20,6 +20,7 @@ import {SERIES} from './tabs/colors.js';
 import * as tracksTab from './tabs/tracks.js';
 import * as physicsTab from './tabs/physics.js';
 import * as brainTab from './tabs/brain.js';
+import * as welcomeTab from './tabs/welcome.js';
 
 const $ = id => document.getElementById(id);
 const STEP = 0.05;                                 // simulated seconds per control step
@@ -479,9 +480,14 @@ async function boot() {
   tabs.tracks = tracksTab.init($('tab-tracks'), ctx);
   tabs.physics = physicsTab.init($('tab-physics'), ctx);
   tabs.brain = brainTab.init($('tab-brain'), ctx);
+  tabs.welcome = welcomeTab.init($('tab-welcome'), ctx);
   const route = () => {
-    const name = (location.hash.slice(1) || 'train');
+    // a first visit opens on the welcome screen; leaving it once makes the Train tab the start page
+    let welcomed = false;
+    try { welcomed = !!localStorage.getItem('ss.welcomed'); } catch {}
+    const name = location.hash.slice(1) || (welcomed ? 'train' : 'welcome');
     currentTab = document.getElementById('tab-' + name) ? name : 'train';
+    if (currentTab !== 'welcome') try { localStorage.setItem('ss.welcomed', '1'); } catch {}
     for (const sec of document.querySelectorAll('[data-tab]')) sec.hidden = sec.dataset.tab !== currentTab;
     for (const a of document.querySelectorAll('.tabs a')) {
       if (a.getAttribute('href') === '#' + currentTab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
