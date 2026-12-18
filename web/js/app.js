@@ -7,7 +7,7 @@
 // exported to / imported from a file.
 
 import {TeamTrainer, teamsConfig} from './rl/teams.js';
-import {applyParams} from './rl/params.js';
+import {applyParams, getParam} from './rl/params.js';
 import {status as runStatus, tiles as runTiles, teamRows, records, timeline, diagnostics, fmtLap, fmtKm, teamName} from './rl/report.js';
 import {setCircuits, withTum, getTrack, defaultPool, circuitList} from './tracks.js';
 import {WorkerPool} from './pool.js';
@@ -22,7 +22,7 @@ import * as tracksTab from './tabs/tracks.js';
 import * as physicsTab from './tabs/physics.js';
 import * as brainTab from './tabs/brain.js';
 import * as welcomeTab from './tabs/welcome.js';
-import {initSettings, changedParams, fmtParam, byPath} from './tabs/settings.js';
+import {initSettings, changedParams, userChanged, fmtParam, byPath, DEFAULTS} from './tabs/settings.js';
 
 const $ = id => document.getElementById(id);
 const STEP = 0.05;                                 // simulated seconds per control step
@@ -504,15 +504,19 @@ async function boot() {
     popup(ui.runBtn, ui.runMenu, false);
     ui.nrTracks.value = ui.trackChoice.value;
     ui.nrTeams.value = trainer.cfg.teams;
-    const nc = Object.keys(changedParams(trainer.cfg)).length;
+    // only the settings changed by hand in this run, not older defaults it was started with
+    const kept = Object.keys(userChanged(trainer)), nc = kept.length;
     ui.nrKeepRow.hidden = !nc; ui.nrKeep.checked = true;
-    ui.nrKeepText.textContent = `Keep this run's ${nc} changed setting${nc > 1 ? 's' : ''}`;
+    ui.nrKeepText.textContent = `Keep the ${nc === 1 ? 'setting' : `${nc} settings`} you changed: ${kept.map(p => byPath[p].label.toLowerCase()).join(', ')}`;
     ui.nrText.textContent = `The current run (round ${trainer.round}) is discarded. Export it first from the Run menu if you want to keep it.`;
     ui.newRun.showModal();
   };
   ui.newRun.addEventListener('close', async () => {
     if (ui.newRun.returnValue !== 'ok' || running) return;
-    trainer = newTrainer(ui.nrTracks.value, {teams: +ui.nrTeams.value, ...(ui.nrKeep.checked && !ui.nrKeepRow.hidden ? changedParams(trainer.cfg) : {})});
+    const kept = ui.nrKeep.checked && !ui.nrKeepRow.hidden ? userChanged(trainer) : {};
+    trainer = newTrainer(ui.nrTracks.value, {teams: +ui.nrTeams.value, ...kept});
+    // the kept settings are this run's own changes from round 1, so they show as changes and carry on again
+    trainer.changes = Object.entries(kept).filter(([p, v]) => v !== getParam(DEFAULTS, p)).map(([path, to]) => ({round: 0, path, from: getParam(DEFAULTS, path), to}));
     await saveRun(trainer.state());
     session.length = 0; log(newRunText(trainer));
     refreshStats(); updateControls(); newShow();

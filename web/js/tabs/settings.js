@@ -28,10 +28,18 @@ export function changedParams(cfg) {
   return out;
 }
 
+// the settings changed by hand during a run (its record of changes), at their current values: what New run
+// can carry over. A run started before today's defaults also differs from them, but those are not changes.
+export function userChanged(t) {
+  const out = {};
+  for (const ch of t.changes ?? []) if (byPath[ch.path] && !byPath[ch.path].fixed) out[ch.path] = getParam(t.cfg, ch.path);
+  return out;
+}
+
 // dlg: the <dialog>; opts.trainer() the run; opts.running() whether a round is under way;
 // opts.applied(changes) after the run took the changes (save it, log them).
 export function initSettings(dlg, opts) {
-  const body = dlg.querySelector('.st-body'), note = dlg.querySelector('.st-note'), applyBtn = dlg.querySelector('.st-apply');
+  const body = dlg.querySelector('.st-body'), note = dlg.querySelector('.st-note'), old = dlg.querySelector('.st-old'), applyBtn = dlg.querySelector('.st-apply');
   let draft = {};          // path → value the user set, not applied yet
 
   const control = P => {
@@ -75,6 +83,11 @@ export function initSettings(dlg, opts) {
       r.textContent = `Default ${fmtParam(P, def)}`;
       r.title = `Back to the default, ${fmtParam(P, def)}`;
     }
+    // settings that differ from today's defaults without having been changed: the run predates them
+    const mine = new Set((t.changes ?? []).map(c => c.path));
+    const olds = TRAINING_PARAMS.filter(P => !P.fixed && !mine.has(P.path) && !same(getParam(t.cfg, P.path), getParam(DEFAULTS, P.path)));
+    old.hidden = !olds.length;
+    old.textContent = `This run was started with older defaults for ${olds.length} setting${olds.length > 1 ? 's' : ''} (${olds.map(P => P.label.toLowerCase()).join(', ')}). All to defaults, then Apply, brings this run up to date; a new run starts with today's.`;
     const next = t.round + (opts.running() ? 2 : 1);
     note.textContent = pending ? `${pending} change${pending > 1 ? 's' : ''} to apply. ${opts.running() ? `A round is under way: they apply from round ${next.toLocaleString()}.` : `They apply from round ${next.toLocaleString()}.`}`
       : `Changes apply from round ${next.toLocaleString()} and are saved with the run.`;
