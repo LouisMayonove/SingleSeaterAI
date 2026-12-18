@@ -3,7 +3,8 @@
 //   node experiments/ppo-drive.mjs '{"name":"monza-1","tracks":["real:monza"],"iterations":60}'
 //
 // Options default to the app's team settings (web/js/rl/teams.js); "ppo" and "env" override parts.
-// "wallRamp": [a, b] ramps the wall cost: none until update a, rising steadily to env.wallCost at update b.
+// "wallRamp": [a, b, from] ramps the wall cost: `from` (default 0) until update a, rising steadily to
+// env.wallCost at update b (e.g. [0, 200, 0.3] with wallCost 1 raises it alongside a damage ramp).
 // "randomSetup": true gives the car a random setup drawn from the seed, as the app's teams get (tyres stay mediums).
 // "init": "<name>" starts from a saved driver (experiments/checkpoints/<name>.resume.json, only read):
 // its network, optimiser and settings, and by default its seed and car setup (a driver is tied to its car).
@@ -91,7 +92,7 @@ const plain = x => JSON.stringify(x, (k, v) => ArrayBuffer.isView(v) ? Array.fro
 
 const t0 = Date.now() - (saved?.elapsed ?? 0);
 let total = saved?.total ?? 0;
-const wallCostAt = it => { if (!args.wallRamp) return args.env.wallCost; const [a, b] = args.wallRamp; return args.env.wallCost * Math.min(1, Math.max(0, (it - a) / (b - a))); };
+const wallCostAt = it => { if (!args.wallRamp) return args.env.wallCost; const [a, b, from = 0] = args.wallRamp; return from + (args.env.wallCost - from) * Math.min(1, Math.max(0, (it - a) / (b - a))); };
 for (let it = (saved?.it ?? 0) + 1; it <= args.iterations; it++) {
   for (const e of envs) { e.cfg.wallCost = wallCostAt(it); e.rc.damageScale = damageAt(it); }
   const ti = Date.now(), st = trainRound(ppo, envs, args.steps);
