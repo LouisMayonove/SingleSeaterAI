@@ -265,11 +265,6 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <div class="td-tools">
         <button class="btn aerial" aria-pressed="false" title="Photographs from above under the track, to check it against the real circuit">Aerial photo</button>
         <label class="track-alpha" hidden><span class="label">Track</span><input type="range" min="0" max="100" value="45" aria-label="Opacity of the track over the photo"></label>
-        <span class="seg outlines" role="group" aria-label="Outlines to draw">
-          <button data-outline="osm" aria-pressed="false" title="The track edges from OpenStreetMap alone (outline, width tags, lanes or default)"><i style="background:#2f8cff"></i> OSM</button>
-          <button data-outline="tum" aria-pressed="false" title="The track edges measured by the TUM racetrack database"><i style="background:#ff8a1f"></i> TUM</button>
-          <button data-outline="final" aria-pressed="false" title="The track edges the simulation uses"><i style="background:#00b3a4"></i> Final</button>
-        </span>
         <button class="btn reset-view" title="Show the whole circuit">Whole circuit</button>
       </div>
     </div>
@@ -277,7 +272,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <div class="panel map-panel">
         <canvas role="img" aria-label="Track map, centreline coloured by the speed limit"></canvas>
         <div class="map-legend"><span class="label">Speed limit</span><span class="num lo"></span><i></i><span class="num hi"></span></div>
-        <span class="map-hint">Scroll or pinch to zoom, drag to move. <span class="flag-hint">Yellow: width sources disagree.</span></span>
+        <span class="map-hint">Scroll or pinch to zoom, drag to move.</span>
       </div>
       <div class="panel facts">
         <div class="panel-head"><h2>Track facts</h2></div>

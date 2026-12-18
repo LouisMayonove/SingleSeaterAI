@@ -40,29 +40,6 @@ export function init(root, ctx) {
   };
   aerialBtn.onclick = () => { aerialOn = !aerialOn; applyAerial(); };
   alpha.oninput = applyAerial;
-  // outlines: OpenStreetMap alone, TUM, and the final edges, each from the centreline of the track shown
-  const OUTLINE_COLORS = {osm: SLOTS[0], tum: SLOTS[1], final: SLOTS[2]}, shown = new Set();
-  const outlineBtns = [...detail.querySelectorAll('[data-outline]')];
-  const applyOutlines = () => {
-    const tr = view.track, meta = current && ctx.circuits.circuits.find(c => `real:${c.id}` === current);
-    if (!tr) return;
-    const sources = {
-      osm: meta?.sides && meta.pts.length === tr.n ? meta.pts.map(p => p[2] / 2) : null,
-      tum: meta?.tum?.tumL?.length === tr.n ? {left: meta.tum.tumL, right: meta.tum.tumR} : null,
-      final: Array.from(tr.hw),
-    };
-    for (const b of outlineBtns) {
-      const k = b.dataset.outline;
-      b.hidden = !sources[k];
-      b.setAttribute('aria-pressed', String(shown.has(k) && !!sources[k]));
-    }
-    view.outlines = [...shown].filter(k => sources[k]).map(k => {
-      const src = sources[k];
-      return {color: OUTLINE_COLORS[k], left: src.left ?? src, right: src.right ?? src};
-    });
-    view.redraw();
-  };
-  for (const b of outlineBtns) b.onclick = () => { const k = b.dataset.outline; if (shown.has(k)) shown.delete(k); else shown.add(k); applyOutlines(); };
   detail.querySelector('.reset-view').onclick = () => { view.view = null; view.redraw(); };
   // hovering a chart marks the same place on the map
   const mark = km => { view.marker = km == null ? null : km * 1000; view.redraw(); };
@@ -83,7 +60,6 @@ export function init(root, ctx) {
     const meta = real ? ctx.circuits.circuits.find(c => `real:${c.id}` === key) : null;
     if (key !== view.track?.key) view.view = null;
     view.setTrack(tr);
-    view.highlights = [...(meta?.widthFlags ?? []), ...(meta?.tum?.widthFlags ?? [])].map(f => [f.from * 1000, f.to * 1000]);
     // the centreline coloured by the speed limit, red where slowest to green where fastest
     let lo = Infinity, hi = 0;
     for (const v of s.prof) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
@@ -91,9 +67,7 @@ export function init(root, ctx) {
     view.marker = null;
     q('.lo').textContent = `${Math.round(lo * 3.6)} km/h`; q('.hi').textContent = `${Math.round(hi * 3.6)} km/h`;
     q('.v-top').innerHTML = `${Math.round(hi * 3.6)}<small>km/h</small>`; q('.v-low').innerHTML = `${Math.round(lo * 3.6)}<small>km/h</small>`;
-    q('.flag-hint').hidden = !view.highlights.length;
     view.draw([], {note: real ? 'Circuit layout © OpenStreetMap contributors' : ''});
-    applyOutlines();
     applyAerial();
     q('#tdName').textContent = ctx.trackName(key);
     q('.td-kind').textContent = real ? 'Real circuit' : 'Generated track';
@@ -106,10 +80,6 @@ export function init(root, ctx) {
     const widthSources = meta?.tum?.widthSources ?? meta?.widthSources;
     if (widthSources) kv.push(['Width data', Object.entries(widthSources).map(([k, v]) => `${v} ${k}`).join(', ')]);
     if (meta?.runoffSources) kv.push(['Run-off data', `barriers from OSM on ${meta.runoffSources.barriers} of the lap, surfaces on ${meta.runoffSources.surfaces}; estimated elsewhere`]);
-    if (meta?.tum) kv.push(['TUM fit', `${meta.tum.tum}: within ${meta.tum.fit.rms} m of the OSM centreline on average`]);
-    const flags = [...(meta?.widthFlags ?? []), ...(meta?.tum?.widthFlags ?? [])].sort((a, b) => a.from - b.from);
-    if (flags.length) kv.push(['Width sources disagree', flags.map(f => `${f.from.toFixed(2)}–${f.to.toFixed(2)} km: ${f.kind}`
-      + (f.osm || f.tum ? ` (${[f.osm && `OSM ${f.osm} m`, f.tum && `TUM ${f.tum} m`].filter(Boolean).join(', ')})` : '')).join('; ')]);
     if (meta?.startSource) kv.push(['Start line', meta.startSource === 'pit straight' ? 'estimated: beside the pits' : meta.startSource]);
     const esc = v => String(v).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
     q('.kv').innerHTML = kv.map(([k, v]) => `<div><span>${esc(k)}</span><b class="${String(v).length > 24 ? 'long' : v === 'Yes' ? 'yes' : ''}">${esc(v)}</b></div>`).join('');

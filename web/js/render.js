@@ -6,7 +6,7 @@ import {SURFACES} from './track.js';
 
 export const THEME = {   // the colours of docs/ui.md (--stage, --text, --yellow, --red)
   grass: '#0f1012', runoff: '#3b3832', asphalt: '#2b2b31', edge: '#d7d7de', wall: '#8c8c96',
-  start: '#f2f2f4', label: '#f2f2f4', labelBg: 'rgba(11,11,13,0.85)', caution: '#f5c518', marker: '#e8202a',
+  start: '#f2f2f4', label: '#f2f2f4', labelBg: 'rgba(11,11,13,0.85)', marker: '#e8202a',
 };
 const FONT = '"Bahnschrift", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
 
@@ -27,8 +27,6 @@ export class TrackView {
     this.cam = null;
     this.view = null;               // fit mode, zoomed or panned by hand: {k: zoom over the fitted scale, cx, cy (m)}
     this.aerial = null;             // {origin: [lat, lon] of x = y = 0, alpha: opacity of the track drawn over it}
-    this.highlights = [];           // stretches of the lap to mark, [[from, to] (m along the lap), ...]
-    this.outlines = [];             // edges to draw over the track: [{color, left, right}], offsets from the centreline per point (null: none)
     this.lineColors = null;         // a colour per point to draw the centreline in (the speed limit on the Tracks tab), or null
     this.marker = null;             // a distance along the lap (m) to mark with a dot, or null
     this.thin = false;              // a thumbnail: the track alone on a transparent background
@@ -125,37 +123,6 @@ export class TrackView {
     ctx.strokeStyle = THEME.edge; ctx.lineWidth = Math.max(0.25, 1 * dpr / s);
     ctx.stroke(this.edgeL); ctx.stroke(this.edgeR);
     ctx.globalAlpha = 1;
-    // marked stretches (flags), just outside both edges
-    if (this.highlights.length) {
-      ctx.strokeStyle = THEME.caution; ctx.lineWidth = Math.max(0.8, 2.5 * dpr / s);
-      for (const [from, to] of this.highlights) for (const sg of [1, -1]) {
-        ctx.beginPath();
-        let first = true;
-        for (let i = 0; i < tr.n; i++) {
-          if (tr.cum[i] < from || tr.cum[i] > to) continue;
-          const d = sg * (tr.hw[i] + 3), x = tr.px[i] + tr.vnx[i] * d, y = tr.py[i] + tr.vny[i] * d;
-          if (first) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-          first = false;
-        }
-        ctx.stroke();
-      }
-    }
-    // outlines (sources of the width), each edge a polyline broken where it has no value
-    for (const o of this.outlines) {
-      ctx.strokeStyle = o.color; ctx.lineWidth = Math.max(0.5, 2 * dpr / s);
-      for (const [arr, sg] of [[o.left, 1], [o.right, -1]]) {
-        ctx.beginPath();
-        let pen = false;
-        for (let i = 0; i <= tr.n; i++) {
-          const k = i % tr.n, v = arr[k];
-          if (v == null) { pen = false; continue; }
-          const x = tr.px[k] + tr.vnx[k] * sg * v, y = tr.py[k] + tr.vny[k] * sg * v;
-          if (pen) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-          pen = true;
-        }
-        ctx.stroke();
-      }
-    }
     // centreline coloured point by point
     if (this.lineColors) {
       ctx.lineWidth = Math.max(0.8, 3 * dpr / s); ctx.lineCap = 'round';
