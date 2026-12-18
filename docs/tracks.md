@@ -106,7 +106,7 @@ normal at every point ([`tools/track-sides.mjs`](../tools/track-sides.mjs)). Two
   LGPL-3.0, [`tools/tum-widths.mjs`](../tools/tum-widths.mjs)): the width to each edge, measured on
   satellite images by image processing, for Monza, Silverstone, Red Bull Ring, Spa, Mexico City, Montreal,
   Interlagos and Zandvoort. Its tracks have no geographic position, so each is fitted onto the OSM
-  centreline (rotation, shift and scale; the Tracks tab shows how closely, 1.4–3 m on average). TUM is
+  centreline (rotation, shift and scale; 1.4–3 m apart on average after the fit, printed by the import). TUM is
   only used where its centreline is within 6 m of ours: elsewhere the layouts differ (Zandvoort was
   rebuilt in 2020; the TUM data is older). Only its widths are used: its position on the map is known
   only as well as the fit, so the centreline stays where OSM puts it.
@@ -132,8 +132,8 @@ A measured width under 10 m on a permanent circuit is not used and is **flagged*
 12 m, and TUM's image processing gives 7.5–9.5 m for most of Monza. Where OSM maps the outline, the
 centreline is moved to its middle (at most 4 m). Widths are median-filtered and blended over about 24 m.
 
-Flags (`widthFlags`: where on the lap, what disagrees, both widths) are printed by the import and listed in
-the Tracks tab. They are the places to check by hand.
+Flags (`widthFlags`: where on the lap, what disagrees, both widths) are printed by the import (the
+Tracks tab no longer shows them). They are the places to check by hand.
 
 **Two files, two licences.** OpenStreetMap data is under the ODbL and the TUM database under the LGPL-3.0,
 two share-alike licences that cannot both apply to one file. So the import writes:
@@ -173,10 +173,9 @@ In the Tracks tab, the large map of a circuit zooms (wheel or pinch) and pans (d
 **Whole circuit** shows it all again, and a scale bar appears once it is zoomed. For real circuits,
 **Aerial photo** puts photographs from above under the track (Esri World Imagery map tiles, placed through
 the circuit's `origin` in `circuits.json` with the import's own conversion to metres), and the **Track**
-slider sets how much of the photo shows through. Stretches where the width sources disagree are marked
-in yellow just outside both edges. Three buttons draw the edges of each width source over the map: **OSM**
-(blue: OpenStreetMap alone, from `circuits.json`), **TUM** (orange: TUM's own measured edges, `tumL` and
-`tumR` in `tum-widths.json`, where its layout matches) and **Final** (teal: the edges the simulation uses).
+slider sets how much of the photo shows through. The tab draws only the edges the simulation uses; to
+compare the width sources (OSM alone in `circuits.json`, TUM's own edges `tumL` and `tumR` in
+`tum-widths.json`), use the flags the import prints.
 
 The photos are off until asked for: turning them on sends requests to Esri's tile server. They are only
 for looking; nothing from them is stored or used by the simulation. Esri's terms apply to their use.
