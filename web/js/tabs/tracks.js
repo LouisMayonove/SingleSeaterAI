@@ -5,6 +5,20 @@ import {reachableSpeed} from '../limits.js';
 import {defaultPool} from '../tracks.js';
 import {SLOTS, speedColor} from './colors.js';
 
+// Where the track width comes from, in three kinds, always in this order: measured (the TUM racetrack
+// database, the track's outline or a width tag on OpenStreetMap), estimated (from the number of lanes,
+// or corrected by hand) and default (the circuit's usual width). Whole percentages that add up to 100.
+const WIDTH_KIND = {'TUM': 'measured', 'OSM outline': 'measured', 'OSM outline + TUM': 'measured', 'width tag': 'measured',
+  'lanes': 'estimated', 'hand correction': 'estimated', 'default': 'default'};
+function widthSummary(sources) {
+  const kinds = ['measured', 'estimated', 'default'], share = {measured: 0, estimated: 0, default: 0};
+  for (const [k, v] of Object.entries(sources)) share[WIDTH_KIND[k] ?? 'estimated'] += parseFloat(v) || 0;
+  const total = kinds.reduce((a, k) => a + share[k], 0) || 1;
+  const pct = kinds.map(k => ({k, exact: 100 * share[k] / total})).map(o => ({...o, v: Math.floor(o.exact)}));
+  for (const o of [...pct].sort((a, b) => (b.exact - b.v) - (a.exact - a.v)).slice(0, 100 - pct.reduce((a, o) => a + o.v, 0))) o.v++;   // largest remainders
+  return pct.filter(o => o.v > 0).map(o => `${o.v}% ${o.k}`).join(' · ');
+}
+
 function stats(tr) {
   // the fastest the car can go at each point on a flying lap: grip in corners, braking for what comes
   // next, and what the engine can gain out of the corner before (mid wings, fresh tyres)
@@ -50,7 +64,7 @@ export function init(root, ctx) {
     series: [{key: 'v', name: 'Fastest possible', color: '#22c55e'}], xName: 'At', xFmt: v => v.toFixed(2) + ' km', xInteger: false, fmt: v => v.toFixed(0) + ' km/h', yMin: 0, height: 190, onHover: mark,
     label: 'Fastest possible speed in km/h along the lap'});
   const widthChart = new LineChart(q('.width'), {title: 'Track width along the lap',
-    note: 'From OpenStreetMap width tags and the TUM racetrack database where they exist, the circuit\'s default width elsewhere. Generated tracks vary their width on purpose.',
+    note: 'Measured where possible (the TUM racetrack database, or the track\'s outline or a width tag on OpenStreetMap), estimated from the number of lanes or corrected by hand on a few street circuits, and the circuit\'s default width elsewhere. "Track width data" in the facts gives the share of each. Generated tracks vary their width on purpose.',
     series: [{key: 'w', name: 'Width', color: SLOTS[0]}], xName: 'At', xFmt: v => v.toFixed(2) + ' km', xInteger: false, fmt: v => v.toFixed(1) + ' m', yMin: 0, height: 150, onHover: mark,
     label: 'Track width in metres along the lap'});
   const thumbs = [];
@@ -80,7 +94,7 @@ export function init(root, ctx) {
       ['Track width', s.wMin === s.wMax ? `${s.wMin.toFixed(1)} m` : `${s.wMin.toFixed(1)} – ${s.wMax.toFixed(1)} m`], ['Narrowest run-off', `${s.runoffMin.toFixed(1)} m`],
       ['In training rotation', ctx.trainer.pool.includes(key) ? 'Yes' : 'No']];
     const widthSources = meta?.tum?.widthSources ?? meta?.widthSources;
-    if (widthSources) kv.push(['Width data', Object.entries(widthSources).map(([k, v]) => `${v} ${k}`).join(', ')]);
+    if (widthSources) kv.push(['Track width data', widthSummary(widthSources)]);
     if (meta?.runoffSources) kv.push(['Run-off data', `barriers from OSM on ${meta.runoffSources.barriers} of the lap, surfaces on ${meta.runoffSources.surfaces}; estimated elsewhere`]);
     if (meta?.startSource) kv.push(['Start line', meta.startSource === 'pit straight' ? 'estimated: beside the pits' : meta.startSource]);
     const esc = v => String(v).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
