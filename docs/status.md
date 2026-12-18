@@ -227,6 +227,33 @@ the median wall impact of those runs:
 * So the reward is not what stops the drivers: wall cost 0.3 still gets most of them round, and the
   laps that lower costs buy are paid for in wall contact. The app keeps 0.3, without a ramp.
 
+## Corner starts chosen by speed drop (18 December 2026, `experiments` branch)
+
+New option `cornerDrop` (km/h): a corner is also hard if its apex is at least that much slower than the
+speed the car reaches before braking for it (`reachableSpeed` in `limits.js`: the speed limit, capped
+by what the car can gain accelerating out of the corner before; the speed limit alone puts 360 km/h on
+every straight). This catches the Bus Stop (334 → 60 km/h) and the `gen:1008` chicane (340 → 75),
+which the 15 m bar missed, but not Monaco's Loews hairpin (141 → 43: tight but slowly approached).
+5 seeds, 600 updates, compared with the first 600 updates of the `long` runs; timed runs with at least
+one lap (timed runs 41–60, 100 per track) and their median wall impact:
+
+| Hard corners | Monza | Monaco | Spa | Baku | `gen:1008` |
+|---|---|---|---|---|---|
+| radius < 15 m (app, 21 corners) | 87, wall 22 | 57, wall 90 | 51, wall 58 | 95, wall 128 | 98, wall 106 |
+| radius < 15 m or drop ≥ 200 km/h (`drop200`, 64) | 87, wall 3 | 32, wall 76 | 60, wall 8 | 97, wall 45 | 99, wall 113 |
+| drop ≥ 200 km/h only (`drop200only`, 47) | 92, wall 70 | 13, wall 82 | 52, wall 62 | 99, wall 42 | 98, wall 158 |
+
+* **Both rules together:** slightly better at Spa (60 against 51) and much less wall contact on Monza,
+  Spa and Baku, but Monaco drops from 57 to 32: with 64 corners to share the corner starts, Monaco's
+  get a third as many. Monaco laps per seed (of 20): 12, 0, 1, 19, 0.
+* **Speed drop alone** loses the Loews hairpin and Monaco collapses (13).
+* **The Bus Stop is not fixed:** Spa still stops mostly there (6.57–6.60 km) and at La Source. Not for
+  lack of practice of its braking zone: braking starts 144 m before the apex and corner starts begin
+  20–150 m before it.
+* So more corners dilute the practice the hardest ones get, as with the 20 m radius bar. The app keeps
+  the 15 m radius only. A fairer split (e.g. corner starts shared per track, not per corner, or
+  weighted by how often drivers fail there) would be the next thing to try.
+
 ## Longer training (18 December 2026, `experiments` branch)
 
 5 runs of 3,000 updates (`long-s1` … `s5`, about 1 h 50 min each with up to 15 runs at once), app
