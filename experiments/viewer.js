@@ -9,6 +9,8 @@ import {Race} from '/js/race.js';
 import {raceConfig, TEAMS} from '/js/config.js';
 import {observe, OBS_SIZE, N_ACT, OBS_LABELS, PREVIEW, SIDE_PREVIEW, CORNER_WINDOWS} from '/js/brain.js';
 import {PPO} from '/js/rl/ppo.js';
+import {Rng} from '/js/rng.js';
+import {N_GENES, IDX, randomGenes} from '/js/setup.js';
 import {SLOTS} from '/js/tabs/colors.js';
 
 const $ = id => document.getElementById(id);
@@ -150,7 +152,11 @@ const replay = {
     this.repeat = env.repeat || 1;
     const tr = getTrack(key), rc = raceConfig({mode: 'laps', nLaps: 2, timeLimit: 300, collisions: false, dirtyAir: false, tyreWear: 0, fuelKg: 0,
       pitstops: false, damageScale: 0, stuckTimeout: env.stuckTimeout ?? 6});
-    this.race = new Race(tr, 1, 1, rc, {seed: 1, names: ['driver'], timing: true});
+    // the car the run trained and was timed with: neutral, or with "randomSetup" the random setup
+    // ppo-drive.mjs draws from the seed (a driver trained on one setup can fail on another)
+    const args = parsed?.args || {}, genes = new Float32Array(N_GENES).fill(0.5);
+    if (args.randomSetup) { genes.set(randomGenes(new Rng((args.seed ?? 1) + 13))); genes[IDX.tyre1] = 0.5; }
+    this.race = new Race(tr, 1, 1, rc, {genes: [genes], seed: 1, names: ['driver'], timing: true});
     Object.assign(this, {acc: 0, tick: 0, doneAt: 0, prev: null, updates: st.updates});
     observe(this.race, this.seenNow); this.seenBefore.set(this.seenNow);
     this.view.setTrack(tr);
