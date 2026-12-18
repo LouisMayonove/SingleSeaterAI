@@ -490,6 +490,33 @@ current 0.3 (`p2wall-w03`). Timed runs with damage, updates 501-1,000, mean of t
 * Lap times mostly unchanged (within 3 s), one exception: seed 11 at Silverstone 14 s slower.
 * Next: adopt 1.0 for phase 2; a higher value (2.0) is worth one more comparison.
 
+### Phase 3, first practice races (18 December 2026): drivers learn to stop
+
+`web/js/rl/pack.js`: the learner races 4 frozen rivals (the other phase-2 drivers and a copy of itself, each
+with its own car) with collisions, dirty air and damage; standing starts from a random grid slot or all cars
+scattered within 150 m and moving; half of its practice cars race, half drive alone. From `base-p2-s11` to
+`-s14`, 400 updates, wall cost 1, contact cost 1 (`p3-c1`) or 0 (`p3-c0`). Measured at every timed run: a
+2-lap race on each timed track from pole and from last.
+
+* **Bug found first:** inputs that never varied (rivals, dirty air, slipstream; also floor damage and
+  punctures) were divided by their ~0 spread, so the first car within 80 m sent them to the +-5 limit,
+  through untrained random weights: every phase-2 driver twitched near another car, and the whole field
+  crashed at the first corner. Fixed in `ppo.js` (such inputs pass through unscaled; `clearUnseenInputs()`
+  zeroes their weights before practice races). Also matters in phase 2, where damage inputs first appear.
+* **Practice races improve** (learner out of the episode 65% to 45-58%, contact halved with the contact cost),
+  **but the driver learns to stop.** Measured races finished from pole fall from about 30% to 5%; solo timed
+  runs with a lap fall from 80-96% to 40-66% (contact cost 1), the car braking to a standstill on open
+  track (Silverstone, 0.85 km, every run) and lapping 20 s slower.
+* **Not the rival inputs and not the input scaling:** with the rival inputs blanked the car stops at the same
+  places; swapping the scaling between the phase-2 and phase-3 networks changes nothing. The weights learned it.
+* **Why:** the frozen rivals cannot see the learner (their rival weights are cleared), so they drive into it:
+  about 60-65% of its contact is their fault. Being hit cannot be avoided and retiring costs the same as
+  stopping, so when going on mostly means being hit, stopping is the cheapest choice, and it carries over
+  to driving alone.
+* **Next:** rivals that see and react, learning alongside (each practice race's rivals the learner's own
+  latest network on their own cars, refreshed every round, as the app's teams would race each other's latest
+  drivers); contact cost only for contact the learner caused; stopping costlier than carrying on.
+
 ### Wall cost 2.0 and 3.0 with damage (18 December 2026)
 
 The same comparison as above (from `base-p2-s11` to `-s14`, 1,000 updates, damage 1) at 2.0 (`p2wall-w20`) and
