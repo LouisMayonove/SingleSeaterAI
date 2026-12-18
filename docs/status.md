@@ -517,6 +517,29 @@ scattered within 150 m and moving; half of its practice cars race, half drive al
   latest network on their own cars, refreshed every round, as the app's teams would race each other's latest
   drivers); contact cost only for contact the learner caused; stopping costlier than carrying on.
 
+### Phase 3, second batch: rivals that react, fault-only contact cost, stop cost (18 December 2026)
+
+Same as the first batch, with every rival driving the learner's own latest network on its own car
+(`pack.selfPlay`). `p3s-all`: also contact cost only for contact the learner caused (`contactFaultOnly`) and
+stopping costing 10 instead of 5 (`stopCost`); `p3s-self`: self-play rivals only. Updates 300-400:
+
+| | Practice races: learner out | Measured races finished, from pole / from last | Solo timed runs with a lap | Both laps, no retirement |
+|---|---|---|---|---|
+| no practice races (`p2wall-w10`) | | | 80-96% | 34-70% |
+| first batch, contact cost 1 (`p3-c1`) | 46-52% | about 5% / 7-30% | 40-66% | 2-36% |
+| self-play rivals only (`p3s-self`) | 48-59% | 0-20% / 3-13% | 24-50% | 10-20% |
+| **all three changes (`p3s-all`)** | **30-42%** | **7-47% / 10-33%** | 52-70% | 18-28% |
+
+* All three together are clearly better in races (the most measured races finished, the fewest practice
+  races ended); rivals that react are not enough on their own.
+* **Solo driving still gets worse.** Traced stops (`stoptrace`): the car runs wide at a corner onto the
+  grass, slows there, then holds a light brake (pedal -0.05 to -0.25) instead of throttle and stops at or
+  beyond the edge. The phase-2 drivers rarely stop (0-2 of 8 tracks); after practice races 2-5 of 8.
+* Not the reverse request: phase-2 drivers ask for reverse at speed as often (26-51% of decisions above
+  54 km/h), and it was engaged in 2 of 27 stops.
+* Next to try: fewer race episodes (a quarter of the practice cars instead of half), and practice starts
+  on the grass beside the track to learn rejoining; then a longer run.
+
 ### Wall cost 2.0 and 3.0 with damage (18 December 2026)
 
 The same comparison as above (from `base-p2-s11` to `-s14`, 1,000 updates, damage 1) at 2.0 (`p2wall-w20`) and
