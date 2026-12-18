@@ -1,7 +1,5 @@
-// Small SVG line chart in a panel: a header strip with the title, a one-line finding, thin lines on a
-// recessive grid, direct labels at the line ends (a legend only when they would not fit), an optional
-// shaded range (area) and stage bands, a crosshair tooltip on hover or touch, then "How to read it"
-// and a table view for accessibility.
+// Small SVG line chart: thin lines, recessive grid, legend + direct end labels, optional shaded
+// range (area), stage bands, crosshair tooltip on hover, and a table view for accessibility.
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent = null) => {
@@ -21,48 +19,36 @@ export function niceTicks(lo, hi, count = 4) {
 }
 
 export class LineChart {
-  // series: [{key, name, color, dash?}]; area: {lo, hi, name, color} (shaded range); fmt: y formatter.
-  // title: the header strip; finding: one line that states what the chart shows (HTML, may be set later);
-  // note: the method, behind "How to read it"; onHover(x | null): to link another view to the hovered x.
-  constructor(root, {title = '', finding = '', note = '', series, area = null, fmt = v => v.toFixed(2), xName = 'Generation', xFmt = v => v,
-    xInteger = true, yMin = null, yMax = null, empty = 'No data yet', height = 180, label = '', onHover = null}) {
-    Object.assign(this, {root, series, area, fmt, xName, xFmt, xInteger, yMin, yMax, empty, height, onHover});
-    root.classList.add('chart', 'panel');
+  // series: [{key, name, color, dash?}]; area: {lo, hi, name, color} (shaded range); fmt: y formatter
+  constructor(root, {title = '', note = '', series, area = null, fmt = v => v.toFixed(2), xName = 'Generation', xFmt = v => v,
+    xInteger = true, yMin = null, yMax = null, empty = 'No data yet', height = 180}) {
+    Object.assign(this, {root, series, area, fmt, xName, xFmt, xInteger, yMin, yMax, empty, height});
+    root.classList.add('chart');
     root.replaceChildren();
-    const head = document.createElement('div'); head.className = 'panel-head chart-head';
-    this.titleEl = document.createElement('h2'); this.titleEl.textContent = title; head.appendChild(this.titleEl);
+    const head = document.createElement('div'); head.className = 'chart-head';
+    this.titleEl = document.createElement('h3'); this.titleEl.textContent = title; head.appendChild(this.titleEl);
     this.head = head;
-    root.appendChild(head);
-    const body = document.createElement('div'); body.className = 'panel-body'; root.appendChild(body);
-    this.findingEl = document.createElement('p'); this.findingEl.className = 'finding'; body.appendChild(this.findingEl);
-    this.setFinding(finding);
-    this.box = document.createElement('div'); this.box.className = 'chart-box'; body.appendChild(this.box);
-    this.tip = document.createElement('div'); this.tip.className = 'tip'; this.box.appendChild(this.tip);
-    this.svg = el('svg', {height, role: 'img', 'aria-label': label || title}, this.box);
     this.renderLegend();
-    if (note) {
-      const how = document.createElement('details'); how.className = 'how';
-      how.innerHTML = '<summary>How to read it</summary><p></p>';
-      how.querySelector('p').textContent = note;
-      body.appendChild(how);
-    }
-    this.table = document.createElement('details'); this.table.className = 'data chart-table';
+    root.appendChild(head);
+    this.noteEl = document.createElement('p'); this.noteEl.className = 'chart-note'; this.noteEl.textContent = note;
+    if (note) root.appendChild(this.noteEl);
+    this.box = document.createElement('div'); this.box.className = 'chart-box'; root.appendChild(this.box);
+    this.tip = document.createElement('div'); this.tip.className = 'tip'; this.box.appendChild(this.tip);
+    this.svg = el('svg', {height}, this.box);
+    this.table = document.createElement('details'); this.table.className = 'chart-table';
     this.table.innerHTML = '<summary>Table</summary><div></div>';
-    body.appendChild(this.table);
+    root.appendChild(this.table);
     this.table.addEventListener('toggle', () => this.renderTable());
     this.rows = []; this.bands = [];
     new ResizeObserver(() => this.render()).observe(this.box);
   }
 
   setTitle(t) { this.titleEl.textContent = t; }
-  setFinding(html) { this.findingEl.innerHTML = html; this.findingEl.hidden = !html; }
-  // end labels name the lines when there are 2 to 4 of them; otherwise a legend does
-  get labelled() { return this.series.length > 1 && this.series.length <= 4; }
   // (Re)draw the legend, e.g. after series names changed.
   renderLegend() {
     this.head.querySelector('.legend')?.remove();
-    const entries = [...(this.labelled ? [] : this.series.map(s => [s.color, s.name, s.dash])), ...(this.area ? [[this.area.color, this.area.name, false, true]] : [])];
-    if (!entries.length || (entries.length < 2 && !this.area)) return;
+    const entries = [...this.series.map(s => [s.color, s.name, s.dash]), ...(this.area ? [[this.area.color, this.area.name, false, true]] : [])];
+    if (entries.length < 2) return;
     const legend = document.createElement('div'); legend.className = 'legend';
     for (const [c, name, dash, band] of entries)
       legend.insertAdjacentHTML('beforeend', `<span><i class="${dash ? 'dash' : band ? 'band' : ''}" style="--c:${c}"></i>${name}</span>`);
@@ -93,9 +79,8 @@ export class LineChart {
       el('text', {x: W / 2, y: H / 2, 'text-anchor': 'middle', class: 'empty'}, svg).textContent = this.empty;
       return;
     }
-    const labelled = this.labelled, narrow = W < 420;
-    const endW = labelled ? Math.min(narrow ? 70 : 104, 18 + 6.2 * Math.max(...this.series.map(s => s.name.length))) : 16;
-    const m = {l: 46, r: endW, t: 16, b: 22};
+    const labelled = this.series.length > 1 && this.series.length <= 4;
+    const m = {l: 46, r: labelled ? 86 : 16, t: 16, b: 22};
     const xs = rows.map(r => r.x), x0 = Math.min(...xs), x1 = Math.max(x0 + (this.xInteger ? 1 : 1e-9), ...xs);
     let lo = Infinity, hi = -Infinity;
     for (const r of rows) for (const k of keys) if (r[k] != null) { lo = Math.min(lo, r[k]); hi = Math.max(hi, r[k]); }
@@ -114,7 +99,7 @@ export class LineChart {
       el('line', {x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), class: 'grid'}, svg);
       el('text', {x: m.l - 6, y: Y(t), 'text-anchor': 'end', 'dominant-baseline': 'middle', class: 'axis'}, svg).textContent = this.fmt(t);
     }
-    let xt = niceTicks(x0, x1, narrow ? 3 : 5).filter(t => t >= x0 - 1e-9 && t <= x1 + 1e-9);
+    let xt = niceTicks(x0, x1, 5).filter(t => t >= x0 - 1e-9 && t <= x1 + 1e-9);
     if (this.xInteger) xt = xt.filter(Number.isInteger);
     for (const t of xt) el('text', {x: X(t), y: H - 6, 'text-anchor': 'middle', class: 'axis'}, svg).textContent = this.xFmt(t);
     // shaded range
@@ -140,25 +125,17 @@ export class LineChart {
       const last = pts[pts.length - 1];
       ends.push({s, y: Y(last[s.key]), x: X(last.x)});
     }
-    if (labelled) {         // direct labels at the line ends, pushed apart so they never overlap
+    if (labelled) {         // direct labels at the line ends, pushed apart
       ends.sort((a, b) => a.y - b.y);
       for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 13);
-      for (const e of ends) {
-        el('circle', {cx: e.x, cy: Math.min(e.y, H - m.b), r: 2.5, fill: e.s.color}, svg);
-        el('text', {x: e.x + 8, y: e.y, 'dominant-baseline': 'middle', class: 'end-label'}, svg).textContent = e.s.name;
-      }
+      for (const e of ends) el('text', {x: e.x + 6, y: e.y, 'dominant-baseline': 'middle', class: 'end-label'}, svg).textContent = e.s.name;
     }
-    // hover or touch: crosshair, dots, tooltip
+    // hover: crosshair + tooltip
     const cross = el('line', {y1: m.t, y2: H - m.b, class: 'cross', visibility: 'hidden'}, svg);
     const dots = this.series.map(s => el('circle', {r: 4, fill: s.color, class: 'dot', visibility: 'hidden'}, svg));
     const hit = el('rect', {x: m.l, y: 0, width: Math.max(1, W - m.l - m.r), height: H, fill: 'transparent'}, svg);
-    const leave = () => {
-      cross.setAttribute('visibility', 'hidden'); dots.forEach(d => d.setAttribute('visibility', 'hidden')); this.tip.style.display = 'none';
-      this.onHover?.(null);
-    };
-    const move = ev => {
-      const box = svg.getBoundingClientRect(), px = ev.clientX - box.left;
-      const gx = x0 + (px - m.l) / (W - m.l - m.r) * (x1 - x0);
+    hit.addEventListener('mousemove', ev => {
+      const gx = x0 + (ev.offsetX - m.l) / (W - m.l - m.r) * (x1 - x0);
       let r = rows[0];
       for (const q of rows) if (Math.abs(q.x - gx) < Math.abs(r.x - gx)) r = q;
       cross.setAttribute('x1', X(r.x)); cross.setAttribute('x2', X(r.x)); cross.setAttribute('visibility', 'visible');
@@ -171,17 +148,11 @@ export class LineChart {
       this.tip.innerHTML = `<b>${this.xName} ${this.xFmt(r.x)}</b>` + (r.note ? `<span class="muted">${r.note}</span>` : '') + lines.join('');
       this.tip.style.display = 'block';
       const left = X(r.x) + 14, tw = this.tip.offsetWidth;
-      this.tip.style.left = Math.max(0, left + tw > W ? X(r.x) - tw - 14 : left) + 'px';
+      this.tip.style.left = (left + tw > W ? X(r.x) - tw - 14 : left) + 'px';
       this.tip.style.top = '8px';
-      this.onHover?.(r.x);
-    };
-    hit.addEventListener('pointermove', move);
-    hit.addEventListener('pointerdown', move);        // a tap pins the readout until the next tap elsewhere
-    hit.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse') leave(); });
-    if (!this.outside) {
-      this.outside = ev => { if (!this.box.contains(ev.target)) this.leave?.(); };
-      document.addEventListener('pointerdown', this.outside);
-    }
-    this.leave = leave;
+    });
+    hit.addEventListener('mouseleave', () => {
+      cross.setAttribute('visibility', 'hidden'); dots.forEach(d => d.setAttribute('visibility', 'hidden')); this.tip.style.display = 'none';
+    });
   }
 }
