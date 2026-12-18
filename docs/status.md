@@ -472,6 +472,24 @@ four seeds (25 timed runs per track and window):
 * Next: retirements flatten while wall contact stays, so the wall cost in the reward (0.3) is the next thing
   to raise alongside damage.
 
+### Wall cost with damage (18 December 2026)
+
+Phase-2 bases frozen: `base-p2-s11` to `-s14` (the `p2long-dmg` drivers: 1,500 updates without damage, then
+1,500 with). Each continued 1,000 updates with a race's damage and a wall cost of 1.0 (`p2wall-w10`) or the
+current 0.3 (`p2wall-w03`). Timed runs with damage, updates 501-1,000, mean of the four seeds:
+
+| Wall cost | At least one lap | Both laps, no retirement | Retired | Wall impact per timed run (median) | Practice wall impact per update |
+|---|---|---|---|---|---|
+| 0.3 | 73% | 40% (45, 28, 42, 44) | 44% | 36 | 8.5 |
+| **1.0** | **86%** | **56%** (44, 49, 73, 58) | **30%** | **20** | **4.3** |
+
+* **A higher wall cost helps once damage is on:** fewer retirements and less wall contact with every seed,
+  more clean two-lap runs with three of four (one even). Without damage it had not helped (wall cost ramp,
+  above): with damage a hit also ends the episode, so avoiding walls is now worth learning.
+* `gen:1008` improves the most for two seeds (retired 36% and 56% against 96%), but still the hardest.
+* Lap times mostly unchanged (within 3 s), one exception: seed 11 at Silverstone 14 s slower.
+* Next: adopt 1.0 for phase 2; a higher value (2.0) is worth one more comparison.
+
 ## Running experiments in parallel on this computer
 
 AMD Ryzen 7 2700X: 8 cores, 16 threads, 15 GB. Median time per update of a 32-32 run: 1.0–1.1 s
