@@ -58,7 +58,9 @@ step: what is in `web/` is exactly what the browser runs.
 | File | Purpose |
 |---|---|
 | `tracks.js` | Tracks tab: every circuit with its map, statistics, fastest possible speed and width along the lap |
-| `physics.js` | Physics tab: curves of downforce, grip, tyre wear and more, computed from the simulation's own constants |
+| `physics.js` | Physics tab: the setup lab (wing and speed sliders, or a team's own setup) and curves of downforce, grip, tyre wear and more, from the simulation's own constants and formulas |
+| `carview.js` | The setup lab's side view of the car: forces on the wings and drag to scale, and animated airflow |
+| `welcome.js` | Welcome screen shown on a first visit: what the app is, how the season is organised, the visitor's run on a track |
 | `brain.js` | Brain tab: a team's driver live, what it sees, its network firing, its decision and every input |
 | `colors.js` | Chart colours from the theme, the orange-grey-blue scale for activations and the speed-limit scale for maps |
 
