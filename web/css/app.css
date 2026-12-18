@@ -427,6 +427,16 @@ dialog label { display: flex; flex-direction: column; gap: 6px; }
 .pick button:hover { background: var(--surface-raised); }
 .pick button i { width: 5px; align-self: stretch; }
 .pick button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+/* the driver's view: a camera mode of the Train tab's stage, below the stage head */
+.driver { display: flex; flex-direction: column; height: max(min(64vh, 600px), 380px); padding-top: 84px; }
+.driver[hidden] { display: none; }
+.driver .brain-title { display: none; }    /* the stage title and the driver's badge already say it */
+.driver-bar { justify-content: flex-end; }
+.stage-view.driving .stage-empty { display: none; }    /* the driver's view shows its own state */
+.driver-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 6px 14px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.driver .cockpit { flex: 1; min-height: 0; }
+.driver .cockpit > div:first-child { display: flex; flex-direction: column; min-height: 0; }
+.driver .see-wrap { flex: 1; height: auto; min-height: 0; }
 .cockpit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
 .see-wrap { position: relative; height: 620px; background: var(--stage); border-right: 1px solid var(--line); overflow: hidden; }
 canvas.see { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -535,6 +545,8 @@ details.how.cols dd { margin: 0; color: var(--text-3); max-width: 72ch; }
 
 @media (max-width: 1000px) {
   .cockpit { grid-template-columns: 1fr; }
+  .driver { height: auto; }
+  .driver .see-wrap { flex: none; height: 460px; }
   .see-wrap { border-right: 0; border-bottom: 1px solid var(--line); }
   .net-wrap { flex: none; height: 520px; }
   .wl-season { grid-template-columns: 1.1fr repeat(3, 1fr); row-gap: var(--s4); }
@@ -585,6 +597,7 @@ details.how.cols dd { margin: 0; color: var(--text-3); max-width: 72ch; }
   .phases li:not(.now) span { display: none; }
 
   .stage-head { position: relative; top: 0; left: 0; right: 0; z-index: 1; padding: 10px var(--s3) 0; }
+  .driver { padding-top: var(--s3); }
   .stage-title { background: none; margin: 0; padding: 0; }
   canvas#race { height: 300px; min-height: 0; }
   .stage-foot { position: static; flex-wrap: wrap; padding: 6px var(--s3) 10px; }

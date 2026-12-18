@@ -19,7 +19,8 @@ app keeps their form but shows what the engine has today:
   completed a lap. The timing tower shows distance or gap and best lap, not tyres (the timed run has
   no tyre wear). Details holds the timeline, the lap chart, the teams and records tables and how
   training works.
-* **Brain:** the drawing is decoded from the driver's own inputs on a canvas, not from the track
+* **Driver's view** (the Train tab's third camera mode, in place of the track; it was the Brain tab):
+  the timing board picks the driver, and the list of every input is in Details. The drawing is decoded from the driver's own inputs on a canvas, not from the track
   geometry; 10 input groups and 3 outputs (steer, pedal, reverse), as in `web/js/brain.js`.
 * **Tracks:** the map is the canvas renderer (`render.js`) with run-off surfaces, the fastest possible
   speed (`reachableSpeed` in `limits.js`) as a coloured centreline, and a dot that follows the hovered point of either chart.
@@ -37,7 +38,7 @@ app keeps their form but shows what the engine has today:
   ("How to read it"), an info button or a hover. No paragraphs in the default view.
 * **Show the same situation once.** If two panels describe the same moment (the track and the
   network, for example), draw them together and link them, rather than repeating it in separate
-  windows. The Brain tab is the model: the sensors are drawn on the track, and hovering an input
+  windows. The driver's view is the model: the sensors are drawn on the track, and hovering an input
   group highlights it in both the track view and the network.
 * **Only show what the simulation has.** Do not decorate with things the model does not simulate.
   There are no gears, no engine revs, no rev lights, no DRS, no fuel. If a control or readout has

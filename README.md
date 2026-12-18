@@ -32,10 +32,9 @@ in the browser after every round, so you can close the page and carry on later.
 
 | Tab | What it shows |
 |---|---|
-| Train | Start / pause, which tracks, how many threads; what is happening in plain words; the latest timed run of every team's driver with timing board; lap-share and laps-completed charts; teams and track-record tables; a timeline and a diagnostics summary to paste into an AI assistant; export and import of runs |
+| Train | Start / pause, which tracks, how many threads; what is happening in plain words; the latest timed run of every team's driver with timing board, watched over the whole track, following one car, or in the driver's view (what that driver senses, its network firing and its decision, live); lap-share and laps-completed charts; teams and track-record tables; a timeline and a diagnostics summary to paste into an AI assistant; export and import of runs |
 | Tracks | Every circuit: map, corners, the speed limit and width along the lap, and where the width data came from |
 | Physics | Downforce, wing trade-offs, aero balance, corner speed, tyre grip, compounds, wear, dirty air and damage, computed from the simulation's own constants |
-| Brain | Pick a team's driver: what it sees, its network firing, its decision and every input, live |
 
 ## How it works
 
@@ -67,7 +66,7 @@ GitHub Actions**.
 ```
 web/            the app: index.html, css/, js/ (engine, UI), tracks/circuits.json
 web/js/rl/      reinforcement learning: PPO, the driving environment, teams, the progress readout
-web/js/tabs/    the Tracks, Physics and Brain tabs
+web/js/tabs/    the Tracks and Physics tabs, the welcome screen and the driver's view
 tools/          serve.mjs, check.mjs, testdriver.mjs, fetch-tracks.mjs (OpenStreetMap import)
 experiments/    ppo-drive.mjs (headless training experiments), viewer.html/.js (live viewer);
                 logs/ and checkpoints/ are not committed

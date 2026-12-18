@@ -1,4 +1,5 @@
-// Brain tab: the selected team's driver in the live timed run, as one "driver's view": what it senses,
+// The driver's view (a camera mode of the Train tab, and the experiment viewer): the selected team's driver
+// in the live timed run: what it senses,
 // drawn where it comes from, its network firing beside it, and what it decides. Each kind of input has one
 // colour, shared by the drawing, the network and the full list; hovering (or tapping) any of them lights
 // up that group everywhere.
@@ -75,17 +76,19 @@ export function init(root, ctx) {
   inEl.addEventListener('click', e => { const d = e.target.closest('[data-g]'); pinned = d && pinned !== d.dataset.g ? d.dataset.g : null; setHl(); });
 
   // ------------------------------------------------------------ driver picker
+  // With a .driver-pick in the markup (the experiment viewer) the driver is picked there; without one (the
+  // Train tab) it is the car the Train tab has selected, ctx.show.focus.
   function buildPick() {
     const s = ctx.show;
     raceSeen = s.race;
     sel = Math.min(sel, s.race.n - 1);
-    pick.innerHTML = s.race.names.map((nm, i) => `<button data-i="${i}" aria-pressed="${i === sel}"><i style="background:${TEAMS[s.teams[i] % TEAMS.length].color}"></i>${esc(nm)}</button>`).join('');
+    if (pick) pick.innerHTML = s.race.names.map((nm, i) => `<button data-i="${i}" aria-pressed="${i === sel}"><i style="background:${TEAMS[s.teams[i] % TEAMS.length].color}"></i>${esc(nm)}</button>`).join('');
     q('.brain-title').textContent = `${s.race.names[sel]} · ${ctx.trackName(s.key)}`;
     q('.brain-net').textContent = `Network ${s.ppos[0].pi.sizes.join(' → ')} · decides 10 times a second`;
     q('.hud-who .team').style.background = TEAMS[s.teams[sel] % TEAMS.length].color;
     q('.who-name').textContent = s.race.names[sel];
   }
-  pick.onclick = e => { const b = e.target.closest('button'); if (!b) return; sel = +b.dataset.i; buildPick(); update(); };
+  if (pick) pick.onclick = e => { const b = e.target.closest('button'); if (!b) return; sel = +b.dataset.i; buildPick(); update(); };
 
   // ------------------------------------------------------------ what the driver sees, from its own inputs; the car points up
   function drawSee(o, c, i) {
@@ -235,6 +238,7 @@ export function init(root, ctx) {
   function update() {
     const s = ctx.show;
     if (!visible || !s.race) return;
+    if (!pick && s.focus >= 0 && s.focus !== sel) { sel = s.focus; raceSeen = null; }
     if (s.race !== raceSeen) buildPick();
     const r = s.race, c = r.c, i = sel, o = s.obs.subarray(i * OBS_SIZE, (i + 1) * OBS_SIZE);
     const ppo = s.ppos[i], acts = activations(ppo, o), out = acts[acts.length - 1];

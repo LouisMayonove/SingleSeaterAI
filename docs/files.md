@@ -18,7 +18,7 @@ step: what is in `web/` is exactly what the browser runs.
 
 | File | Purpose |
 |---|---|
-| `index.html` | The page: header, the Train, Tracks, Physics and Brain tabs with all their fixed text, the phone tab bar and the new-run dialog |
+| `index.html` | The page: header, the welcome screen, the Train, Tracks and Physics tabs with all their fixed text, the phone tab bar and the new-run dialog |
 | `css/app.css` | All the styles: the theme of `docs/ui.md` (tokens and components from `mockups/theme.css`), then each tab's layout and the phone layout |
 | `tracks/circuits.json` | The ten real circuits imported from OpenStreetMap (ODbL): centrelines every 4 m, widths, barriers and run-off surfaces, start lines, where each came from, attribution. Written by `tools/fetch-tracks.mjs` |
 | `tracks/tum-widths.json` | Track widths for eight circuits combining OpenStreetMap and the TUM racetrack database, with flags where they disagree; LGPL-3.0 (`tracks/LICENSE-TUM-widths.md`, `tracks/licences/`), kept apart from `circuits.json` for that reason. Written by `tools/fetch-tracks.mjs` |
@@ -61,7 +61,7 @@ step: what is in `web/` is exactly what the browser runs.
 | `physics.js` | Physics tab: the setup lab (wing and speed sliders, or a team's own setup) and curves of downforce, grip, tyre wear and more, from the simulation's own constants and formulas |
 | `carview.js` | The setup lab's side view of the car: forces on the wings and drag to scale, and animated airflow |
 | `welcome.js` | Welcome screen shown on a first visit: what the app is, how the season is organised, the visitor's run on a track |
-| `brain.js` | Brain tab: a team's driver live, what it sees, its network firing, its decision and every input |
+| `brain.js` | The driver's view, a camera mode of the Train tab (also used by the experiment viewer): a team's driver live, what it sees, its network firing, its decision and every input |
 | `colors.js` | Chart colours from the theme, the orange-grey-blue scale for activations and the speed-limit scale for maps |
 
 ## `tools/`: command-line helpers (Node.js)

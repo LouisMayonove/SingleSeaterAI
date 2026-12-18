@@ -33,6 +33,7 @@ let circuits, trainer, pool = null;
 let running = false;
 const ui = {};
 const tabs = {};
+let driver = null, wantDriver = false;      // the driver's view (tabs/brain.js), a camera mode of the Train tab
 let currentTab = 'train';
 
 // ---------------------------------------------------------------- helpers
@@ -310,8 +311,9 @@ function frame(t) {
       out: c.dnf[i] || show.race.finished[i] || show.race.stopped[i], label: labelled ? show.race.names[i] : ''};
   });
   const focus = show.focus >= 0 ? show.focus : lead;
+  if (wantDriver) { wantDriver = false; setCamera('driver'); }
   if (currentTab === 'train') {
-    ui.view.draw(cars, {focus, note: show.key.startsWith('real:') ? 'Circuit layout © OpenStreetMap contributors' : ''});
+    if (show.cam !== 'driver') ui.view.draw(cars, {focus, note: show.key.startsWith('real:') ? 'Circuit layout © OpenStreetMap contributors' : ''});
     if (t - show.lbAt > 250) { show.lbAt = t; drawBoard(order); }
     if (ui.view.mode === 'follow' && t - show.ccAt > 150) { show.ccAt = t; drawCard(focus, rank[focus]); }
   }
@@ -351,16 +353,26 @@ function drawCard(i, rank) {
   ui.ccSpeed.firstChild.nodeValue = r.c.dnf[i] ? 0 : Math.round(r.c.speed(i) * 3.6);
 }
 
+// Camera modes: 'fit' (whole track), 'follow' (one car) and 'driver' (one car's driver's view: what it
+// senses and its network deciding, in place of the track).
 function setCamera(mode, focus = show.focus) {
-  ui.view.mode = mode; ui.view.cam = null;
+  const drv = mode === 'driver';
+  if (mode !== 'fit' && focus < 0 && show.race) focus = standings()[0];
+  ui.view.mode = drv ? 'follow' : mode; ui.view.cam = null;
+  show.cam = mode;
   show.focus = mode === 'fit' ? -1 : focus;
   document.querySelectorAll('[data-cam]').forEach(x => x.setAttribute('aria-pressed', x.dataset.cam === mode));
   ui.carCard.hidden = mode !== 'follow';
+  $('race').hidden = drv; ui.driverView.hidden = !drv; ui.driverView.parentElement.classList.toggle('driving', drv); document.querySelector('.stage-foot .zoom').hidden = drv;
+  if (drv && currentTab === 'train') driver?.show(); else driver?.hide();
   if (mode === 'follow') { const order = standings(); const f = show.focus >= 0 ? show.focus : order[0]; drawCard(f, order.indexOf(f)); }
-  ui.towerFoot.textContent = mode === 'follow' ? `Following ${show.race.names[show.focus >= 0 ? show.focus : standings()[0]]}. Click another row to switch.` : 'Click a row to follow that car.';
+  const who = show.race?.names[show.focus];
+  ui.towerFoot.textContent = mode === 'follow' ? `Following ${who}. Click another row to switch.`
+    : drv ? `Driver's view: ${who}. Click another row to switch driver.` : 'Click a row to follow that car.';
   show.lbAt = 0;
 }
 function zoomBy(f) {
+  if (show.cam === 'driver') return;
   if (ui.view.mode === 'fit') { if (f > 1) setCamera('follow'); return; }
   const z = ui.view.zoom * f;
   if (z < 0.6) { setCamera('fit'); return; }
@@ -383,7 +395,7 @@ async function boot() {
   for (const id of ['log', 'progressText', 'progressCount', 'segments', 'roundNum', 'headline', 'trendBadge', 'statusRound', 'lights', 'lappedNum', 'kpis', 'records', 'teams',
     'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'exportName', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'towerClock',
     'towerFoot', 'showTitle', 'showSub', 'carCard', 'ccPos', 'ccTeam', 'ccName', 'ccState', 'ccSpeed', 'ccBrain', 'details', 'detailsBtn', 'detailsPhone', 'runBtn', 'runMenu',
-    'infoBtn', 'infoPop', 'newRun', 'nrTracks', 'nrText', 'phases', 'stageEmpty', 'seTitle', 'seText', 'expect']) ui[id] = $(id);
+    'infoBtn', 'infoPop', 'newRun', 'nrTracks', 'nrText', 'phases', 'stageEmpty', 'seTitle', 'seText', 'expect', 'driverView']) ui[id] = $(id);
   const tum = await fetch('tracks/tum-widths.json').then(r => r.ok ? r.json() : null).catch(() => null);
   circuits = withTum(await (await fetch('tracks/circuits.json')).json(), tum);
   setCircuits(circuits);
@@ -489,8 +501,8 @@ async function boot() {
   $('zoomIn').onclick = () => zoomBy(1.5);
   $('zoomOut').onclick = () => zoomBy(1 / 1.5);
   $('nextShow').onclick = () => newShow();
-  ui.board.onclick = e => { const tr = e.target.closest('tr'); if (tr) setCamera('follow', +tr.dataset.i); };
-  ui.ccBrain.onclick = () => { ctx.brainPick = show.focus >= 0 ? show.focus : standings()[0]; };
+  ui.board.onclick = e => { const tr = e.target.closest('tr'); if (tr) setCamera(show.cam === 'driver' ? 'driver' : 'follow', +tr.dataset.i); };
+  ui.ccBrain.onclick = () => setCamera('driver');
   $('showAll').onclick = () => {
     const t = document.querySelector('.tower'); t.classList.toggle('collapsed');
     $('showAll').textContent = t.classList.contains('collapsed') ? 'Show all teams' : 'Show top 5';
@@ -503,13 +515,14 @@ async function boot() {
 
   tabs.tracks = tracksTab.init($('tab-tracks'), ctx);
   tabs.physics = physicsTab.init($('tab-physics'), ctx);
-  tabs.brain = brainTab.init($('tab-brain'), ctx);
+  driver = brainTab.init($('tab-train'), ctx);
   tabs.welcome = welcomeTab.init($('tab-welcome'), ctx);
   const route = () => {
     // a first visit opens on the welcome screen; leaving it once makes the Train tab the start page
     let welcomed = false;
     try { welcomed = !!localStorage.getItem('ss.welcomed'); } catch {}
-    const name = location.hash.slice(1) || (welcomed ? 'train' : 'welcome');
+    let name = location.hash.slice(1) || (welcomed ? 'train' : 'welcome');
+    if (name === 'brain') { history.replaceState(null, '', '#train'); name = 'train'; wantDriver = true; }    // the old Brain tab
     currentTab = document.getElementById('tab-' + name) ? name : 'train';
     if (currentTab !== 'welcome') try { localStorage.setItem('ss.welcomed', '1'); } catch {}
     for (const sec of document.querySelectorAll('[data-tab]')) sec.hidden = sec.dataset.tab !== currentTab;
@@ -518,6 +531,7 @@ async function boot() {
     }
     for (const [k, tab] of Object.entries(tabs)) if (k !== currentTab) tab.hide?.();
     tabs[currentTab]?.show();
+    if (currentTab === 'train' && show.cam === 'driver') driver.show(); else driver.hide();
     if (currentTab === 'train') ui.view.resize();
   };
   window.addEventListener('hashchange', route);

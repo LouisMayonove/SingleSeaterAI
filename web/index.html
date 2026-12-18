@@ -27,7 +27,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
   <a class="wordmark" href="#welcome" title="About this app">SingleSeater <b>AI</b></a>
   <span class="tagline">Self-taught racing drivers, live in your browser</span>
   <nav class="tabs" aria-label="Sections">
-    <a href="#train" aria-current="page">Train</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a><a href="#brain">Brain</a>
+    <a href="#train" aria-current="page">Train</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a>
   </nav>
   <span class="grow"></span>
   <a class="how about" href="#welcome">About</a>
@@ -165,12 +165,32 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
           <span class="num clock" id="clock"></span>
         </div>
         <div class="ctl">
-          <div class="seg" role="group" aria-label="Camera"><button data-cam="fit" aria-pressed="true">Whole track</button><button data-cam="follow" aria-pressed="false">Follow</button></div>
+          <div class="seg" role="group" aria-label="Camera"><button data-cam="fit" aria-pressed="true">Whole track</button><button data-cam="follow" aria-pressed="false">Follow</button><button data-cam="driver" aria-pressed="false" title="What the car senses and how its network decides, live">Driver's view</button></div>
           <div class="seg" role="group" aria-label="Playback speed"><button data-speed="1" aria-pressed="true">1×</button><button data-speed="2" aria-pressed="false">2×</button><button data-speed="4" aria-pressed="false">4×</button><button data-speed="8" aria-pressed="false">8×</button></div>
           <button class="btn" id="nextShow" title="Run the timed run again from the start">Restart</button>
         </div>
       </div>
       <div class="stage-empty" id="stageEmpty" hidden><b id="seTitle"></b><p id="seText"></p></div>
+      <div class="driver" id="driverView" hidden>
+        <div class="driver-bar"><span class="label brain-title"></span><span class="label brain-net"></span></div>
+        <div class="cockpit">
+          <div>
+            <div class="see-wrap">
+              <canvas class="see" role="img" aria-label="The track ahead of the car as its inputs describe it, with the walls beside it and the nearest rivals"></canvas>
+              <div class="hud hud-who"><span class="team"></span><div><span class="num who-name"></span><small class="who-state"></small></div></div>
+              <div class="hud hud-out">
+                <div class="speed"><span class="num out-speed">0</span><small>km/h</small></div>
+                <div class="outs"></div>
+              </div>
+            </div>
+            <p class="caption" aria-live="polite"></p>
+          </div>
+          <div class="net-side">
+            <div class="net-wrap"><canvas class="net" role="img" aria-label="The network: inputs in groups, two hidden layers, three outputs"></canvas><div class="tip net-tip"></div></div>
+            <div class="scale-row"><span>Neuron value</span><span>−</span><i></i><span>+</span><span style="flex:1"></span><span>Lines: the strongest pulls into each neuron right now</span></div>
+          </div>
+        </div>
+      </div>
       <canvas id="race" role="img" aria-label="The latest timed run: every team's driver on the track. Click a car or a row of the timing tower to follow it."></canvas>
       <div class="stage-foot">
         <div class="car-card" id="carCard" hidden>
@@ -178,7 +198,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
           <span class="team" id="ccTeam"></span>
           <div class="who"><span class="num" id="ccName"></span><small class="label" id="ccState"></small></div>
           <div class="tel"><span class="label">Speed</span><span class="num" id="ccSpeed">0<small>km/h</small></span></div>
-          <a class="cc-brain" id="ccBrain" href="#brain">Driver's view</a>
+          <button class="cc-brain" id="ccBrain">Driver's view</button>
         </div>
         <span class="grow"></span>
         <div class="zoom" role="group" aria-label="Zoom">
@@ -235,6 +255,10 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
         </dl></details></div>
       <div class="panel"><div class="panel-head"><h2>Track records</h2></div><div class="scroll"><table id="records" class="tbl"></table></div></div>
     </div>
+    <section class="panel" aria-labelledby="inTitle">
+      <div class="panel-head"><h2 id="inTitle">All inputs</h2><span class="label">The driver shown in the driver's view</span><button class="btn btn-sm in-btn" aria-expanded="false">Show</button></div>
+      <div class="inputs" hidden></div>
+    </section>
     <section class="panel" aria-labelledby="howTitle">
       <div class="panel-head"><h2 id="howTitle">How training works</h2></div>
       <p class="steps-intro">Ten teams each start with an untrained driver (a neural network with random weights) and a random car setup. Each team learns only from its own driving, by reinforcement learning: no team copies another, and nothing shows them how to drive. Different teams can find different ways to be fast.</p>
@@ -325,45 +349,10 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
   </details>
  </div>
 
- <!-- ============================================================ Brain -->
- <div id="tab-brain" data-tab="brain" class="tab" hidden>
-  <section class="page-head">
-    <div>
-      <span class="label kicker">The driver</span>
-      <h1>Driver's view</h1>
-      <p class="brain-sub">What one driver senses in the timed run, and how its network turns that into steering and pedal. Hover or tap a colour to link both sides.</p>
-    </div>
-  </section>
-  <div class="pick driver-pick" role="group" aria-label="Driver"></div>
-  <section class="panel" aria-label="Driver's view">
-    <div class="panel-head"><h2 class="brain-title"></h2><span class="label brain-net"></span></div>
-    <div class="cockpit">
-      <div>
-        <div class="see-wrap">
-          <canvas class="see" role="img" aria-label="The track ahead of the car as its inputs describe it, with the walls beside it and the nearest rivals"></canvas>
-          <div class="hud hud-who"><span class="team"></span><div><span class="num who-name"></span><small class="who-state"></small></div></div>
-          <div class="hud hud-out">
-            <div class="speed"><span class="num out-speed">0</span><small>km/h</small></div>
-            <div class="outs"></div>
-          </div>
-        </div>
-        <p class="caption" aria-live="polite"></p>
-      </div>
-      <div class="net-side">
-        <div class="net-wrap"><canvas class="net" role="img" aria-label="The network: inputs in groups, two hidden layers, three outputs"></canvas><div class="tip net-tip"></div></div>
-        <div class="scale-row"><span>Neuron value</span><span>−</span><i></i><span>+</span><span style="flex:1"></span><span>Lines: the strongest pulls into each neuron right now</span></div>
-      </div>
-    </div>
-  </section>
-  <section class="panel" aria-labelledby="inTitle">
-    <div class="panel-head"><h2 id="inTitle">All inputs</h2><button class="btn btn-sm in-btn" aria-expanded="false">Show</button></div>
-    <div class="inputs" hidden></div>
-  </section>
- </div>
 </main>
 
 <nav class="tabs bottom" aria-label="Sections">
-  <a href="#train" aria-current="page">Train</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a><a href="#brain">Brain</a>
+  <a href="#train" aria-current="page">Train</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a>
 </nav>
 
 <dialog id="newRun" aria-labelledby="nrTitle">
