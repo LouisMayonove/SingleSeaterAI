@@ -26,6 +26,7 @@ export const ENV_DEFAULTS = {
   cornerShare: 0,         // share of the episodes not on the start line that start 20-150 m before a hard corner of the pool
   cornerRadius: 15,       // m; a hard corner is tighter than this (0: radius not used)
   cornerDrop: 0,          // km/h; or takes at least this much speed off from the end of the straight before (0: not used)
+  ownShare: 0,            // share of those corner starts moved to the driver's own stopping places (env.ownPoints), when it has any
 };
 
 // Hard corners of a track: distance along the lap of the tightest point of every bend tighter than
@@ -70,12 +71,16 @@ export class DriveEnv {
     this.corners = this.cfg.cornerShare > 0 ? tracks.flatMap(tr => ((tr.hardCorners ??= {})[ck] ??= hardCorners(tr, this.cfg.cornerRadius, this.cfg.cornerDrop)).map(s => ({tr, s}))) : [];
     this.reset();
   }
+  // ownPoints: where this driver stopped in its timed runs, [{tr, s}] on tracks of this pool; may be shared
+  // by all the envs of a run and changed between rounds.
   reset() {
     this.track = this.tracks[this.rng.int(0, this.tracks.length)];
     const line = this.rng.random() < this.cfg.startLineShare;
     let startFrac = line ? 0 : this.rng.random();
     if (!line && this.corners.length && this.rng.random() < this.cfg.cornerShare) {
-      const h = this.rng.choice(this.corners);
+      // the driver's own stopping places (from its timed runs, set from outside); no extra draw when unused
+      const own = this.cfg.ownShare > 0 && this.ownPoints?.length > 0 && this.rng.random() < this.cfg.ownShare;
+      const h = this.rng.choice(own ? this.ownPoints : this.corners);
       this.track = h.tr; startFrac = (h.s - this.rng.uniform(20, 150)) / h.tr.length;
     }
     this.race = new Race(this.track, 1, 1, this.rc, {genes: [this.genes], seed: this.rng.int(0, 1e9), startFrac});

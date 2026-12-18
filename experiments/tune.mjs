@@ -5,7 +5,8 @@
 //   node experiments/tune.mjs '{"name":"r2","configs":[...settings from round 1...],"seeds":[1,2,3,4],"iterations":600}'
 //
 // "configs": a number draws that many sets at random (the first is always the current settings, "base"),
-// or a list of {"ppo": {...}} to train exactly those. A run whose log already ends with "# done" is not
+// or a list of {"id", "ppo": {...}, "env": {...}, "run": {...}} to train exactly those ("env": options of
+// the training environment, "run": other ppo-drive.mjs options such as "probeEvery"; all optional). A run whose log already ends with "# done" is not
 // run again, and a stopped one resumes from its last timed run, so a stopped search picks up where it
 // was. Results: experiments/logs/tune-<name>.md (ranked table) and tune-<name>.json (every set with its
 // scores).
@@ -45,7 +46,7 @@ const SPACE = {
 };
 const round3 = v => +v.toPrecision(3);
 let configs;
-if (Array.isArray(args.configs)) configs = args.configs.map((c, i) => ({id: c.id ?? `c${String(i).padStart(2, '0')}`, ppo: c.ppo}));
+if (Array.isArray(args.configs)) configs = args.configs.map((c, i) => ({id: c.id ?? `c${String(i).padStart(2, '0')}`, ppo: c.ppo ?? {}, env: c.env, run: c.run}));
 else {
   const r = new Rng(args.searchSeed);
   configs = [{id: 'base', ppo: Object.fromEntries(Object.keys(SPACE).map(k => [k, base[k]]))}];
@@ -86,7 +87,7 @@ function run(c, seed) {
   const name = runName(c, seed);
   const resume = fs.existsSync(path.join(ROOT, 'experiments', 'checkpoints', `${name}.resume.json`)) && fs.existsSync(logOf(name));
   const opts = resume ? {name, resume: true, iterations: args.iterations}       // a stopped run carries on from its last timed run
-    : {name, tracks, evalTracks: args.evalTracks, iterations: args.iterations, evalEvery: args.evalEvery, seed, randomSetup: true, ppo: c.ppo};
+    : {name, tracks, evalTracks: args.evalTracks, iterations: args.iterations, evalEvery: args.evalEvery, seed, randomSetup: true, ppo: c.ppo, env: c.env, ...c.run};
   return new Promise(resolve => {
     const t0 = Date.now(), p = spawn(process.execPath, [path.join(ROOT, 'experiments', 'ppo-drive.mjs'), JSON.stringify(opts)], {stdio: 'ignore'});
     p.on('exit', code => { console.log(`${new Date().toTimeString().slice(0, 8)}  ${name} ${code === 0 ? 'done' : `failed (${code})`} in ${((Date.now() - t0) / 60000).toFixed(1)} min`); resolve(); });
@@ -112,11 +113,11 @@ const md = [
   `${configs.length} sets x seeds ${args.seeds.join(', ')}, ${args.iterations} updates, random car setup per seed, ${((Date.now() - t0) / 60000).toFixed(0)} min.`,
   `Trained on the pool without ${args.heldOut.map(short).join(' and ')} (held out). Timed tracks: ${args.evalTracks.map(short).join(', ')}.`,
   `Score: share of the timed runs after update ${args.iterations / 2} with at least one lap, mean over tracks and seeds; tie-break: share of the first lap driven.`, '',
-  `| Rank | Set | Laps | Lap share | ${args.evalTracks.map(short).join(' | ')} | Per seed | ${keys.join(' | ')} |`,
-  `|${'---|'.repeat(5 + args.evalTracks.length + keys.length)}`,
+  `| Rank | Set | Laps | Lap share | ${args.evalTracks.map(short).join(' | ')} | Per seed | ${keys.join(' | ')} | Other |`,
+  `|${'---|'.repeat(6 + args.evalTracks.length + keys.length)}`,
   ...results.map((r, i) => `| ${i + 1} | ${r.id} | ${pct(r.lap)} | ${pct(r.share)} | `
     + args.evalTracks.map(k => pct(r.runs.reduce((s, x) => s + x.tracks[k].lap, 0) / (r.runs.length || 1))).join(' | ')
-    + ` | ${r.runs.map(x => pct(x.lap)).join(', ')} | ${keys.map(k => r.ppo[k]).join(' | ')} |`),
+    + ` | ${r.runs.map(x => pct(x.lap)).join(', ')} | ${keys.map(k => ({...base, ...r.ppo})[k]).join(' | ')} | ${[r.env && `env ${JSON.stringify(r.env)}`, r.run && JSON.stringify(r.run)].filter(Boolean).join(' ') || '-'} |`),
 ];
 fs.writeFileSync(path.join(LOGS, `tune-${args.name}.md`), md.join('\n') + '\n');
 fs.writeFileSync(path.join(LOGS, `tune-${args.name}.json`), JSON.stringify({args, results}, null, 1));
