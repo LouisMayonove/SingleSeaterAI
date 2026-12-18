@@ -311,6 +311,7 @@ function frame(t) {
       out: c.dnf[i] || show.race.finished[i] || show.race.stopped[i], label: labelled ? show.race.names[i] : ''};
   });
   const focus = show.focus >= 0 ? show.focus : lead;
+  show.cars = cars;                                // the smoothed positions, shared with the driver's view
   if (wantDriver) { wantDriver = false; setCamera('driver'); }
   if (currentTab === 'train') {
     if (show.cam !== 'driver') ui.view.draw(cars, {focus, note: show.key.startsWith('real:') ? 'Circuit layout © OpenStreetMap contributors' : ''});

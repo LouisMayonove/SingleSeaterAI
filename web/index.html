@@ -172,13 +172,17 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       </div>
       <div class="stage-empty" id="stageEmpty" hidden><b id="seTitle"></b><p id="seText"></p></div>
       <div class="driver" id="driverView" hidden>
-        <div class="driver-bar"><span class="label brain-title"></span><span class="label brain-net"></span></div>
+        <div class="driver-bar"><span class="label brain-title"></span><span class="label brain-net"></span><div class="seg" role="group" aria-label="How far ahead to show"><button data-range="110" aria-pressed="false">Near</button><button data-range="300" aria-pressed="true">All sensors</button></div></div>
         <div class="cockpit">
           <div>
             <div class="see-wrap">
-              <canvas class="see" role="img" aria-label="The track ahead of the car as its inputs describe it, with the walls beside it and the nearest rivals"></canvas>
+              <canvas class="see-track" aria-hidden="true"></canvas>
+              <canvas class="see" role="img" aria-label="The track ahead of the car, with the driver's sensors drawn on it from its own inputs: the line ahead, the corners, the track width, the walls beside it and the nearest rivals"></canvas>
+              <div class="hud hud-map"><canvas class="mini" aria-hidden="true"></canvas></div>
+              <div class="hud hud-state"></div>
               <div class="hud hud-who"><span class="team"></span><div><span class="num who-name"></span><small class="who-state"></small></div></div>
               <div class="hud hud-out">
+                <span class="out-tag">Output</span>
                 <div class="speed"><span class="num out-speed">0</span><small>km/h</small></div>
                 <div class="outs"></div>
               </div>

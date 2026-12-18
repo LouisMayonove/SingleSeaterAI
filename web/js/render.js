@@ -2,7 +2,8 @@ import {SURFACES} from './track.js';
 
 // Draws a track and cars on a canvas. North is up; 1 unit = 1 metre in world space.
 //
-// Camera modes: 'fit' shows the whole circuit, 'follow' tracks one car (wheel or buttons to zoom).
+// Camera modes: 'fit' shows the whole circuit, 'follow' tracks one car (wheel or buttons to zoom), 'driver'
+// sits behind one car and turns with it, the car pointing up at (0.5, anchor) of the canvas (the driver's view).
 
 export const THEME = {   // the colours of docs/ui.md (--stage, --text, --yellow, --red)
   grass: '#0f1012', runoff: '#3b3832', asphalt: '#2b2b31', edge: '#d7d7de', wall: '#8c8c96',
@@ -30,6 +31,8 @@ export class TrackView {
     this.lineColors = null;         // a colour per point to draw the centreline in (the speed limit on the Tracks tab), or null
     this.marker = null;             // a distance along the lap (m) to mark with a dot, or null
     this.thin = false;              // a thumbnail: the track alone on a transparent background
+    this.heading = null;            // driver mode: the direction drawn pointing up (rad), or null for the car's own
+    this.anchor = 0.72;             // driver mode: how far down the canvas the car sits
     this.tiles = new Map();
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
@@ -110,10 +113,16 @@ export class TrackView {
       s = Math.min(W / (b.x1 - b.x0), H / (b.y1 - b.y0)) * 0.94 * (this.view?.k ?? 1);
       cx = this.view?.cx ?? (b.x0 + b.x1) / 2; cy = this.view?.cy ?? (b.y0 + b.y1) / 2;
     }
+    const drv = this.mode === 'driver' && cars[focus];
+    if (drv) { s = this.zoom * dpr; cx = cars[focus].x; cy = cars[focus].y; }
     const ox = W / 2 - cx * s, oy = H / 2 + cy * s;
     this.xf = {s, ox, oy};
-    if (this.aerial) this.drawAerial(s, ox, oy);
-    ctx.setTransform(s, 0, 0, -s, ox, oy);
+    if (this.aerial && !drv) this.drawAerial(s, ox, oy);
+    if (drv) {   // the car at (W/2, anchor·H), its heading up: rotate the world by 90° − heading about the car
+      ctx.setTransform(1, 0, 0, 1, W / 2, H * this.anchor); ctx.scale(s, -s);
+      ctx.rotate(Math.PI / 2 - (this.heading ?? cars[focus].yaw)); ctx.translate(-cx, -cy);
+    } else ctx.setTransform(s, 0, 0, -s, ox, oy);
+    const M = ctx.getTransform(), toScreen = (x, y) => { const q = M.transformPoint(new DOMPoint(x, y)); return [q.x, q.y]; };
     ctx.globalAlpha = this.aerial ? this.aerial.alpha : 1;
     if (!this.thin) SURFACES.forEach((sf, q) => { ctx.fillStyle = sf.color; ctx.fill(this.runoffP[q]); });   // thin: a thumbnail, the track alone
     ctx.fillStyle = THEME.asphalt; ctx.fill(this.asphalt, 'evenodd');
@@ -163,7 +172,7 @@ export class TrackView {
         ctx.restore();
       } else {
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-        const sx = ox + c.x * s, sy = oy - c.y * s;
+        const [sx, sy] = toScreen(c.x, c.y);
         ctx.fillStyle = c.color; ctx.strokeStyle = '#0c0d0f'; ctx.lineWidth = 1.5 * dpr;
         ctx.beginPath(); ctx.arc(sx, sy, 5 * dpr, 0, 7); ctx.fill(); ctx.stroke();
         ctx.restore();
@@ -176,7 +185,7 @@ export class TrackView {
     ctx.textBaseline = 'middle';
     for (const c of cars) {
       if (!c.label || c.out) continue;
-      const sx = ox + c.x * s + 9 * dpr, sy = oy - c.y * s - 9 * dpr, w = ctx.measureText(c.label).width + 8 * dpr;
+      const [lx, ly] = toScreen(c.x, c.y), sx = lx + 9 * dpr, sy = ly - 9 * dpr, w = ctx.measureText(c.label).width + 8 * dpr;
       ctx.fillStyle = THEME.labelBg; ctx.fillRect(sx, sy - 8 * dpr, w, 16 * dpr);
       ctx.fillStyle = c.color; ctx.fillRect(sx, sy - 8 * dpr, 3 * dpr, 16 * dpr);
       ctx.fillStyle = THEME.label; ctx.fillText(c.label, sx + 6 * dpr, sy);
@@ -185,7 +194,7 @@ export class TrackView {
     if (this.marker != null) {
       let k = 0;
       while (k < tr.n - 1 && tr.cum[k + 1] <= this.marker) k++;
-      const sx = ox + tr.px[k] * s, sy = oy - tr.py[k] * s;
+      const [sx, sy] = toScreen(tr.px[k], tr.py[k]);
       ctx.fillStyle = THEME.label; ctx.strokeStyle = THEME.marker; ctx.lineWidth = 3 * dpr;
       ctx.beginPath(); ctx.arc(sx, sy, 7 * dpr, 0, 7); ctx.fill(); ctx.stroke();
     }

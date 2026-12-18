@@ -3,8 +3,9 @@
 // drawn where it comes from, its network firing beside it, and what it decides. Each kind of input has one
 // colour, shared by the drawing, the network and the full list; hovering (or tapping) any of them lights
 // up that group everywhere.
-import {OBS_LABELS, OBS_SIZE, PREVIEW, SIDE_PREVIEW, N_OPP} from '../brain.js';
-import {TEAMS} from '../config.js';
+import {OBS_LABELS, OBS_SIZE, PREVIEW, SIDE_PREVIEW, N_OPP, CORNER_WINDOWS} from '../brain.js';
+import {TEAMS, COMPOUNDS} from '../config.js';
+import {TrackView} from '../render.js';
 import {diverging} from './colors.js';
 
 const FONT = '"Bahnschrift", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
@@ -66,7 +67,7 @@ export function init(root, ctx) {
   function setHl() {
     const G = GROUPS.find(x => x.g === hl());
     caption.innerHTML = G ? `<span class="sw" style="background:${G.color}"></span><b>${G.name}</b><span>${esc(G.say)}</span>`
-      : '<span class="muted">Hover or tap a colour, in the drawing, the network or the list of inputs, to see what it is and light up its other side.</span>';
+      : '<span class="muted">Hover or tap a colour, in the car panel, the network or the list of inputs, to see what it is and light up its other side.</span>';
     inEl.classList.toggle('linked', !!hl());
     for (const d of inEl.children) d.classList.toggle('hl', d.dataset.g === hl());
     update();
@@ -90,69 +91,208 @@ export function init(root, ctx) {
   }
   if (pick) pick.onclick = e => { const b = e.target.closest('button'); if (!b) return; sel = +b.dataset.i; buildPick(); update(); };
 
-  // ------------------------------------------------------------ what the driver sees, from its own inputs; the car points up
-  function drawSee(o, c, i) {
-    const dpr = fitCanvas(see), g = see.getContext('2d'), W = see.width, H = see.height;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0f1012'; g.fillRect(0, 0, W, H);
-    const s = H * 0.80 / 310, cx = W / 2, cy = H - 120 * dpr;
-    const P = (fwd, left) => [cx - left * s, cy - fwd * s];
-    const col = name => GROUPS.find(G => G.g === name).color;
-    const IP = OBS_LABELS.indexOf(`preview${PREVIEW[0]}_x`), IE = OBS_LABELS.indexOf(`ahead${SIDE_PREVIEW[0]}_edge_left`);
-    // the track frame at the car, from its inputs: track direction (tf, tl) and left normal (nf, nl) in the
-    // car frame, and its offset from the centreline; distances across the track run along that normal
-    const ix = n => OBS_LABELS.indexOf(n), he = Math.atan2(o[ix('heading_sin')], o[ix('heading_cos')]);
-    const tf = Math.cos(he), tl = -Math.sin(he), nf = Math.sin(he), nl = Math.cos(he), off = (o[ix('edge_right')] - o[ix('edge_left')]) * 10 / 2;
-    const pts = [[-off * nf, -off * nl], ...PREVIEW.map((d, k) => [o[IP + 2 * k] * d, o[IP + 1 + 2 * k] * d])];
-    const hw = SIDE_PREVIEW.map((d, k) => o[IE + 6 * k] * 10);
-    const hwAt = f => { let w = hw[0]; SIDE_PREVIEW.forEach((d, k) => { if (f >= d) w = hw[k]; }); return w; };
+  // ------------------------------------------------------------ what the driver sees
+  // The real track turns around the car (canvas.see-track, when the markup has one), and on top of it every
+  // sensor is drawn from the driver's own inputs, in its own frame: where the inputs put a point is where the
+  // network thinks it is. Without the track canvas (an older copy of the markup) the sensors stand alone.
+  const trackCv = q('canvas.see-track'), miniCv = q('canvas.mini'), stateEl = q('.hud-state');
+  const tv = trackCv ? new TrackView(trackCv) : null, mini = miniCv ? new TrackView(miniCv) : null;
+  if (tv) tv.mode = 'driver';
+  if (mini) mini.thin = true;
+  let range = 300, camTh = null, camFor = -1, trackSeen = null;
+  const rangeBtns = [...root.querySelectorAll('[data-range]')];
+  for (const b of rangeBtns) b.onclick = () => { range = +b.dataset.range; rangeBtns.forEach(x => x.setAttribute('aria-pressed', x === b)); };
+  const col = name => GROUPS.find(G => G.g === name).color;
+  const ix = n => OBS_LABELS.indexOf(n);
+  const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+  // where each car is drawn this frame: the Train tab's smoothed positions when it shares them, else the simulation's
+  const carsNow = s => s.cars ?? Array.from({length: s.race.n}, (_, k) => ({x: s.race.c.x[k], y: s.race.c.y[k], yaw: s.race.c.yaw[k],
+    color: TEAMS[s.teams[k] % TEAMS.length].color, ghost: true, out: s.race.c.dnf[k] || s.race.finished[k] || s.race.stopped[k], label: ''}));
+
+  function drawSee(o, i) {
+    const s = ctx.show, r = s.race, tr = r.track, dpr = fitCanvas(see), g = see.getContext('2d'), W = see.width, H = see.height;
+    const cars = carsNow(s).map(c => ({...c, label: ''})), me = cars[i], anchor = see.clientWidth < 500 ? 0.52 : 0.66;   // clear of the output panel, taller on phones
+    // the camera follows the track's direction (smoothed), so the car visibly turns and slides within it
+    const sNow = r.c.s[i], a0 = tr.pointAt(sNow - 10), a1 = tr.pointAt(sNow + 22), target = Math.atan2(a1.y - a0.y, a1.x - a0.x);
+    if (camTh === null || camFor !== i || Math.abs(wrapA(target - camTh)) > 1.2) { camTh = target; camFor = i; } else camTh += wrapA(target - camTh) * 0.12;
+    const sc = anchor * H / range;                          // device pixels per metre: `range` metres from the car to the top
+    if (tv) {
+      if (trackSeen !== tr) { tv.setTrack(tr); mini?.setTrack(tr); trackSeen = tr; }
+      tv.zoom = sc / dpr; tv.heading = camTh; tv.anchor = anchor;
+      tv.draw(cars.map((c, k) => k === i ? {...c, ghost: false} : c), {focus: i});
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (tv) g.clearRect(0, 0, W, H); else { g.fillStyle = '#0f1012'; g.fillRect(0, 0, W, H); }
+    // the car's frame on screen: x forward, y left, in metres
+    const M = new DOMMatrix().translate(W / 2, H * anchor).scale(sc, -sc).rotate((Math.PI / 2 - camTh + (tv ? me.yaw : camTh)) * 180 / Math.PI);
+    const P = (fwd, left) => { const q = M.transformPoint(new DOMPoint(fwd, left)); return [q.x, q.y]; };
+    const px = dpr;
     const label = (x, y, text, color, a, align = 'left') => {
       g.globalAlpha = a; g.font = `600 ${12 * dpr}px ${FONT}`; g.textBaseline = 'middle'; g.textAlign = align;
       g.lineWidth = 3 * dpr; g.strokeStyle = '#0f1012'; g.strokeText(text, x, y); g.fillStyle = color; g.fillText(text, x, y); g.globalAlpha = 1;
     };
-    // track edges ahead (from the edge inputs)
-    g.lineWidth = 1.5 * dpr; g.lineJoin = 'round';
-    g.globalAlpha = alpha('sides'); g.strokeStyle = col('sides');
-    for (const side of [1, -1]) {
-      g.beginPath();
-      pts.forEach(([f, l], k) => {
-        const nx = k ? pts[k][0] - pts[k - 1][0] : tf, ny = k ? pts[k][1] - pts[k - 1][1] : tl, L = Math.hypot(nx, ny) || 1;
-        const [x, y] = P(f - ny / L * side * hwAt(f), l + nx / L * side * hwAt(f));
-        if (k) g.lineTo(x, y); else g.moveTo(x, y);
-      });
-      g.stroke();
-    }
-    // the centreline points ahead
-    g.globalAlpha = alpha('ahead'); g.strokeStyle = col('ahead'); g.fillStyle = col('ahead'); g.setLineDash([4 * dpr, 4 * dpr]);
-    g.beginPath(); pts.forEach(([f, l], k) => { const [x, y] = P(f, l); if (k) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); g.setLineDash([]);
-    pts.slice(1).forEach(([f, l], k) => {
-      const [x, y] = P(f, l); g.beginPath(); g.arc(x, y, 4 * dpr, 0, 7); g.fill();
-      if ([2, 5, 9].includes(k)) label(x + 9 * dpr, y, `${PREVIEW[k]} m`, col('ahead'), alpha('ahead'));
+    const line = (pts, color, w, a, dash) => {
+      g.globalAlpha = a; g.strokeStyle = color; g.lineWidth = w; g.setLineDash(dash ?? []);
+      g.beginPath(); pts.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    };
+    // the track's frame at the car, from its inputs: direction (tf, tl), left normal (nf, nl), offset from the centreline
+    const he = Math.atan2(o[ix('heading_sin')], o[ix('heading_cos')]);
+    const tf = Math.cos(he), tl = -Math.sin(he), nf = Math.sin(he), nl = Math.cos(he), off = (o[ix('edge_right')] - o[ix('edge_left')]) * 10 / 2;
+    const IP = ix(`preview${PREVIEW[0]}_x`), IE = ix(`ahead${SIDE_PREVIEW[0]}_edge_left`);
+    const ctr = [{d: 0, f: -off * nf, l: -off * nl}, ...PREVIEW.map((d, k) => ({d, f: o[IP + 2 * k] * d, l: o[IP + 1 + 2 * k] * d}))];
+    const hw = SIDE_PREVIEW.map((d, k) => o[IE + 6 * k] * 10);
+    const hwAt = d => { let w = hw[0]; SIDE_PREVIEW.forEach((x, k) => { if (d >= x) w = hw[k]; }); return w; };
+    // a point on the decoded centreline d metres ahead, and the left normal there
+    const along = d => {
+      let k = 1; while (k < ctr.length - 1 && ctr[k].d < d) k++;
+      const A = ctr[k - 1], B = ctr[k], t = Math.max(0, Math.min(1, (d - A.d) / (B.d - A.d || 1)));
+      const df = B.f - A.f, dl = B.l - A.l, L = Math.hypot(df, dl) || 1;
+      return {f: A.f + df * t, l: A.l + dl * t, nf: -dl / L, nl: df / L};
+    };
+    const across = (d, w) => { const c = along(d); return [P(c.f + c.nf * w, c.l + c.nl * w), P(c.f - c.nf * w, c.l - c.nl * w)]; };
+    const step = d => Array.from({length: Math.ceil(d / 4) + 1}, (_, k) => Math.min(d, k * 4));
+
+    // corners ahead: each stretch shaded by how tight its tightest bend is, with its radius
+    CORNER_WINDOWS.forEach(([a, b], w) => {
+      const v = o[ix(`corner${a}_${b}`)], R = v > 0.01 ? 40 / (v * v) : Infinity, A = alpha('corners');
+      const pts = step(b - a).map(t => { const c = along(a + t); return P(c.f, c.l); });
+      g.lineCap = 'butt'; g.lineJoin = 'round';
+      line(pts, col('corners'), 2 * hwAt(a) * sc, (0.04 + 0.22 * Math.min(1, v * v)) * A);
+      const [e1, e2] = across(b, hwAt(b) + 2);
+      line([e1, e2], col('corners'), 1.5 * px, A, [3 * px, 3 * px]);
+      if (R < 300) {
+        const m = along((a + b) / 2), side = m.l >= 0 ? 1 : -1, [x, y] = P(m.f + m.nf * side * (hwAt(a) + 4), m.l + m.nl * side * (hwAt(a) + 4));
+        label(x, y, `R ${Math.round(R)} m`, col('corners'), A, x < W / 2 ? 'right' : 'left');
+      }
     });
-    // walls beside the car, with the room to each
-    g.globalAlpha = alpha('where'); g.strokeStyle = col('where'); g.lineWidth = 3 * dpr;
-    for (const [room, sgn] of [[o[ix('room_left')] * 20, 1], [o[ix('room_right')] * 20, -1]]) {
-      const f = sgn * room * nf, l = sgn * room * nl, [x1, y1] = P(f - 5 * tf, l - 5 * tl), [x2, y2] = P(f + 5 * tf, l + 5 * tl);
-      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
-      const [lx, ly] = P(f, l); label(lx + (sgn > 0 ? -8 : 8) * dpr, ly, `${room.toFixed(0)} m`, col('where'), alpha('where'), sgn > 0 ? 'right' : 'left');
+    // edges, walls and run-off ahead: the width the driver is told at each distance, as a bar across the track
+    {
+      const A = alpha('sides');
+      for (const side of [1, -1]) line(step(PREVIEW.at(-1)).map(d => { const c = along(d), w = hwAt(d) * side; return P(c.f + c.nf * w, c.l + c.nl * w); }), col('sides'), 1.5 * px, A);
+      SIDE_PREVIEW.forEach((d, k) => {
+        line(across(d, hw[k]), col('sides'), 2 * px, A);
+        for (const [side, wall] of [[1, o[IE + 6 * k + 2] * 20], [-1, o[IE + 6 * k + 3] * 20]]) {
+          const c = along(d), w = wall * side, [x1, y1] = P(c.f + c.nf * w - c.nl * 0, c.l + c.nl * w);
+          g.globalAlpha = A; g.fillStyle = col('sides'); g.fillRect(x1 - 2 * px, y1 - 2 * px, 4 * px, 4 * px); g.globalAlpha = 1;
+        }
+      });
     }
-    // rivals
-    const base = OBS_LABELS.indexOf('opp0_x');
-    g.strokeStyle = col('rivals'); g.lineWidth = 2 * dpr; g.globalAlpha = alpha('rivals');
-    for (let k = 0; k < N_OPP; k++) {
-      const b = base + 5 * k;
-      if (!o[b + 4]) continue;
-      const [x, y] = P(o[b] * 50, o[b + 1] * 15);
-      g.strokeRect(x - 6 * dpr, y - 10 * dpr, 12 * dpr, 20 * dpr);
+    // the centreline ahead: the points the driver is given
+    {
+      const A = alpha('ahead');
+      line(ctr.map(c => P(c.f, c.l)), col('ahead'), 1.5 * px, 0.6 * A, [4 * px, 4 * px]);
+      ctr.slice(1).forEach((c, k) => {
+        const [x, y] = P(c.f, c.l);
+        g.globalAlpha = A; g.fillStyle = col('ahead'); g.strokeStyle = '#0b0b0d'; g.lineWidth = 1.5 * px;
+        g.beginPath(); g.arc(x, y, 4.5 * px, 0, 7); g.fill(); g.stroke(); g.globalAlpha = 1;
+        if (range < 200 ? PREVIEW[k] <= 110 : [35, 80, 150, 300].includes(PREVIEW[k])) label(x + 9 * px, y, `${PREVIEW[k]} m`, col('ahead'), A);
+      });
     }
-    // the car
-    g.globalAlpha = 1;
-    g.save(); g.translate(cx, cy); g.rotate(-Math.PI / 2); g.scale(5.6 * dpr, 5.6 * dpr);
-    g.fillStyle = '#0c0d0f';
-    for (const [wx, wy] of [[1.6, 0.85], [1.6, -0.85], [-1.9, 0.85], [-1.9, -0.85]]) g.fillRect(wx - 0.36, wy - 0.3, 0.72, 0.6);
-    g.fillStyle = TEAMS[ctx.show.teams[i] % TEAMS.length].color;
-    g.beginPath(); g.moveTo(2.8, 0); g.lineTo(1.2, 0.45); g.lineTo(-1.4, 0.75); g.lineTo(-2.4, 0.6); g.lineTo(-2.4, -0.6); g.lineTo(-1.4, -0.75); g.lineTo(1.2, -0.45); g.closePath(); g.fill();
-    g.fillRect(2.35, -1, 0.45, 2); g.fillRect(-2.8, -0.85, 0.45, 1.7);
-    g.restore();
+    // where the car is: the room to the wall on each side
+    {
+      const A = alpha('where');
+      for (const [room, sgn] of [[o[ix('room_left')] * 20, 1], [o[ix('room_right')] * 20, -1]]) {
+        const f = sgn * room * nf, l = sgn * room * nl, [x0, y0] = P(0, 0), [x, y] = P(f, l), [t1x, t1y] = P(f - 3 * tf, l - 3 * tl), [t2x, t2y] = P(f + 3 * tf, l + 3 * tl);
+        line([[x0, y0], [x, y]], col('where'), 1.5 * px, A, [4 * px, 3 * px]);
+        line([[t1x, t1y], [t2x, t2y]], col('where'), 3 * px, A);
+        label(x + (x < x0 ? -6 : 6) * px, y, `${room.toFixed(0)} m`, col('where'), A, x < x0 ? 'right' : 'left');
+      }
+    }
+    // rivals: the nearest cars the driver senses, bracketed, with how far ahead or behind
+    {
+      const A = alpha('rivals'), base = ix('opp0_x'), cy = Math.cos(me.yaw), sy = Math.sin(me.yaw);
+      for (let k = 0; k < N_OPP; k++) {
+        const b = base + 5 * k;
+        if (!o[b + 4]) continue;
+        const f = o[b] * 50, l = o[b + 1] * 15, [x, y] = P(f, l), [x0, y0] = P(0, 0), e = 12 * px, m = 5 * px;
+        // which car it is: the one nearest the sensed position
+        const wx = me.x + f * cy - l * sy, wy = me.y + f * sy + l * cy;
+        let who = -1, bd = 1e9;
+        cars.forEach((c, j) => { const dd = (c.x - wx) ** 2 + (c.y - wy) ** 2; if (j !== i && dd < bd) { bd = dd; who = j; } });
+        line([[x0, y0], [x, y]], col('rivals'), 1.2 * px, A, [2 * px, 4 * px]);
+        g.globalAlpha = A; g.strokeStyle = col('rivals'); g.lineWidth = 2 * px; g.beginPath();
+        for (const [sx, sy2] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          g.moveTo(x + sx * e, y + sy2 * (e - m)); g.lineTo(x + sx * e, y + sy2 * e); g.lineTo(x + sx * (e - m), y + sy2 * e);
+        }
+        g.stroke(); g.globalAlpha = 1;
+        label(x + e + 6 * px, y, `${who >= 0 ? r.names[who] : 'Car'} ${f >= 0 ? '+' : '−'}${Math.abs(f).toFixed(0)} m`, col('rivals'), A);
+      }
+    }
+    // without the track underneath, the car itself
+    if (!tv) {
+      const [x, y] = P(0, 0);
+      g.save(); g.translate(x, y); g.rotate(-Math.PI / 2); g.scale(5.6 * dpr, 5.6 * dpr);
+      g.fillStyle = '#0c0d0f';
+      for (const [wx, wy] of [[1.6, 0.85], [1.6, -0.85], [-1.9, 0.85], [-1.9, -0.85]]) g.fillRect(wx - 0.36, wy - 0.3, 0.72, 0.6);
+      g.fillStyle = TEAMS[s.teams[i] % TEAMS.length].color;
+      g.beginPath(); g.moveTo(2.8, 0); g.lineTo(1.2, 0.45); g.lineTo(-1.4, 0.75); g.lineTo(-2.4, 0.6); g.lineTo(-2.4, -0.6); g.lineTo(-1.4, -0.75); g.lineTo(1.2, -0.45); g.closePath(); g.fill();
+      g.fillRect(2.35, -1, 0.45, 2); g.fillRect(-2.8, -0.85, 0.45, 1.7);
+      g.restore();
+    }
+  }
+
+  // ------------------------------------------------------------ the car's state: the inputs with no place on the track
+  const ROWS = [
+    {g: 'tyres', name: 'Tyres', val: o => (COMPOUNDS.reduce((b, C) => Math.abs(C.grip - (0.975 + 0.025 * o[ix('compound')])) < Math.abs(b.grip - (0.975 + 0.025 * o[ix('compound')])) ? C : b)).name,
+      meters: o => [o[ix('wear_front')], o[ix('wear_rear')]], tip: 'Bars: front and rear wear'},
+    {g: 'damage', name: 'Air', val: o => o[ix('slipstream')] > 0.05 ? 'Slipstream' : o[ix('dirty_air')] > 0.05 ? 'Dirty air' : 'Clean',
+      meters: o => [Math.max(o[ix('dmg_wing')], o[ix('dmg_floor')], o[ix('dmg_susp')], o[ix('puncture')])], tip: 'Bar: worst damage'},
+    {g: 'race', name: 'Race', val: o => `${Math.round(o[ix('race_progress')] * 100)}%`, meters: o => [o[ix('race_progress')]]},
+    {g: 'setup', name: 'Setup', val: () => 'Fixed', meters: () => []},
+  ];
+  if (stateEl) {
+    stateEl.innerHTML = ROWS.map(R => `<div class="row" data-g="${R.g}"${R.tip ? ` title="${R.tip}"` : ''}><span class="label"><span class="sw" style="background:${col(R.g)}"></span>${R.name}</span><b></b>${
+      R.meters(new Float64Array(OBS_SIZE)).map(() => `<span class="meter"><i style="background:${col(R.g)}"></i></span>`).join('')}</div>`).join('');
+    stateEl.addEventListener('pointerover', e => { const d = e.target.closest('[data-g]'); if (d) { hover = d.dataset.g; setHl(); } });
+    stateEl.addEventListener('pointerleave', () => { hover = null; setHl(); });
+    stateEl.addEventListener('click', e => { const d = e.target.closest('[data-g]'); pinned = d && pinned !== d.dataset.g ? d.dataset.g : null; setHl(); });
+  }
+  function drawState(o) {
+    if (!stateEl) return;
+    [...stateEl.children].forEach((el, k) => {
+      const R = ROWS[k]; el.querySelector('b').textContent = R.val(o);
+      el.style.opacity = alpha(R.g) < 1 ? 0.35 : 1;
+      el.querySelectorAll('.meter i').forEach((m, j) => { m.style.width = `${Math.max(0, Math.min(1, R.meters(o)[j])) * 100}%`; });
+    });
+  }
+
+  // ------------------------------------------------------------ what it decides: a steering wheel, throttle and brake
+  outEl.innerHTML = `<div class="steer"><svg viewBox="-66 -66 132 114" aria-hidden="true">
+      <path d="M-42.4,42.4 A60,60 0 1 1 42.4,42.4" fill="none" stroke="#26262c" stroke-width="7"/>
+      <path class="steer-arc" fill="none" stroke="#f2f2f4" stroke-width="7"/>
+      <line x1="0" y1="-66" x2="0" y2="-54" stroke="#6f6f78" stroke-width="2"/>
+      <g class="wheel">
+        <rect x="-52" y="-26" width="17" height="50" rx="8" fill="#0c0d0f" stroke="#3a3a42" stroke-width="1.5"/>
+        <rect x="35" y="-26" width="17" height="50" rx="8" fill="#0c0d0f" stroke="#3a3a42" stroke-width="1.5"/>
+        <path d="M-36,-22 H36 L40,14 Q41,26 30,26 H14 L8,20 H-8 L-14,26 H-30 Q-41,26 -40,14 Z" fill="#1f1f25" stroke="#4a4a52" stroke-width="1.5"/>
+        <rect x="-15" y="-10" width="30" height="17" rx="2" fill="#0b0b0d" stroke="#34343c"/>
+        <circle cx="-26" cy="-8" r="3.4" fill="#2f8cff"/><circle cx="26" cy="-8" r="3.4" fill="#f5c518"/>
+        <circle cx="-26" cy="4" r="3.4" fill="#22c55e"/><circle cx="26" cy="4" r="3.4" fill="#e8202a"/>
+        <circle cx="-20" cy="16" r="4.2" fill="#2b2b31" stroke="#6f6f78"/><circle cx="20" cy="16" r="4.2" fill="#2b2b31" stroke="#6f6f78"/>
+        <rect x="-2" y="-26" width="4" height="6" fill="#e8202a"/>
+      </g></svg>
+      <div><span class="label">Steer</span><span class="num steer-v">0.00</span></div></div>
+    <div class="pedals">
+      <div class="p"><span class="label">Throttle</span><i><b class="thr"></b></i><span class="num thr-v">0%</span></div>
+      <div class="p"><span class="label">Brake</span><i><b class="brk"></b></i><span class="num brk-v">0%</span></div>
+      <div class="p rev"><span class="label">Reverse</span><span class="rev-v muted">Forward</span></div>
+    </div>`;
+  const oq = sel => outEl.querySelector(sel);
+  function drawOut(out, reversing) {
+    const st = out[0], deg = -st * 90, a = (deg - 90) * Math.PI / 180;   // steer > 0 is left: the wheel turns anticlockwise
+    oq('.wheel').setAttribute('transform', `rotate(${deg.toFixed(1)})`);
+    oq('.steer-arc').setAttribute('d', Math.abs(deg) < 0.5 ? '' : `M0,-60 A60,60 0 0 ${deg > 0 ? 1 : 0} ${(60 * Math.cos(a)).toFixed(1)},${(60 * Math.sin(a)).toFixed(1)}`);
+    oq('.steer-v').textContent = Math.abs(st) < 0.005 ? '0.00' : `${st < 0 ? 'R' : 'L'} ${Math.abs(st).toFixed(2)}`;
+    const thr = Math.max(0, out[1]), brk = Math.max(0, -out[1]);
+    oq('.thr').style.width = `${thr * 100}%`; oq('.thr-v').textContent = `${Math.round(thr * 100)}%`;
+    oq('.brk').style.width = `${brk * 100}%`; oq('.brk-v').textContent = `${Math.round(brk * 100)}%`;
+    const rv = oq('.rev-v'); rv.textContent = reversing ? 'In reverse' : out[2] > 0.5 ? 'Asking' : 'Forward'; rv.classList.toggle('muted', !reversing && out[2] <= 0.5);
+  }
+
+  function drawMini(i) {
+    if (!mini || !trackSeen) return;
+    const cars = carsNow(ctx.show).map((c, k) => ({...c, label: '', ghost: k !== i}));
+    mini.draw([...cars.filter((_, k) => k !== i), cars[i]], {});
   }
 
   // ------------------------------------------------------------ the network: input groups as brackets, hidden layers, outputs
@@ -242,16 +382,13 @@ export function init(root, ctx) {
     if (s.race !== raceSeen) buildPick();
     const r = s.race, c = r.c, i = sel, o = s.obs.subarray(i * OBS_SIZE, (i + 1) * OBS_SIZE);
     const ppo = s.ppos[i], acts = activations(ppo, o), out = acts[acts.length - 1];
-    drawSee(o, c, i);
+    if (!tv) drawSee(o, i);
     drawNet(acts, ppo.pi.p, ppo.pi.sizes);
+    drawState(o); drawMini(i);
     const state = c.dnf[i] ? 'Retired' : r.finished[i] ? 'Finished' : r.stopped[i] ? 'Stopped' : 'Driving';
     q('.who-state').textContent = `${state} · ${r.laps[i] ? `lap ${Math.min(r.laps[i] + 1, r.cfg.nLaps)}` : 'lap 1'}`;
     q('.out-speed').textContent = c.dnf[i] ? 0 : (c.speed(i) * 3.6).toFixed(0);
-    const words = [out[0] < -0.05 ? 'right' : out[0] > 0.05 ? 'left' : 'straight', out[1] >= 0 ? 'throttle' : 'brake', c.reverse[i] ? 'reverse' : out[2] > 0.5 ? 'asks' : 'forward'];
-    outEl.innerHTML = OUTS.map((k, j) => {
-      const v = out[j];
-      return `<div class="o"><span class="label">${k}</span><i><b style="left:${v < 0 ? 50 + 50 * v : 50}%;width:${50 * Math.abs(v)}%;background:${diverging(v)}"></b></i><span class="num">${v.toFixed(2)} <span class="muted">${words[j]}</span></span></div>`;
-    }).join('');
+    drawOut(out, c.reverse[i]);
     if (!inEl.hidden) for (const row of rows) {
       const v = o[row.i], cl = Math.max(-1, Math.min(1, v));
       row.bar.style.left = (cl < 0 ? 50 + 50 * cl : 50) + '%'; row.bar.style.width = 50 * Math.abs(cl) + '%'; row.bar.style.background = diverging(cl);
@@ -259,7 +396,12 @@ export function init(root, ctx) {
     }
   }
 
-  ctx.frameHooks.push(t => { if (visible && t - last > (still.matches ? 1000 : 100)) { last = t; update(); } });
+  // the network and the panels about 10 times a second; the track and the sensors on it every frame, so they move smoothly
+  ctx.frameHooks.push(t => {
+    if (!visible || !ctx.show.race) return;
+    if (t - last > (still.matches ? 1000 : 100)) { last = t; update(); }
+    if (tv && ctx.show.race === raceSeen) drawSee(ctx.show.obs.subarray(sel * OBS_SIZE, (sel + 1) * OBS_SIZE), sel);
+  });
   setHl();
   return {
     show() {
