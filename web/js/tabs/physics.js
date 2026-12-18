@@ -5,13 +5,10 @@
 // live figures, and the four aero charts below, which draw the chosen setup against low and high wings.
 // Every chart says whether training uses that part of the physics yet.
 //
-// The tyre-temperature, wear, dirty-air and damage curves call the formulas the simulation itself uses
-// (physics.js). Only the two wake strengths below are repeated from its step (downforce x (1 - 0.40 wake),
-// drag x (1 - 0.35 slip)).
+// The tyre-temperature, wear, dirty-air and damage curves call the formulas and constants the
+// simulation itself uses (physics.js), so they cannot drift from it.
 import {G, RHO, CAR, COMPOUNDS} from '../config.js';
-import {WEAR_K, HEAT_K, COOL_K, T_AMBIENT, T_BLANKET, wearGrip, tempGrip, wakeOf, damageFromHit} from '../physics.js';
-
-const WAKE_DOWN = 0.40, WAKE_DRAG = 0.35;          // physics.js step: the most downforce dirty air takes, the most drag a slipstream saves
+import {WEAR_K, HEAT_K, COOL_K, T_AMBIENT, T_BLANKET, wearGrip, tempGrip, wakeOf, damageFromHit, WAKE_DOWNFORCE, WAKE_DRAG, WAKE_HEAT} from '../physics.js';
 import {TEAMS} from '../config.js';
 import {LineChart} from '../chart.js';
 import {SLOTS, WINGS} from './colors.js';
@@ -57,7 +54,7 @@ function fixedCurves() {
     return r;
   });
   const wear = range(0, 1, 0.02).map(w => ({x: w * 100, grip: 100 * wearGrip(w)}));
-  const wake = range(0, 160, 2).map(g => { const w = wakeOf(g); return {x: g, down: 100 * WAKE_DOWN * w.down, drag: 100 * WAKE_DRAG * w.slip}; });
+  const wake = range(0, 160, 2).map(g => { const w = wakeOf(g); return {x: g, down: 100 * WAKE_DOWNFORCE * w.down, drag: 100 * WAKE_DRAG * w.slip}; });
   const damage = range(0, 30, 0.5).map(sev => { const d = damageFromHit(sev), pc = v => 100 * Math.min(v, 1);
     return {x: sev * 3.6, chassis: pc(d.chassis), wing: pc(d.wing), floor: pc(d.floor), susp: pc(d.susp)}; });
   // puncture chance per wheel hit: where it starts and where it reaches its most
@@ -176,7 +173,7 @@ export function init(root, ctx) {
   const raceG = group('phRacing', 'Racing', 'Following other cars, and contact');
   addChart(raceG, 'wake', {title: 'Dirty air & slipstream', series: [{key: 'down', name: 'Downforce lost', color: SLOTS[0]}, {key: 'drag', name: 'Drag saved', color: SLOTS[1]}],
     xName: 'Gap', xFmt: v => v + ' m', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 0, finding: 'Following: <b>slower in corners</b>, <b>faster on straights</b>.',
-    note: 'Directly behind another car: downforce lost in its dirty air and drag saved in its slipstream, against the gap. Dirty air also heats the tyres. Training drives each car alone for now: practice races (pre-season phase 3) will bring this in.'}, 'no', true).update(fixed.wake);
+    note: `Directly behind another car: downforce lost in its dirty air and drag saved in its slipstream, against the gap. Dirty air also heats the tyres, up to ${Math.round(100 * WAKE_HEAT)}% faster right behind. Training drives each car alone for now: practice races (pre-season phase 3) will bring this in.`}, 'no', true).update(fixed.wake);
   const dmg = addChart(raceG, 'damage', {title: 'Damage', series: [{key: 'chassis', name: 'Chassis', color: SLOTS[0]}, {key: 'wing', name: 'Front wing', color: SLOTS[1]}, {key: 'floor', name: 'Floor', color: SLOTS[3]}, {key: 'susp', name: 'Suspension', color: SLOTS[2]}],
     xName: 'Impact', xFmt: v => v.toFixed(0) + ' km/h', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 0, yMax: 100, finding: 'Damage grows <b>fast with impact speed</b>.',
     note: `Damage from one hit, against the speed into the wall or the other car. Which parts it reaches depends on where the car is hit: the front wing on the nose or a front wheel, the floor on the body, the suspension on a wheel, the chassis always. 100% chassis or suspension damage retires the car; a damaged wing or floor loses downforce. Hitting another car with a wheel can also puncture the tyre: the chance rises from 0 at ${fixed.puncture.from} km/h to ${fixed.puncture.max}% at ${fixed.puncture.full} km/h. In training, damage comes from wall hits only.`}, 'damage');
