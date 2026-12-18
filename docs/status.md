@@ -227,6 +227,39 @@ the median wall impact of those runs:
 * So the reward is not what stops the drivers: wall cost 0.3 still gets most of them round, and the
   laps that lower costs buy are paid for in wall contact. The app keeps 0.3, without a ramp.
 
+## Network size (18 December 2026, `experiments` branch)
+
+Never tested since the early Monza-only experiment (then: 32-32 with 3 passes learned as well as
+64-64 with 6, the two changed together). New option `vfHidden`: the critic's own hidden layers.
+Runs of 600 updates on the final layouts (new start lines), app settings, seeds 1–5; the baseline is
+the first 600 updates of the `long` runs (a run's first updates do not depend on its length).
+Timed runs with at least one lap, timed runs 41–60 (updates 410–600), 100 per track:
+
+| Network | Monza | Monaco | Spa | Baku | `gen:1008` | Time per update (15 runs at once) |
+|---|---|---|---|---|---|---|
+| 32-32 (app) | 87 | 57 | 51 | 95 | 98 | 2.0 s |
+| policy 32-32, critic 64-64 (`vf64`) | 92 | 38 | 58 | 98 | 98 | 3.3 s |
+| both 64-64 (`net64`) | 75 | 33 | 39 | 91 | 97 | 4.3 s |
+
+* **Bigger networks do not help** at this length: 64-64 is worse everywhere at twice the cost; a
+  bigger critic alone is slightly better on the open circuits, worse on Monaco. The app keeps 32-32.
+  (A bigger network may need more updates or another learning rate; not tested.)
+* **The seed matters more than the size:** Monaco laps per seed (of 20), 32-32: 18, 18, 0, 4, 17;
+  bigger critic: 18, 20, 0, 0, 0.
+* **Spa with the corrected start line:** about half the timed runs fail to complete a lap. Most stop
+  at 6.59–6.62 km, in the Bus Stop chicane (two bends of 15–17 m after the fastest part of the lap,
+  wall 2 m away on one side) just before the line; others at 0.27 km, at the apex of La Source (11 m),
+  the first corner from the standing start. The Bus Stop is just above the 15 m bar for corner
+  starts. A better test of a hard corner may be how much speed it takes off (from the speed limit
+  along the lap, `limits.js`) rather than its radius.
+
+## Running experiments in parallel on this computer
+
+AMD Ryzen 7 2700X: 8 cores, 16 threads, 15 GB. Median time per update of a 32-32 run: 1.0–1.1 s
+with up to 8 runs at once, 2.0–2.1 s with 15. The second thread of a core adds almost nothing
+(7.3 updates a second in total with 8 runs, 7.1 with 15), so run at most 8 at once and queue the
+rest. A run uses about 160 MB.
+
 ## Next steps
 
 In order of priority:
