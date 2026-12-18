@@ -75,6 +75,9 @@ export const wearGrip = wear => 1 - 0.12 * wear - 1.5 * Math.max(wear - 0.7, 0) 
 export const tempGrip = (temp, cmp) => Math.min(1, Math.max(0.8, 1 - 7e-5 * (temp - cmp.tOpt) ** 2));
 // dirty air and slipstream from one car ahead, `gap` m behind its tail and `lat` m to the side: the share of
 // downforce lost (down) and of drag removed (slip); several cars ahead combine as 1 - product of (1 - each)
+// how strongly they act: in full dirty air (down = 1) a car keeps 1 - WAKE_DOWNFORCE of its downforce and its
+// tyres heat 1 + WAKE_HEAT times as fast; in a full slipstream (slip = 1) it keeps 1 - WAKE_DRAG of its drag
+export const WAKE_DOWNFORCE = 0.40, WAKE_DRAG = 0.35, WAKE_HEAT = 0.6;
 export function wakeOf(gap, lat = 0) {
   const width = 1.8 + 0.03 * gap, latf = Math.exp(-((lat / width) ** 2));
   return {down: latf * Math.exp(-gap / 45), slip: latf * Math.exp(-gap / 22)};
@@ -110,8 +113,8 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
 
     // aero
     const [clf, clr, cda0] = aero(c, i);
-    const loss = (1 - 0.40 * c.wake[i]) * (1 - 0.45 * c.dmgFloor[i]);
-    const cda = cda0 * (1 - 0.35 * c.slip[i]) * (1 + 0.10 * c.dmgWing[i]);
+    const loss = (1 - WAKE_DOWNFORCE * c.wake[i]) * (1 - 0.45 * c.dmgFloor[i]);
+    const cda = cda0 * (1 - WAKE_DRAG * c.slip[i]) * (1 + 0.10 * c.dmgWing[i]);
     const downF = q * clf * loss * (1 - 0.6 * c.dmgWing[i]), downR = q * clr * loss;
     const drag = q * cda;
 
@@ -199,7 +202,7 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     const wm = tyreWear * WEAR_K * COMPOUNDS[c.compound[i]].wearRate * (1 + 0.5 * c.camber[i]) * dt;
     c.wearF[i] = Math.min(c.wearF[i] + wm * pF, 1);
     c.wearR[i] = Math.min(c.wearR[i] + wm * pR, 1);
-    const hm = HEAT_K * (1 + 0.6 * c.wake[i]) * (1 + 0.3 * c.camber[i]), cool = COOL_K * (1 + v / 40);
+    const hm = HEAT_K * (1 + WAKE_HEAT * c.wake[i]) * (1 + 0.3 * c.camber[i]), cool = COOL_K * (1 + v / 40);
     c.tempF[i] += (hm * pF - cool * (c.tempF[i] - T_AMBIENT)) * dt;
     c.tempR[i] += (hm * pR - cool * (c.tempR[i] - T_AMBIENT)) * dt;
     if (fuelBurn > 0) c.fuel[i] = Math.max(c.fuel[i] - fuelBurn * throttle * dt, 0);
