@@ -447,11 +447,16 @@ runs are about 1.25 times faster. The update is now 57% of a round, physics and 
 How the finished app should work:
 
 1. **Pre-season:** one big training run on every track, with their variations (mirrored, reversed),
-   gives each team its car setup and its **base network**.
+   gives each team its car setup and its **base network**, in three phases:
+   1. **Getting round the tracks:** alone, no damage, no tyre wear (today's training).
+   2. **Damage and tyre wear** switched on.
+   3. **Practice races:** with the other cars, from standing starts on a grid and with the cars
+      scattered along the track.
 2. **A calendar** of tracks. Each race weekend:
-   * **Practice:** each team's base network is tuned to that track by training on it alone (knowing
-     the track is a large part of driving it fast).
-   * **Qualifying:** timed laps alone; the best lap sets the grid order.
+   * **Practice:** each team's base network is tuned to that track (knowing the track is a large part of
+     driving it fast). All the cars are on track together with collisions on, but each driver is still
+     only after lap times: the reward is the same as alone.
+   * **Qualifying:** alone; timed laps, the best lap sets the grid order.
    * **Race 1** from that grid, and **race 2 with a reversed grid**.
 3. Points from both races make a championship over the calendar.
 
@@ -459,10 +464,12 @@ What exists, and what is missing:
 
 | Part | Exists | Missing |
 |---|---|---|
-| Pre-season | the app's training: 10 teams, own setups, all tracks; mirrored and reversed circuits in experiments | variations in the app's pool; when pre-season ends |
-| Practice | PPO training on one track works (early Monza-only experiments) | starting from the base network each weekend; how many updates it needs and how much it gains (to measure) |
+| Pre-season phase 1 | the app's training: 10 teams, own setups, all tracks; mirrored and reversed circuits in experiments | variations in the app's pool; when to move on to phase 2 |
+| Pre-season phase 2 | damage and tyre wear in the simulation (`ENV_DEFAULTS.damage`, `tyreWear`, off in training); inputs for tyres and damage | switching them on gradually; longer episodes and horizon for tyre wear (stage 3 below) |
+| Pre-season phase 3 | `race.js` runs many cars with collisions, dirty air, slipstream; grids | training with several cars at once: today each team trains alone in its own worker, so practice races need all the teams' networks in one simulation (or copies of rivals); scattered starts; the rivals inputs filled |
+| Practice | PPO training on one track works (early Monza-only experiments); collisions in `race.js` | the same multi-car training as phase 3, on one track, from the base network; how many updates it needs and how much it gains (to measure) |
 | Qualifying | the timed run: alone, no noise, lap times | best of a few laps per team, grid order from it |
-| Races | `race.js`: grids in any order, collisions, dirty air, slipstream, stewards, classification, points (25-18-...-1) | drivers that can race: they have only ever driven alone, so stage 4 (traffic) comes first |
+| Races | `race.js`: grids in any order, collisions, dirty air, slipstream, stewards, classification, points (25-18-...-1) | drivers that have raced in pre-season phase 3 |
 | Reverse grid | grids in any order | the rule (reverse the qualifying order or race 1's result; all cars or the top few) |
 | Championship | points per race | standings over a calendar, the calendar itself, a UI for the weekend |
 
@@ -470,8 +477,7 @@ Open questions:
 
 * Does practice change the base network for good, or does each weekend start again from the base (so a
   team does not forget the other tracks)? Starting from the base each weekend avoids forgetting.
-* Race length, and whether damage and tyre wear are on in races (then stages 2 and 3 come before
-  racing too).
+* Race length.
 * Is the reverse grid the reversed qualifying order or the reversed result of race 1?
 
 ## Planned stages of training
@@ -484,10 +490,10 @@ stages follow from what is switched off:
 
 | Stage | Switched on | What the driver has to learn | Before it can start |
 |---|---|---|---|
-| 1. Lapping (now) | alone, no damage, no tyre wear | getting round every track | most tracks are lapped; left: seeds stuck before a corner, a few hard places |
-| 2. Clean driving | damage, raised gradually | lapping without hitting walls; a hard hit can end the run | wall contact on narrow tracks must come down |
-| 3. Tyres | tyre wear and temperature | keeping grip over a stint (wear cliff past 70%, temperature window) | episodes are 40 s and the driver plans about 10 s ahead; tyre management plays out over laps, so longer episodes and probably a longer horizon (`gamma`) |
-| 4. Traffic | other cars: contact, dirty air, slipstream, stewards | following, overtaking, avoiding contact | rivals picked by distance along the track; teams practise against each other or copies of themselves |
+| 1. Lapping (now; pre-season phase 1) | alone, no damage, no tyre wear | getting round every track | most tracks are lapped; left: seeds stuck before a corner, a few hard places |
+| 2. Clean driving (phase 2) | damage, raised gradually | lapping without hitting walls; a hard hit can end the run | wall contact on narrow tracks must come down |
+| 3. Tyres (phase 2) | tyre wear and temperature | keeping grip over a stint (wear cliff past 70%, temperature window) | episodes are 40 s and the driver plans about 10 s ahead; tyre management plays out over laps, so longer episodes and probably a longer horizon (`gamma`) |
+| 4. Traffic (phase 3) | other cars: contact, dirty air, slipstream, stewards | following, overtaking, avoiding contact | rivals picked by distance along the track; teams practise against each other or copies of themselves |
 | 5. Races | grid starts, pit stops, strategy settings, points | racing over a distance, pit timing, tyre choice | the race rules exist in `race.js`; then a league with Elo ratings |
 
 To decide for each stage:
@@ -526,9 +532,10 @@ In order of priority:
    run-off on purpose), rivals picked by distance along the track before racing with traffic,
    asymmetric track edges (the OSM sides give asymmetric walls, but the track edges are still
    symmetric about the centreline).
-8. **The race weekend** (see "Where the app is going"): first measure what a short practice on one
-   track gains from a base network (lap time, reliability, updates needed); then qualifying and the
-   weekend structure; races need stage 4 (traffic) first.
+8. **The pre-season and the race weekend** (see "Where the app is going"): phases 2 and 3 of the
+   pre-season are stages 2-4 below. The main new piece is training several cars at once (practice
+   races, and weekend practice with collisions on). Early measure: what a short practice on one track
+   gains from a base network (lap time, reliability, updates needed).
 9. **Network architecture per team in the app** (asked for by the user): choose each team's number of
    hidden layers and the size of each layer independently, so teams with different networks train side
    by side. Most of the code already allows it: `MLP` takes any list of layer sizes, `PPO.state()` saves
