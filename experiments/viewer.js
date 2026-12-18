@@ -43,7 +43,8 @@ const charts = {};
 function makeCharts(evalKeys) {
   // timed runs come every N updates: join them (xInteger would treat the skipped updates as gaps)
   charts.eval = new LineChart($('evalChart'), {title: 'Timed run: share of a lap covered', xName: 'Update', xInteger: false, xFmt: v => Math.round(v), fmt: v => (100 * v).toFixed(0) + '%', yMin: 0, yMax: 2,
-    note: 'Distance before stopping, as a share of the track\'s lap length, from the start line without noise: 100% = one full lap, 200% = both laps of the timed run completed.',
+    note: 'Distance before stopping, as a share of the track\'s lap length, from the start line without noise: 100% = one full lap, 200% = both laps of the timed run completed. '
+      + 'Smoothed, each point is the median of that timed run and the 8 before it, so one-off spikes and drops are hidden.',
     series: evalKeys.slice(0, 4).map((k, i) => ({key: k, name: trackName(k), color: SLOTS[i]})), empty: 'Appears at the first timed run'});
   charts.ep = new LineChart($('epChart'), {title: 'Practice: distance per episode', xName: 'Update', fmt: v => v.toFixed(0) + ' m', yMin: 0,
     note: 'Average over the episodes that ended in this update (with exploration noise, from random points).', series: [{key: 'dist', name: 'Distance', color: SLOTS[0]}]});
@@ -58,6 +59,18 @@ const trackName = key => {
   const [kind, id] = key.split(':');
   return kind === 'real' ? (circuits.circuits.find(c => c.id === id)?.name ?? id) : `Generated #${id}`;
 };
+
+// Each row's values replaced by the median of that row and the n - 1 before it (fewer at the start).
+function trailingMedian(rows, keys, n) {
+  return rows.map((r, i) => {
+    const out = {x: r.x}, win = rows.slice(Math.max(0, i - n + 1), i + 1);
+    for (const k of keys) {
+      const v = win.map(w => w[k]).filter(Number.isFinite).sort((a, b) => a - b);
+      if (v.length) out[k] = v.length % 2 ? v[v.length >> 1] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+    }
+    return out;
+  });
+}
 
 let runState = null;
 async function refresh() {
@@ -88,10 +101,11 @@ async function refresh() {
   const last = p.its.at(-1), total = p.args?.iterations;
   $('progress').textContent = last ? `update ${last.it}${total ? ' of ' + total : ''} · ${last.M.toFixed(2)} M decisions${p.evals.length ? ` · ${p.evals.at(-1).min} min` : ''}${p.done ? ' · finished' : runState === 'stopped' ? ' · stopped before the end' : ' · running'}` : 'starting…';
   $('meta').textContent = p.args ? `Settings: ${JSON.stringify({tracks: p.args.tracks, seed: p.args.seed, env: p.args.env, ppo: p.args.ppo})}` : '';
-  charts.eval.update(p.evals.map(e => Object.fromEntries([['x', e.it], ...e.tracks.map(t => {
+  const lapsCovered = p.evals.map(e => Object.fromEntries([['x', e.it], ...e.tracks.map(t => {
     const L = getTrack(t.key).length;
-    return [t.key, t.laps.length ? t.laps.length : t.dist * 1000 / L];     // laps covered
-  })])));
+    return [t.key, t.laps.length ? t.laps.length : t.dist * 1000 / L];
+  })]));
+  charts.eval.update($('smoothEval').checked ? trailingMedian(lapsCovered, keys, 9) : lapsCovered);
   charts.ep.update(p.its.map(r => ({x: r.it, dist: r.dist})));
   charts.stuck.update(p.its.map(r => ({x: r.it, stuck: r.stuck})));
   charts.std.update(p.its.map(r => ({x: r.it, s0: r.s0, s1: r.s1})));
@@ -278,6 +292,7 @@ async function boot() {
   replay.view = new TrackView($('track')); replay.view.mode = 'follow';
   $('run').onchange = () => { $('follow').checked = false; refresh(); };
   $('trackPick').onchange = () => replay.start();
+  $('smoothEval').onchange = () => refresh();
   for (const b of document.querySelectorAll('[data-speed]')) b.onclick = () => {
     replay.speed = +b.dataset.speed; document.querySelectorAll('[data-speed]').forEach(x => x.classList.toggle('on', x === b));
   };
