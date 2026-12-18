@@ -146,7 +146,14 @@ export class LineChart {
       for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 13);
       for (const e of ends) {
         el('circle', {cx: e.x, cy: Math.min(e.y, H - m.b), r: 2.5, fill: e.s.color}, svg);
-        el('text', {x: e.x + 8, y: e.y, 'dominant-baseline': 'middle', class: 'end-label'}, svg).textContent = e.s.name;
+        // a name too long for the margin loses its bracketed part, then is cut (the tooltip keeps it whole)
+        const fits = t => 8 + 6.2 * t.length <= endW;
+        let name = e.s.name;
+        if (!fits(name)) name = name.replace(/\s*\(.*\)\s*$/, '');
+        while (!fits(name) && name.length > 4) name = name.slice(0, -2) + '…';
+        const t = el('text', {x: e.x + 8, y: e.y, 'dominant-baseline': 'middle', class: 'end-label'}, svg);
+        t.textContent = name;
+        if (name !== e.s.name) el('title', {}, t).textContent = e.s.name;
       }
     }
     // hover or touch: crosshair, dots, tooltip
