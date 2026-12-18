@@ -490,6 +490,27 @@ current 0.3 (`p2wall-w03`). Timed runs with damage, updates 501-1,000, mean of t
 * Lap times mostly unchanged (within 3 s), one exception: seed 11 at Silverstone 14 s slower.
 * Next: adopt 1.0 for phase 2; a higher value (2.0) is worth one more comparison.
 
+### Wall cost ramped with damage (18 December 2026)
+
+From the phase-1 bases (`base-p1-s11` to `-s14`), damage ramped over updates 0-200 as in `p2long-dmg`, 600
+updates. Wall cost 0.3 throughout (`p2long-dmg`, the control), ramped 0.3 to 1.0 with the damage
+(`p2wr-ramp`), or 1.0 from the start (`p2wr-fixed`). Timed runs with damage, mean of four seeds:
+
+| Wall cost | Updates | At least one lap | Both laps, no retirement | Retired | Wall impact per timed run (median) |
+|---|---|---|---|---|---|
+| 0.3 | 1-200 | 31% | 10% | 64% | 39 |
+| 0.3 to 1.0 with damage | 1-200 | 34% | 16% | 46% | 24 |
+| 1.0 from the start | 1-200 | 44% | 18% | 50% | 33 |
+| 0.3 | 201-600 | 65% | 30% | 48% | 38 |
+| **0.3 to 1.0 with damage** | 201-600 | 60% | 30% | **31%** | **15** |
+| 1.0 from the start | 201-600 | 57% | 29% | 34% | 17 |
+
+* **A wall cost of 1.0 cuts retirements by a third and wall contact by more than half**, ramped or not.
+  Over these 600 updates it does not yet add clean two-lap runs (30% for all three); the longer comparison
+  above (1,000 more updates from the phase-2 bases) is where 1.0 pulled ahead on those too (56% against 40%).
+* **Ramped and fixed end up alike** (differences within the seed-to-seed spread). The app ramps it with
+  the damage (`teamsConfig().preseason`), which is kept: the gentler change, and the fewest retirements here.
+
 ## Running experiments in parallel on this computer
 
 AMD Ryzen 7 2700X: 8 cores, 16 threads, 15 GB. Median time per update of a 32-32 run: 1.0–1.1 s
