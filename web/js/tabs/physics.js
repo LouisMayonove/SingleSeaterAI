@@ -5,10 +5,13 @@
 // live figures, and the four aero charts below, which draw the chosen setup against low and high wings.
 // Every chart says whether training uses that part of the physics yet.
 //
-// The tyre-temperature, wear, dirty-air and damage curves repeat formulas of physics.js (integrate,
-// applyDamage, the wake in step); keep them in step with it.
+// The tyre-temperature, wear, dirty-air and damage curves call the formulas the simulation itself uses
+// (physics.js). Only the two wake strengths below are repeated from its step (downforce x (1 - 0.40 wake),
+// drag x (1 - 0.35 slip)).
 import {G, RHO, CAR, COMPOUNDS} from '../config.js';
-import {WEAR_K, HEAT_K, COOL_K, T_AMBIENT, T_BLANKET} from '../physics.js';
+import {WEAR_K, HEAT_K, COOL_K, T_AMBIENT, T_BLANKET, wearGrip, tempGrip, wakeOf, damageFromHit} from '../physics.js';
+
+const WAKE_DOWN = 0.40, WAKE_DRAG = 0.35;          // physics.js step: the most downforce dirty air takes, the most drag a slipstream saves
 import {TEAMS} from '../config.js';
 import {LineChart} from '../chart.js';
 import {SLOTS, WINGS} from './colors.js';
@@ -50,15 +53,18 @@ function fixedCurves() {
   });
   const temp = range(30, 160, 2).map(T => {
     const r = {x: T};
-    COMPOUNDS.forEach((c, k) => { r['c' + k] = 100 * c.grip * Math.min(1, Math.max(0.8, 1 - 7e-5 * (T - c.tOpt) ** 2)); });
+    COMPOUNDS.forEach((c, k) => { r['c' + k] = 100 * c.grip * tempGrip(T, c); });
     return r;
   });
-  const wear = range(0, 1, 0.02).map(w => ({x: w * 100, grip: 100 * (1 - 0.12 * w - 1.5 * Math.max(w - 0.7, 0) ** 2)}));
-  const wake = range(0, 160, 2).map(g => ({x: g, down: 40 * Math.exp(-g / 45), drag: 35 * Math.exp(-g / 22)}));
-  const damage = range(0, 30, 0.5).map(sev => ({x: sev * 3.6,
-    chassis: 100 * Math.min((Math.max(sev - 3, 0) / 20) ** 2, 1), wing: 100 * Math.min(Math.max(sev - 2.5, 0) / 9, 1),
-    susp: 100 * Math.min(Math.max(sev - 6, 0) / 12, 1)}));
-  return {tyre, temp, wear, wake, damage};
+  const wear = range(0, 1, 0.02).map(w => ({x: w * 100, grip: 100 * wearGrip(w)}));
+  const wake = range(0, 160, 2).map(g => { const w = wakeOf(g); return {x: g, down: 100 * WAKE_DOWN * w.down, drag: 100 * WAKE_DRAG * w.slip}; });
+  const damage = range(0, 30, 0.5).map(sev => { const d = damageFromHit(sev), pc = v => 100 * Math.min(v, 1);
+    return {x: sev * 3.6, chassis: pc(d.chassis), wing: pc(d.wing), floor: pc(d.floor), susp: pc(d.susp)}; });
+  // puncture chance per wheel hit: where it starts and where it reaches its most
+  const chance = range(0, 30, 0.05).map(sev => ({sev, p: damageFromHit(sev).punctureChance}));
+  const pMax = Math.max(...chance.map(c => c.p)), from = chance.find(c => c.p > 0)?.sev ?? 0, full = chance.find(c => c.p >= pMax - 1e-9)?.sev ?? 0;
+  const puncture = {max: Math.round(100 * pMax), from: Math.round(from * 3.6), full: Math.round(full * 3.6)};
+  return {tyre, temp, wear, wake, damage, puncture};
 }
 
 // ---------------------------------------------------------------- the side view of the car
@@ -171,9 +177,9 @@ export function init(root, ctx) {
   addChart(raceG, 'wake', {title: 'Dirty air & slipstream', series: [{key: 'down', name: 'Downforce lost', color: SLOTS[0]}, {key: 'drag', name: 'Drag saved', color: SLOTS[1]}],
     xName: 'Gap', xFmt: v => v + ' m', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 0, finding: 'Following: <b>slower in corners</b>, <b>faster on straights</b>.',
     note: 'Directly behind another car: downforce lost in its dirty air and drag saved in its slipstream, against the gap. Dirty air also heats the tyres. Training drives each car alone for now: practice races (pre-season phase 3) will bring this in.'}, 'no', true).update(fixed.wake);
-  const dmg = addChart(raceG, 'damage', {title: 'Damage', series: [{key: 'chassis', name: 'Chassis', color: SLOTS[0]}, {key: 'wing', name: 'Front wing', color: SLOTS[1]}, {key: 'susp', name: 'Suspension', color: SLOTS[2]}],
+  const dmg = addChart(raceG, 'damage', {title: 'Damage', series: [{key: 'chassis', name: 'Chassis', color: SLOTS[0]}, {key: 'wing', name: 'Front wing', color: SLOTS[1]}, {key: 'floor', name: 'Floor', color: SLOTS[3]}, {key: 'susp', name: 'Suspension', color: SLOTS[2]}],
     xName: 'Impact', xFmt: v => v.toFixed(0) + ' km/h', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 0, yMax: 100, finding: 'Damage grows <b>fast with impact speed</b>.',
-    note: 'Damage from one hit, against the speed into the wall or the other car. 100% chassis or suspension damage retires the car; a damaged front wing loses front downforce. Hitting another car can also puncture a tyre: the chance per contact rises from 0 at 7 km/h to 85% at 32 km/h. In training, damage comes from wall hits only.'}, 'damage');
+    note: `Damage from one hit, against the speed into the wall or the other car. Which parts it reaches depends on where the car is hit: the front wing on the nose or a front wheel, the floor on the body, the suspension on a wheel, the chassis always. 100% chassis or suspension damage retires the car; a damaged wing or floor loses downforce. Hitting another car with a wheel can also puncture the tyre: the chance rises from 0 at ${fixed.puncture.from} km/h to ${fixed.puncture.max}% at ${fixed.puncture.full} km/h. In training, damage comes from wall hits only.`}, 'damage');
   dmg.update(fixed.damage);
 
   // ---------------- the setup-dependent charts
