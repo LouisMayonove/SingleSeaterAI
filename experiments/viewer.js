@@ -10,6 +10,7 @@ import {raceConfig, TEAMS} from '/js/config.js';
 import {observe, OBS_SIZE, N_ACT, OBS_LABELS, PREVIEW, SIDE_PREVIEW, CORNER_WINDOWS} from '/js/brain.js';
 import {PPO} from '/js/rl/ppo.js';
 import {DriveEnv} from '/js/rl/env.js';
+import {PackEnv, rivalAction} from '/js/rl/pack.js';
 import {Rng} from '/js/rng.js';
 import {N_GENES, IDX, randomGenes} from '/js/setup.js';
 import {SLOTS, diverging} from '/js/tabs/colors.js';
@@ -112,6 +113,8 @@ async function refresh() {
   parsed = p;
   const last = p.its.at(-1), total = p.args?.iterations;
   $('progress').textContent = last ? `update ${last.it}${total ? ' of ' + total : ''} · ${last.M.toFixed(2)} M decisions${p.evals.length ? ` · ${p.evals.at(-1).min} min` : ''}${p.done ? ' · finished' : runState === 'stopped' ? ' · stopped before the end' : ' · running'}` : 'starting…';
+  $('raceBtn').hidden = !p.args?.pack;
+  if (!p.args?.pack && replay.mode === 'race') setMode('line');
   $('meta').textContent = p.args ? `Settings: ${JSON.stringify({tracks: p.args.tracks, seed: p.args.seed, env: p.args.env, ppo: p.args.ppo})}` : '';
   const lapsCovered = p.evals.map(e => Object.fromEntries([['x', e.it], ...e.tracks.map(t => {
     const L = getTrack(t.key).length;
@@ -138,9 +141,29 @@ async function refresh() {
 
 // ---------------------------------------------------------------- the replay
 const STEP = 0.05;
+// The car a saved run trained with: neutral, or with "randomSetup" the random setup ppo-drive.mjs draws
+// from the seed (a driver trained on one setup can fail on another).
+function carOf(args) {
+  const g = new Float32Array(N_GENES).fill(0.5);
+  if (args?.randomSetup) { g.set(randomGenes(new Rng((args.seed ?? 1) + 13))); g[IDX.tyre1] = 0.5; }
+  return g;
+}
+// Rivals of a practice-race run ("pack": {"rivals": [...]}): saved drivers, loaded as the run loads them
+// (their weights for inputs they never saw cleared, so they ignore other cars). Cached by name.
+const rivalCache = {};
+async function loadRivals(names) {
+  return Promise.all(names.map(async k => rivalCache[k] ??= (async () => {
+    const r = await (await fetch(`/experiments/checkpoints/${encodeURIComponent(k)}.resume.json`, {cache: 'no-store'})).json();
+    const ppo = PPO.fromState(r.ppo); ppo.clearUnseenInputs();
+    return {name: k, ppo, genes: carOf(r.args)};
+  })()));
+}
+const shortName = k => k.replace(/^base-/, '');
 const replay = {
   view: null, race: null, ppo: null, speed: 1, acc: 0, last: 0, tick: 0, doneAt: 0, repeat: 2, obs: new Float32Array(OBS_SIZE), out: new Float32Array(N_ACT),
-  mode: 'line', env: null,          // 'line': the timed run; 'practice': training episodes, one after another
+  mode: 'line', env: null,          // 'line': the timed run; 'practice': training episodes, one after another; 'race': a practice race
+  drivers: null,                    // the other cars' networks, by car index (null for car 0, the run's driver)
+  raceFrom: 'last',                 // practice race: the run's driver starts from 'pole' or 'last', in turn
   stop() { this.race = null; },
   async start() {
     const key = $('trackPick').value;
@@ -162,10 +185,30 @@ const replay = {
       pitstops: false, damageScale: a0.evalDamage ?? 0, stuckTimeout: env.stuckTimeout ?? 6});
     // the car the run trained and was timed with: neutral, or with "randomSetup" the random setup
     // ppo-drive.mjs draws from the seed (a driver trained on one setup can fail on another)
-    const args = parsed?.args || {}, genes = new Float32Array(N_GENES).fill(0.5);
-    if (args.randomSetup) { genes.set(randomGenes(new Rng((args.seed ?? 1) + 13))); genes[IDX.tyre1] = 0.5; }
-    this.env = null;
-    if (this.mode === 'practice') {
+    const args = parsed?.args || {}, genes = carOf(args), pack = args.pack;
+    const rivals = pack ? await loadRivals(pack.rivals ?? []).catch(() => []) : [];
+    this.env = null; this.drivers = null;
+    if (this.mode === 'race' && rivals.length) {
+      // as the run measures it: a standing start on the real grid, 2 laps, no noise, collisions and damage
+      this.raceFrom = this.raceFrom === 'pole' ? 'last' : 'pole';
+      const n = Math.min(pack.cars ?? 5, 1 + rivals.length), field = rivals.slice(0, n - 1);
+      const order = this.raceFrom === 'pole' ? [null, ...field] : [...field, null];
+      const rrc = raceConfig({mode: 'laps', nLaps: 2, timeLimit: 300, collisions: true, dirtyAir: true, stewards: false, tyreWear: 0, fuelKg: 0,
+        pitstops: false, damageScale: a0.evalDamage ?? 1, stuckTimeout: env.stuckTimeout ?? 6});
+      // car 0 is always the run's driver; the grid slot puts it on pole or last
+      const cars = [null, ...field], slots = cars.map(d => order.indexOf(d));
+      this.race = new Race(tr, n, n, rrc, {genes: cars.map(d => d ? d.genes : genes), seed: 1, grid: slots,
+        names: cars.map(d => d ? shortName(d.name) : 'this driver'), timing: true});
+      this.drivers = cars;
+    } else if (this.mode === 'practice' && rivals.length && Math.random() < (pack.envShare ?? 0.5)) {
+      // a practice race episode, started as in training (grid or scattered), the run's driver with its noise
+      this.env = new PackEnv([tr], new Rng(Math.floor(Math.random() * 1e9)), {...env, ...pack}, genes, rivals);
+      this.env.rc.damageScale = practiceDamage;
+      this.env.reset();
+      this.race = this.env.race;
+      this.drivers = [null, ...this.env.lineup.map(k => rivals[k])];
+      this.race.names = ['this driver', ...this.env.lineup.map(k => shortName(rivals[k].name))];
+    } else if (this.mode === 'practice') {
       // a training episode on this track, started exactly as in training (start line, rolling, corner or
       // own-stopping-place starts, with the run's shares), driven with the training noise
       let own = [];
@@ -178,23 +221,34 @@ const replay = {
       this.env.reset();
       this.race = this.env.race;
     } else this.race = new Race(tr, 1, 1, rc, {genes: [genes], seed: 1, names: ['driver'], timing: true});
-    Object.assign(this, {acc: 0, tick: 0, doneAt: 0, prev: null, updates: st.updates, hits: [], trail: [], accel: 0});
+    this.acts = new Float32Array(this.race.n * N_ACT);
+    this.prevAll = null;
+    Object.assign(this, {acc: 0, tick: 0, doneAt: 0, prev: null, updates: st.updates, hits: [], trail: [], accel: 0, learnerStuck: false});
     observe(this.race, this.seenNow); this.seenBefore.set(this.seenNow);
     this.view.setTrack(tr);
   },
   // the overlay's inputs after the last step and the one before, blended for drawing between steps
   seenNow: new Float32Array(OBS_SIZE), seenBefore: new Float32Array(OBS_SIZE),
   step() {
-    const r = this.race, c = r.c;
+    const r = this.race, c = r.c, n = r.n;
     this.prev = {x: c.x[0], y: c.y[0], yaw: c.yaw[0], s: c.s[0]};
+    this.prevAll = Array.from({length: n}, (_, i) => ({x: c.x[i], y: c.y[i], yaw: c.yaw[i]}));
     this.seenBefore.set(this.seenNow);
     if (this.tick++ % this.repeat === 0) {
-      observe(r, this.obs);
+      if (n > 1) {
+        // every car decides on the same moment's observations; the rivals without noise
+        const all = this.obsAll?.length === n * OBS_SIZE ? this.obsAll : (this.obsAll = new Float32Array(n * OBS_SIZE));
+        observe(r, all); this.obs.set(all.subarray(0, OBS_SIZE));
+        for (let i = 1; i < n; i++) rivalAction(this.drivers[i].ppo, all, i * OBS_SIZE, this.acts, i * N_ACT);
+      } else observe(r, this.obs);
       const d = this.ppo.act(this.obs, 0, null, 0, this.mode !== 'practice');
       for (let j = 0; j < N_ACT; j++) this.out[j] = Math.max(-1, Math.min(1, d.a[j]));
+      this.acts.set(this.out, 0);
     }
     const before = c.wallImpact[0];
-    r.step(this.out);
+    r.step(this.acts);
+    // a practice race episode ends as in training: the run's driver stuck (its own, shorter rule) or out
+    if (this.env && n > 1 && (c.dnf[0] || (c.active[0] && r.t - r.bestProgressT[0] > r.cfg.stuckTimeout))) { r.done = true; this.learnerStuck = !c.dnf[0]; }
     // a wall hit: the simulation adds up impact speed above 2.5 m/s (walls() in physics.js)
     if (c.wallImpact[0] > before) this.hits.push({x: c.x[0], y: c.y[0], v: c.wallImpact[0] - before + 2.5, t: r.t});
     // trajectory: position, speed and the change of speed (m/s², lightly smoothed against step-to-step jitter)
@@ -324,14 +378,22 @@ function frame(t) {
       let ds = sNow - p.s; if (Math.abs(ds) > r.track.length / 2) ds -= Math.sign(ds) * r.track.length;   // across the line
       sNow = p.s + ds * a;
     }
-    replay.view.draw([{x, y, yaw, color: TEAMS[0].color, label: '', out: r.stopped[0] && !r.finished[0]}], {focus: 0});
+    const cars = [{x, y, yaw, color: TEAMS[0].color, label: r.n > 1 ? 'this driver' : '', out: (r.stopped[0] || c.dnf[0]) && !r.finished[0]}];
+    for (let i = 1; i < r.n; i++) {
+      const q = replay.prevAll?.[i];
+      let xi = c.x[i], yi = c.y[i], wi = c.yaw[i];
+      if (q) { xi = q.x + (xi - q.x) * a; yi = q.y + (yi - q.y) * a; let d = wi - q.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); wi = q.yaw + d * a; }
+      cars.push({x: xi, y: yi, yaw: wi, color: TEAMS[i % TEAMS.length].color, label: r.names[i], out: !!c.dnf[i] || !c.active[i]});
+    }
+    replay.view.draw(cars, {focus: 0});
     if ($('sightOn').checked) drawSight(r, {x, y, yaw, s: sNow, a: p ? a : 1});
     if ($('hitsOn').checked) drawHits(r, {x, y});
     if (t - (replay.outsAt || 0) > 100) { replay.outsAt = t; drawOuts(r); drawDamage(r); }
     const laps = [...Array(r.laps[0]).keys()].length ? `Last lap ${Number.isFinite(r.lastLap[0]) ? fmtLap(r.lastLap[0]) : '–'} · best ${Number.isFinite(r.bestLap[0]) ? fmtLap(r.bestLap[0]) : '–'}` : 'No lap yet';
     // a practice episode ends as in training: stuck or crashed out, or cut off at the time limit
-    const e = replay.env, ended = r.stuck[0] || r.c.dnf[0] ? (r.c.dnf[0] ? 'Crashed out.' : 'Stopped: no progress for ' + r.cfg.stuckTimeout + ' s.') : null;
-    $('status').innerHTML = e
+    const e = replay.env, ended = r.stuck[0] || r.c.dnf[0] || replay.learnerStuck ? (r.c.dnf[0] ? 'Crashed out.' : 'Stopped: no progress for ' + r.cfg.stuckTimeout + ' s.') : null;
+    $('status').innerHTML = replay.mode === 'race' && r.n > 1 ? raceText(r)
+      : e
       ? `<b>${(c.speed(0) * 3.6).toFixed(0)} km/h</b> · ${(Math.max(0, r.progress[0]) / 1000).toFixed(2)} km driven · ${r.t.toFixed(1)} of ${r.cfg.timeLimit} s<br>${startText(e)}<br>`
         + `${ended || (r.done ? 'Cut off at the time limit, still going.' : 'Driving, with the training noise.')}<br><span class="small">Checkpoint after ${replay.updates} updates.</span><br>${hitsText(r)}`
       : `<b>${(c.speed(0) * 3.6).toFixed(0)} km/h</b> · ${(Math.max(0, r.progress[0]) / 1000).toFixed(2)} km · ${r.t.toFixed(1)} s<br>${laps}<br>`
@@ -443,9 +505,23 @@ function drawDamage(r) {
     + (c.dnf[0] ? '<span style="grid-column:1/-1;color:#eb4b4b"><b>Retired</b>: race-ending damage</span>' : '');
 }
 
+// A practice race's standings: position, car, laps or distance, and how it ended; contact for every car.
+function raceText(r) {
+  const c = r.c, key = i => r.finished[i] ? r.finishTime[i] : 1e6 - r.progress[i];
+  const order = [...Array(r.n).keys()].sort((p, q) => key(p) - key(q));
+  const state = i => r.finished[i] ? fmtLap(r.finishTime[i]) : c.dnf[i] ? (r.events.some(e => e[2] === `${r.names[i]} retires - stuck`) ? 'out: stuck' : 'out: damage')
+    : `${(Math.max(0, r.progress[i]) / 1000).toFixed(2)} km`;
+  const rows = order.map((i, k) => `<tr${i === 0 ? ' style="font-weight:600"' : ''}><td>P${k + 1}</td><td><span class="tbar" style="display:inline-block;width:4px;height:10px;margin-right:5px;background:${TEAMS[i % TEAMS.length].color}"></span>${esc(r.names[i])}</td>`
+    + `<td class="num">${state(i)}</td><td class="num muted">contact ${r.contact[i].toFixed(0)}, fault ${r.atFault[i].toFixed(0)}</td></tr>`).join('');
+  return `Practice race, ${r.n} cars, 2 laps, this driver from <b>${replay.raceFrom}</b> (from pole and from last in turn) · ${r.t.toFixed(1)} s`
+    + `<table class="small" style="margin:4px 0">${rows}</table><span class="small">Checkpoint after ${replay.updates} updates. Contact: m/s of car-to-car impact, fault: the part the stewards' rule blames on that car.</span><br>${hitsText(r)}`;
+}
+
 // what kind of practice start this episode had
 function startText(e) {
   const at = km => `${(km / 1000).toFixed(2)} km`, roll = e.rolling ? 'rolling' : 'from standstill';
+  if (e.startKind === 'grid') return `Practice race, standing start from grid slot ${e.slot + 1} of ${e.n}.`;
+  if (e.startKind === 'scatter') return `Practice race, all ${e.n} cars scattered within ${e.cfg.spread} m and already moving.`;
   return e.startKind === 'line' ? 'Start line, from standstill.'
     : e.startKind === 'own' ? `Before a place where this driver stopped (${at(e.startPlace)}), ${roll}.`
     : e.startKind === 'corner' ? `Before a hard corner (${at(e.startPlace)}), ${roll}.`
@@ -453,7 +529,8 @@ function startText(e) {
 }
 const NOTES = {
   line: 'The run\'s most recent checkpoint (saved at every timed run), driving from the start line without noise, as in the timed run. It reloads the checkpoint each time it starts again.',
-  practice: 'The run\'s most recent checkpoint in practice episodes on this track, one after another: started as in training (start line, rolling, before a hard corner or, if the run uses them, before its own stopping places, with the run\'s shares), with the training noise, until it stops or reaches the episode time limit.',
+  practice: 'The run\'s most recent checkpoint in practice episodes on this track, one after another: started as in training (start line, rolling, before a hard corner or, if the run uses them, before its own stopping places, with the run\'s shares; in a run with practice races, that share of episodes among its rivals), with the training noise, until it stops or reaches the episode time limit.',
+  race: 'The run\'s most recent checkpoint in a 2-lap practice race against the run\'s rivals (saved drivers, frozen, no noise), as the run measures it: standing start on the real grid, collisions, dirty air and damage, from pole and from last in turn. Rivals are labelled by their saved name.',
 };
 function setMode(m) {
   replay.mode = m; $('replayNote').textContent = NOTES[m];

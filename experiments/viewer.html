@@ -45,7 +45,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
     <div class="panel">
       <div class="live-head">
         <div><h2>Latest saved driver</h2><p class="muted small" id="replayNote"></p></div>
-        <div class="seg"><button data-start="line" class="on">Timed run</button><button data-start="practice">Practice starts</button></div>
+        <div class="seg"><button data-start="line" class="on">Timed run</button><button data-start="practice">Practice starts</button><button data-start="race" id="raceBtn" hidden>Practice race</button></div>
         <label>Track <select id="trackPick"></select></label>
         <div class="seg"><button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="8">8×</button></div>
         <div class="seg"><button data-cam="fit">Whole track</button><button data-cam="follow" class="on">Follow</button></div>

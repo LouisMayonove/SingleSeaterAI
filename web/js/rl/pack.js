@@ -23,7 +23,7 @@ export const PACK_DEFAULTS = {
 };
 
 // The rival's action: the mean of its policy (no noise), clipped.
-function rivalAction(ppo, obs, o, out, oo) {
+export function rivalAction(ppo, obs, o, out, oo) {
   const mu = ppo.pi.forward(ppo.norm.apply(obs, ppo._x, o, 0));
   for (let j = 0; j < N_ACT; j++) out[oo + j] = Math.max(-1, Math.min(1, mu[j]));
 }
