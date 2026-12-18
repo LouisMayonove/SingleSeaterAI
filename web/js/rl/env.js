@@ -77,14 +77,17 @@ export class DriveEnv {
     this.track = this.tracks[this.rng.int(0, this.tracks.length)];
     const line = this.rng.random() < this.cfg.startLineShare;
     let startFrac = line ? 0 : this.rng.random();
+    this.startKind = line ? 'line' : 'random';                          // for display (experiment viewer)
     if (!line && this.corners.length && this.rng.random() < this.cfg.cornerShare) {
       // the driver's own stopping places (from its timed runs, set from outside); no extra draw when unused
       const own = this.cfg.ownShare > 0 && this.ownPoints?.length > 0 && this.rng.random() < this.cfg.ownShare;
       const h = this.rng.choice(own ? this.ownPoints : this.corners);
       this.track = h.tr; startFrac = (h.s - this.rng.uniform(20, 150)) / h.tr.length;
+      this.startKind = own ? 'own' : 'corner'; this.startPlace = h.s;
     }
     this.race = new Race(this.track, 1, 1, this.rc, {genes: [this.genes], seed: this.rng.int(0, 1e9), startFrac});
-    if (!line && this.rng.random() < this.cfg.rollingShare) this.rollingStart();
+    this.rolling = !line && this.rng.random() < this.cfg.rollingShare;
+    if (this.rolling) this.rollingStart();
     this.lastProgress = this.race.progress[0]; this.lastImpact = 0; this.epReturn = 0; this.epSteps = 0;
     observe(this.race, this.obs);
     return this.obs;

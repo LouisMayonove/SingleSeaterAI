@@ -9,6 +9,7 @@ import {Race} from '/js/race.js';
 import {raceConfig, TEAMS} from '/js/config.js';
 import {observe, OBS_SIZE, N_ACT, OBS_LABELS, PREVIEW, SIDE_PREVIEW, CORNER_WINDOWS} from '/js/brain.js';
 import {PPO} from '/js/rl/ppo.js';
+import {DriveEnv} from '/js/rl/env.js';
 import {Rng} from '/js/rng.js';
 import {N_GENES, IDX, randomGenes} from '/js/setup.js';
 import {SLOTS} from '/js/tabs/colors.js';
@@ -136,6 +137,7 @@ async function refresh() {
 const STEP = 0.05;
 const replay = {
   view: null, race: null, ppo: null, speed: 1, acc: 0, last: 0, tick: 0, doneAt: 0, repeat: 2, obs: new Float32Array(OBS_SIZE), out: new Float32Array(N_ACT),
+  mode: 'line', env: null,          // 'line': the timed run; 'practice': training episodes, one after another
   stop() { this.race = null; },
   async start() {
     const key = $('trackPick').value;
@@ -156,7 +158,19 @@ const replay = {
     // ppo-drive.mjs draws from the seed (a driver trained on one setup can fail on another)
     const args = parsed?.args || {}, genes = new Float32Array(N_GENES).fill(0.5);
     if (args.randomSetup) { genes.set(randomGenes(new Rng((args.seed ?? 1) + 13))); genes[IDX.tyre1] = 0.5; }
-    this.race = new Race(tr, 1, 1, rc, {genes: [genes], seed: 1, names: ['driver'], timing: true});
+    this.env = null;
+    if (this.mode === 'practice') {
+      // a training episode on this track, started exactly as in training (start line, rolling, corner or
+      // own-stopping-place starts, with the run's shares), driven with the training noise
+      let own = [];
+      if (env.ownShare > 0) {
+        try { own = (await (await fetch(`/experiments/checkpoints/${encodeURIComponent(run)}.resume.json`, {cache: 'no-store'})).json()).own || []; } catch {}
+      }
+      this.env = new DriveEnv([tr], new Rng(Math.floor(Math.random() * 1e9)), env, genes);
+      this.env.ownPoints = own.filter(p => p.key === key).map(p => ({tr, s: p.s}));
+      this.env.reset();
+      this.race = this.env.race;
+    } else this.race = new Race(tr, 1, 1, rc, {genes: [genes], seed: 1, names: ['driver'], timing: true});
     Object.assign(this, {acc: 0, tick: 0, doneAt: 0, prev: null, updates: st.updates});
     observe(this.race, this.seenNow); this.seenBefore.set(this.seenNow);
     this.view.setTrack(tr);
@@ -169,7 +183,7 @@ const replay = {
     this.seenBefore.set(this.seenNow);
     if (this.tick++ % this.repeat === 0) {
       observe(r, this.obs);
-      const d = this.ppo.act(this.obs, 0, null, 0, true);
+      const d = this.ppo.act(this.obs, 0, null, 0, this.mode !== 'practice');
       for (let j = 0; j < N_ACT; j++) this.out[j] = Math.max(-1, Math.min(1, d.a[j]));
     }
     r.step(this.out);
@@ -299,10 +313,33 @@ function frame(t) {
     replay.view.draw([{x, y, yaw, color: TEAMS[0].color, label: '', out: r.stopped[0] && !r.finished[0]}], {focus: 0});
     if ($('sightOn').checked) drawSight(r, {x, y, yaw, s: sNow, a: p ? a : 1});
     const laps = [...Array(r.laps[0]).keys()].length ? `Last lap ${Number.isFinite(r.lastLap[0]) ? fmtLap(r.lastLap[0]) : '–'} · best ${Number.isFinite(r.bestLap[0]) ? fmtLap(r.bestLap[0]) : '–'}` : 'No lap yet';
-    $('status').innerHTML = `<b>${(c.speed(0) * 3.6).toFixed(0)} km/h</b> · ${(Math.max(0, r.progress[0]) / 1000).toFixed(2)} km · ${r.t.toFixed(1)} s<br>${laps}<br>`
+    // a practice episode ends as in training: stuck or crashed out, or cut off at the time limit
+    const e = replay.env, ended = r.stuck[0] || r.c.dnf[0] ? (r.c.dnf[0] ? 'Crashed out.' : 'Stopped: no progress for ' + r.cfg.stuckTimeout + ' s.') : null;
+    $('status').innerHTML = e
+      ? `<b>${(c.speed(0) * 3.6).toFixed(0)} km/h</b> · ${(Math.max(0, r.progress[0]) / 1000).toFixed(2)} km driven · ${r.t.toFixed(1)} of ${r.cfg.timeLimit} s<br>${startText(e)}<br>`
+        + `${ended || (r.done ? 'Cut off at the time limit, still going.' : 'Driving, with the training noise.')}<br><span class="small">Checkpoint after ${replay.updates} updates. Steering ${replay.out[0].toFixed(2)}, pedal ${replay.out[1].toFixed(2)}.</span>`
+      : `<b>${(c.speed(0) * 3.6).toFixed(0)} km/h</b> · ${(Math.max(0, r.progress[0]) / 1000).toFixed(2)} km · ${r.t.toFixed(1)} s<br>${laps}<br>`
       + `${r.finished[0] ? 'Finished its 2 laps.' : r.stopped[0] ? 'Stopped: no progress for ' + r.cfg.stuckTimeout + ' s.' : 'Driving.'}<br><span class="small">Checkpoint after ${replay.updates} updates. Steering ${replay.out[0].toFixed(2)}, pedal ${replay.out[1].toFixed(2)}.</span>`;
   }
   requestAnimationFrame(frame);
+}
+
+// what kind of practice start this episode had
+function startText(e) {
+  const at = km => `${(km / 1000).toFixed(2)} km`, roll = e.rolling ? 'rolling' : 'from standstill';
+  return e.startKind === 'line' ? 'Start line, from standstill.'
+    : e.startKind === 'own' ? `Before a place where this driver stopped (${at(e.startPlace)}), ${roll}.`
+    : e.startKind === 'corner' ? `Before a hard corner (${at(e.startPlace)}), ${roll}.`
+    : `Random place on the lap, ${roll}.`;
+}
+const NOTES = {
+  line: 'The run\'s most recent checkpoint (saved at every timed run), driving from the start line without noise, as in the timed run. It reloads the checkpoint each time it starts again.',
+  practice: 'The run\'s most recent checkpoint in practice episodes on this track, one after another: started as in training (start line, rolling, before a hard corner or, if the run uses them, before its own stopping places, with the run\'s shares), with the training noise, until it stops or reaches the episode time limit.',
+};
+function setMode(m) {
+  replay.mode = m; $('replayNote').textContent = NOTES[m];
+  document.querySelectorAll('[data-start]').forEach(x => x.classList.toggle('on', x.dataset.start === m));
+  replay.start();
 }
 
 async function boot() {
@@ -312,6 +349,8 @@ async function boot() {
   replay.view = new TrackView($('track')); replay.view.mode = 'follow';
   $('run').onchange = () => { $('follow').checked = false; refresh(); };
   $('trackPick').onchange = () => replay.start();
+  $('replayNote').textContent = NOTES.line;
+  for (const b of document.querySelectorAll('[data-start]')) b.onclick = () => setMode(b.dataset.start);
   $('smoothEval').onchange = () => refresh();
   for (const b of document.querySelectorAll('[data-speed]')) b.onclick = () => {
     replay.speed = +b.dataset.speed; document.querySelectorAll('[data-speed]').forEach(x => x.classList.toggle('on', x === b));
