@@ -173,6 +173,8 @@ export class TrackView {
     ctx.lineTo(tr.px[0] - tr.vnx[0] * tr.hw[0], tr.py[0] - tr.vny[0] * tr.hw[0]);
     ctx.stroke();
 
+    // optional: something drawn on the track but under the cars (the experiment viewer's trajectory)
+    if (this.underlay) { ctx.save(); this.underlay(ctx, this.xf); ctx.restore(); }
     // cars: real shape when big enough, otherwise a dot
     const big = 5.6 * s > 14 * dpr;
     const order = cars.map((_, i) => i).sort((a, b) => (cars[b].out ? 1 : 0) - (cars[a].out ? 1 : 0));

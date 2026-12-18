@@ -325,7 +325,6 @@ function frame(t) {
       sNow = p.s + ds * a;
     }
     replay.view.draw([{x, y, yaw, color: TEAMS[0].color, label: '', out: r.stopped[0] && !r.finished[0]}], {focus: 0});
-    if ($('trailOn').checked) drawTrail();
     if ($('sightOn').checked) drawSight(r, {x, y, yaw, s: sNow, a: p ? a : 1});
     if ($('hitsOn').checked) drawHits(r, {x, y});
     if (t - (replay.outsAt || 0) > 100) { replay.outsAt = t; drawOuts(r); drawDamage(r); }
@@ -362,10 +361,11 @@ function trailColor(a) {
   const t = Math.min(1, -a / 35);
   return t < 0.5 ? mix(COAST, BRAKE1, t * 2) : mix(BRAKE1, BRAKE2, (t - 0.5) * 2);
 }
-function drawTrail() {
+// Drawn by the track view between the track and the car (its underlay hook), so the car stays on top.
+function drawTrail(g, {s, ox, oy}) {
   const tr = replay.trail;
-  if (tr.length < 2) return;
-  const view = replay.view, g = view.ctx, {s, ox, oy} = viewTransform(view), px = view.dpr / s;
+  if (!$('trailOn').checked || tr.length < 2) return;
+  const px = replay.view.dpr / s;
   g.save(); g.setTransform(s, 0, 0, -s, ox, oy); g.lineCap = 'round'; g.lineJoin = 'round';
   // quantised colour (21 steps from braking to accelerating) and width (12 steps up to 300 km/h)
   const ci = a => a >= 0 ? 10 + Math.round(10 * Math.min(1, a / 8)) : 10 - Math.round(10 * Math.min(1, -a / 35));
@@ -465,7 +465,7 @@ async function boot() {
   const tum = await fetch('/tracks/tum-widths.json').then(r => r.ok ? r.json() : null).catch(() => null);
   circuits = withTum(await (await fetch('/tracks/circuits.json')).json(), tum);
   setCircuits(circuits);
-  replay.view = new TrackView($('track')); replay.view.mode = 'follow';
+  replay.view = new TrackView($('track')); replay.view.mode = 'follow'; replay.view.underlay = drawTrail;
   $('run').onchange = () => { $('follow').checked = false; refresh(); };
   $('trackPick').onchange = () => replay.start();
   $('replayNote').textContent = NOTES.line;
