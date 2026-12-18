@@ -9,7 +9,7 @@ import {Race} from '../race.js';
 import {raceConfig} from '../config.js';
 import {OBS_SIZE, N_ACT, observe} from '../brain.js';
 import {N_GENES} from '../setup.js';
-import {speedProfile} from '../limits.js';
+import {speedProfile, reachableSpeed} from '../limits.js';
 
 export const ENV_DEFAULTS = {
   episodeTime: 40,        // s; then the episode is cut off (not a failure: the critic estimates the rest)
@@ -24,19 +24,35 @@ export const ENV_DEFAULTS = {
   startLineShare: 0,      // share of episodes that start on the real start line (from standstill, like the timed run)
   rollingShare: 0,        // share of the other episodes that start on the move: random speed, line and angle
   cornerShare: 0,         // share of the episodes not on the start line that start 20-150 m before a hard corner of the pool
-  cornerRadius: 15,       // m; a hard corner is tighter than this
+  cornerRadius: 15,       // m; a hard corner is tighter than this (0: radius not used)
+  cornerDrop: 0,          // km/h; or takes at least this much speed off from the end of the straight before (0: not used)
 };
 
-// Hard corners of a track: distance along the lap of the tightest point of every bend tighter than `radius`.
-function hardCorners(tr, radius) {
+// Hard corners of a track: distance along the lap of the tightest point of every bend tighter than
+// `radius` m, and of every corner whose apex is at least `drop` km/h slower than the speed the car
+// reaches before braking for it (both judged on the speed the car can actually reach, reachableSpeed).
+// A corner found both ways is kept once.
+function hardCorners(tr, radius, drop) {
   const n = tr.n, k = i => Math.abs(tr.curv[(i + n) % n]), out = [];
-  let best = -1;
-  for (let i = 0; i <= n; i++) {
-    const kk = i < n ? (k(i - 1) + k(i) + k(i + 1)) / 3 : 0;
-    if (kk > 1 / radius) { if (best < 0 || kk > (k(best - 1) + k(best) + k(best + 1)) / 3) best = i; }
-    else if (best >= 0) { out.push(tr.cum[best]); best = -1; }
+  if (radius > 0) {
+    let best = -1;
+    for (let i = 0; i <= n; i++) {
+      const kk = i < n ? (k(i - 1) + k(i) + k(i + 1)) / 3 : 0;
+      if (kk > 1 / radius) { if (best < 0 || kk > (k(best - 1) + k(best) + k(best + 1)) / 3) best = i; }
+      else if (best >= 0) { out.push(tr.cum[best]); best = -1; }
+    }
   }
-  return out;
+  if (drop > 0) {
+    const v = reachableSpeed(tr);
+    for (let i = 0; i < n; i++) {
+      if (!(v[i] < v[(i - 1 + n) % n] && v[i] <= v[(i + 1) % n])) continue;        // an apex: slowest point of a corner
+      let pre = v[i];                                                               // back up the braking zone to its start
+      for (let q = 1; q < n && v[(i - q + n) % n] >= v[(i - q + 1 + n) % n] - 1e-9; q++) pre = v[(i - q + n) % n];
+      const s = tr.cum[i];
+      if ((pre - v[i]) * 3.6 >= drop && !out.some(o => Math.abs(o - s) < 30 || Math.abs(o - s) > tr.length - 30)) out.push(s);
+    }
+  }
+  return out.sort((a, b) => a - b);
 }
 
 export class DriveEnv {
@@ -50,7 +66,8 @@ export class DriveEnv {
       tyreWear: this.cfg.tyreWear, fuelKg: 0, pitstops: false, damageScale: this.cfg.damage, stuckTimeout: this.cfg.stuckTimeout});
     this.episodes = 0;
     // every hard corner of the pool, so tracks with more of them get more of these starts
-    this.corners = this.cfg.cornerShare > 0 ? tracks.flatMap(tr => (tr.hardCorners ??= hardCorners(tr, this.cfg.cornerRadius)).map(s => ({tr, s}))) : [];
+    const ck = `${this.cfg.cornerRadius}|${this.cfg.cornerDrop}`;
+    this.corners = this.cfg.cornerShare > 0 ? tracks.flatMap(tr => ((tr.hardCorners ??= {})[ck] ??= hardCorners(tr, this.cfg.cornerRadius, this.cfg.cornerDrop)).map(s => ({tr, s}))) : [];
     this.reset();
   }
   reset() {
