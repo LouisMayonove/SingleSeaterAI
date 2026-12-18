@@ -554,6 +554,7 @@ function raceText(r) {
 function startText(e) {
   const at = km => `${(km / 1000).toFixed(2)} km`, roll = e.rolling ? 'rolling' : 'from standstill';
   if (e.startKind === 'grid') return `Practice race, standing start from grid slot ${e.slot + 1} of ${e.n}.`;
+  if (e.startKind === 'grass') return `Off the track, on the run-off beside it near ${at(e.startPlace)}, ${(e.race.c.vx[0] * 3.6).toFixed(0)} km/h at the start: rejoin practice.`;
   if (e.startKind === 'scatter') return `Practice race, all ${e.n} cars scattered within ${e.cfg.spread} m and already moving.`;
   return e.startKind === 'line' ? 'Start line, from standstill.'
     : e.startKind === 'own' ? `Before a place where this driver stopped (${at(e.startPlace)}), ${roll}.`
