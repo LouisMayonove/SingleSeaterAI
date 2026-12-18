@@ -361,6 +361,19 @@ export class Track {
     return new Track(pts, out[0], out[1], meta);
   }
 
+  // A copy of this track mirrored (m: left turns become right turns) and/or driven the other way (r),
+  // keeping each side's width, barrier and run-off surface with that side. The start line stays where it is.
+  transformed(how) {
+    const n = this.n, mirror = how.includes('m'), reverse = how.includes('r');
+    const idx = Array.from({length: n}, (_, i) => reverse ? (n - i) % n : i);
+    const swap = mirror !== reverse;                       // either one alone puts each side on the other hand
+    const pts = idx.map(i => [this.px[i], mirror ? -this.py[i] : this.py[i]]);
+    const pick = (a, b) => idx.map(i => (swap ? b : a)[i]);
+    const tag = [mirror && 'mirrored', reverse && 'reversed'].filter(Boolean).join(', ');
+    return new Track(pts, pick(this.wallL, this.wallR), pick(this.wallR, this.wallL), {...this.meta, name: `${this.name} (${tag})`,
+      widths: idx.map(i => this.hw[i]), surfL: pick(this.surfL, this.surfR), surfR: pick(this.surfR, this.surfL), transform: how});
+  }
+
   // Project point (x, y) onto the centreline searching around segment `seg`. Writes into `o`.
   project(x, y, seg, o, back = 3, ahead = 10) {
     const n = this.n;

@@ -2,6 +2,7 @@
 //   'real:monza'   a real circuit from web/tracks/circuits.json (call setCircuits first), with the widths of
 //                  web/tracks/tum-widths.json where that file has them (withTum)
 //   'gen:1003'     a generated track from a seed
+//   'real:monza~m' a real circuit mirrored (~m), driven the other way (~r) or both (~mr); for experiments
 
 import {Track} from './track.js';
 
@@ -31,7 +32,8 @@ export function getTrack(key) {
   if (cache.has(key)) return cache.get(key);
   const [kind, id] = key.split(':');
   let tr;
-  if (kind === 'real') {
+  if (id.includes('~')) { const [base, how] = id.split('~'); tr = getTrack(`${kind}:${base}`).transformed(how); }
+  else if (kind === 'real') {
     const d = circuits.find(c => c.id === id);
     if (!d) throw new Error(`unknown circuit ${id} (circuits not loaded?)`);
     tr = Track.fromData(d);
