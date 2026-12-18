@@ -12,6 +12,7 @@ import {WEAR_K, HEAT_K, COOL_K, T_AMBIENT, T_BLANKET, wearGrip, tempGrip, wakeOf
 import {TEAMS} from '../config.js';
 import {LineChart} from '../chart.js';
 import {SLOTS, WINGS} from './colors.js';
+import {createCarView} from './carview.js';
 
 const range = (a, b, step) => Array.from({length: Math.round((b - a) / step) + 1}, (_, i) => +(a + i * step).toFixed(6));
 const SETUP_COLOR = '#f2f2f4';                        // the chosen setup: the one bright line on each aero chart
@@ -64,25 +65,6 @@ function fixedCurves() {
   return {tyre, temp, wear, wake, damage, puncture};
 }
 
-// ---------------------------------------------------------------- the side view of the car
-// Car facing left; 1 kN of force = ARROW px. Wing plates tilt with their angle.
-const ARROW = 4.4;
-function carSvg() {
-  return `<svg viewBox="0 0 640 270" role="img" aria-label="Side view of the car with its downforce and drag drawn to scale">
-    <line x1="0" y1="232" x2="640" y2="232" class="ground"/>
-    <path class="body" d="M58 205 L120 197 L205 186 L262 170 L292 140 L318 138 L330 112 L372 108 L392 140 L470 152 L520 170 L528 200 L470 206 L200 206 Z"/>
-    <path class="body dark" d="M292 140 L318 138 L322 150 L296 154 Z"/>
-    <g id="phFw" class="wing"><rect x="-40" y="-3.5" width="80" height="7" rx="2"/></g>
-    <line x1="512" y1="168" x2="532" y2="92" class="pylon"/>
-    <g id="phRw" class="wing"><rect x="-40" y="-4.5" width="80" height="9" rx="2"/></g>
-    <circle cx="168" cy="196" r="36" class="tyre"/><circle cx="168" cy="196" r="13" class="hub"/>
-    <circle cx="450" cy="196" r="38" class="tyre"/><circle cx="450" cy="196" r="14" class="hub"/>
-    <g class="force down"><line id="phFl" x1="168" x2="168"/><path id="phFh"/><text id="phFt" x="168" text-anchor="middle"></text></g>
-    <g class="force down"><line id="phRl" x1="450" x2="450"/><path id="phRh"/><text id="phRt" x="450" text-anchor="middle"></text></g>
-    <g class="force drag"><line id="phDl" y1="128" y2="128"/><path id="phDh"/><text id="phDt" y="116"></text></g>
-  </svg>`;
-}
-
 export function init(root, ctx) {
   const $ = s => root.querySelector(s);
   const fixed = fixedCurves();
@@ -90,29 +72,15 @@ export function init(root, ctx) {
   const preseason = () => ctx?.trainer?.cfg?.preseason;
 
   // ---------------- the lab
-  $('.lab-car').innerHTML = carSvg();
+  const car = createCarView($('.lab-car'));
   const fwIn = $('#phFwIn'), rwIn = $('#phRwIn'), spIn = $('#phSpIn');
   const setVal = (id, t) => { $(id).textContent = t; };
 
   function drawCar() {
     const a = aero(setup.fw, setup.rw), Q = q(setup.kmh);
     const front = Q * a.clf / 1000, rear = Q * a.clr / 1000, drag = Q * a.cda / 1000;       // kN
-    // wing plates, from flat to steep (3 to 21 deg): an upside-down wing, so the trailing edge (towards
-    // the back of the car, on the right) rises as the angle grows
-    $('#phFw').setAttribute('transform', `translate(92 216) rotate(${-(3 + 18 * setup.fw)})`);
-    $('#phRw').setAttribute('transform', `translate(532 90) rotate(${-(3 + 18 * setup.rw)})`);
-    const arrow = (l, h, t, x, top, len, val) => {
-      const y0 = top - len;
-      $(l).setAttribute('y1', y0); $(l).setAttribute('y2', top - 7);
-      $(h).setAttribute('d', `M${x - 7} ${top - 9} L${x} ${top} L${x + 7} ${top - 9} Z`);
-      $(t).setAttribute('y', y0 - 8); $(t).textContent = `${val.toFixed(1)} kN`;
-    };
-    arrow('#phFl', '#phFh', '#phFt', 168, 156, Math.max(10, front * ARROW), front);
-    arrow('#phRl', '#phRh', '#phRt', 450, 100, Math.max(10, rear * ARROW), rear);
-    const dx = Math.max(10, drag * ARROW), x0 = 548;
-    $('#phDl').setAttribute('x1', x0); $('#phDl').setAttribute('x2', x0 + dx - 7);
-    $('#phDh').setAttribute('d', `M${x0 + dx - 9} 121 L${x0 + dx} 128 L${x0 + dx - 9} 135 Z`);
-    $('#phDt').setAttribute('x', x0); $('#phDt').textContent = `Drag ${drag.toFixed(1)} kN`;
+    const team = setup.team != null && setup.team !== 'mid' ? TEAMS[+setup.team % TEAMS.length].color : null;
+    car.update({fw: setup.fw, rw: setup.rw, kmh: setup.kmh, front, rear, drag, color: team});
     const top = topSpeed(a);
     $('.lab-read').innerHTML = [
       ['Top speed', top.toFixed(0), 'km/h', 'where drag uses all the power'],
@@ -244,10 +212,12 @@ export function init(root, ctx) {
   return {
     show() {
       renderTeams();
+      car.start();
       const p = preseason();
       const tag = dmg.head.querySelector('.tag');
       tag.textContent = p ? `In training from round ${(p.damageFrom + 1).toLocaleString()}` : 'In training';
       refresh();
     },
+    hide() { car.stop(); },
   };
 }
