@@ -446,5 +446,14 @@ In order of priority:
    run-off on purpose), rivals picked by distance along the track before racing with traffic,
    asymmetric track edges (the OSM sides give asymmetric walls, but the track edges are still
    symmetric about the centreline).
-8. **Later:** stages 3–5 of the plan above (tyres, traffic, races and a league), a settings panel in
+8. **Network architecture per team in the app** (asked for by the user): choose each team's number of
+   hidden layers and the size of each layer independently, so teams with different networks train side
+   by side. Most of the code already allows it: `MLP` takes any list of layer sizes, `PPO.state()` saves
+   the sizes with the network (`cfg.hidden`) and the Brain tab draws whatever sizes it is given. Missing:
+   a per-team `hidden` in `TeamTrainer` (today every team gets `cfg.ppo` from `teamsConfig()`), the
+   controls to set it (frontend: Train tab, before a run starts; changing it mid-run means a fresh
+   network for that team), and a check that saved runs restore each team's own sizes. Note from the
+   experiments: 64-64 learned worse than 32-32 at twice the cost, so 32-32 stays the default; the
+   settings found by the search (`tune.mjs`) were tuned for 32-32 and may need retuning for other sizes.
+9. **Later:** stages 3–5 of the plan above (tyres, traffic, races and a league), a settings panel in
    the app.
