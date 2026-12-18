@@ -3,7 +3,7 @@
 // checkpoint (experiments/checkpoints/<run>.json) on track with the app's own code.
 
 import {LineChart} from '/js/chart.js';
-import {TrackView} from '/js/render.js';
+import {TrackView, TrackFx} from '/js/render.js';
 import {setCircuits, withTum, getTrack, defaultPool} from '/js/tracks.js';
 import {Race} from '/js/race.js';
 import {raceConfig, TEAMS} from '/js/config.js';
@@ -234,6 +234,7 @@ const replay = {
     Object.assign(this, {acc: 0, tick: 0, doneAt: 0, prev: null, updates: st.updates, hits: [], carHits: [], trail: [], accel: 0, learnerStuck: false});
     observe(this.race, this.seenNow); this.seenBefore.set(this.seenNow);
     this.view.setTrack(tr);
+    this.view.fx?.clear();   // skid marks, smoke and spray (render.js) start afresh with each run
   },
   // the overlay's inputs after the last step and the one before, blended for drawing between steps
   seenNow: new Float32Array(OBS_SIZE), seenBefore: new Float32Array(OBS_SIZE),
@@ -388,10 +389,11 @@ function frame(t) {
     if (!r.done) {
       replay.acc += dt * replay.speed;
       let n = 0;
-      while (replay.acc >= STEP && !r.done && n++ < 400) { replay.step(); replay.acc -= STEP; }
+      while (replay.acc >= STEP && !r.done && n++ < 400) { replay.step(); replay.view.fx.step(replay.race); replay.acc -= STEP; }
     } else if (!replay.doneAt) replay.doneAt = t;
     else if (t - replay.doneAt > 3000) replay.start();
     const c = r.c, a = r.done ? 1 : Math.min(1, replay.acc / STEP), p = replay.prev;
+    replay.view.fx.now = r.t - (1 - a) * STEP;
     let x = c.x[0], y = c.y[0], yaw = c.yaw[0], sNow = c.s[0];
     if (p) {
       x = p.x + (x - p.x) * a; y = p.y + (y - p.y) * a; let d = yaw - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw = p.yaw + d * a;
@@ -577,7 +579,7 @@ async function boot() {
   circuits = withTum(await (await fetch('/tracks/circuits.json')).json(), tum);
   setCircuits(circuits);
   initBrain($('brain'), brainCtx).show();
-  replay.view = new TrackView($('track')); replay.view.mode = 'follow'; replay.view.underlay = drawTrail;
+  replay.view = new TrackView($('track')); replay.view.fx = new TrackFx(); replay.view.mode = 'follow'; replay.view.underlay = drawTrail;
   $('run').onchange = () => { $('follow').checked = false; refresh(); };
   $('trackPick').onchange = () => replay.start();
   $('replayNote').textContent = NOTES.line;
