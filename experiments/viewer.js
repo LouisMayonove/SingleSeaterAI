@@ -186,7 +186,8 @@ const replay = {
     // the car the run trained and was timed with: neutral, or with "randomSetup" the random setup
     // ppo-drive.mjs draws from the seed (a driver trained on one setup can fail on another)
     const args = parsed?.args || {}, genes = carOf(args), pack = args.pack;
-    const rivals = pack ? await loadRivals(pack.rivals ?? []).catch(() => []) : [];
+    // self-play runs: every rival drives this checkpoint's network, on its own car
+    const rivals = (pack ? await loadRivals(pack.rivals ?? []).catch(() => []) : []).map(r => pack.selfPlay ? {...r, ppo: this.ppo} : r);
     this.env = null; this.drivers = null;
     if (this.mode === 'race' && rivals.length) {
       // as the run measures it: a standing start on the real grid, 2 laps, no noise, collisions and damage
@@ -553,7 +554,7 @@ function startText(e) {
 const NOTES = {
   line: 'The run\'s most recent checkpoint (saved at every timed run), driving from the start line without noise, as in the timed run. It reloads the checkpoint each time it starts again.',
   practice: 'The run\'s most recent checkpoint in practice episodes on this track, one after another: started as in training (start line, rolling, before a hard corner or, if the run uses them, before its own stopping places, with the run\'s shares; in a run with practice races, that share of episodes among its rivals), with the training noise, until it stops or reaches the episode time limit.',
-  race: 'The run\'s most recent checkpoint in a 2-lap practice race against the run\'s rivals (saved drivers, frozen, no noise), as the run measures it: standing start on the real grid, collisions, dirty air and damage, from pole and from last in turn. Rivals are labelled by their saved name.',
+  race: 'The run\'s most recent checkpoint in a 2-lap practice race against the run\'s rivals (saved drivers, frozen, no noise), as the run measures it: standing start on the real grid, collisions, dirty air and damage, from pole and from last in turn. Rivals are labelled by their saved name (whose car they drive); in a self-play run they all drive this checkpoint\'s network.',
 };
 function setMode(m) {
   replay.mode = m; $('replayNote').textContent = NOTES[m];

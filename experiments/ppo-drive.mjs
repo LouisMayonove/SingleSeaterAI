@@ -19,6 +19,9 @@
 // "gridShare": 0.5, "spread": 150, "contactCost": 1} turns that share of the practice cars into races
 // against frozen copies of the saved drivers (web/js/rl/pack.js), with damage as in practice. Each timed
 // run then also runs a 2-lap race on every timed track from pole and from last on the grid.
+// "selfPlay": true in "pack" gives every rival the learner's own latest network (copied after every update,
+// no noise), each on its rival's car: rivals that see and react, learning as the learner does.
+// "contactFaultOnly", "stopCost": see web/js/rl/pack.js.
 // Every line of output also goes to experiments/logs/<name>.log; the policy is saved to
 // experiments/checkpoints/<name>.json after every timed run.
 //
@@ -84,6 +87,9 @@ const rivals = (args.pack?.rivals ?? []).map(k => {
   p.clearUnseenInputs();                       // untrained weights for rival inputs: the rival ignores other cars
   return {name: k, ppo: p, genes: carOf(r.args)};
 });
+// self-play: one copy of the learner's network, driven by every rival, refreshed after each update
+const snap = args.pack?.selfPlay ? PPO.fromState(ppo.state()) : null;
+const refreshSnap = () => { if (!snap) return; snap.pi.p.set(ppo.pi.p); snap.norm.mean.set(ppo.norm.mean); snap.norm.var.set(ppo.norm.var); snap.norm.count = ppo.norm.count; };
 const nPack = args.pack ? Math.round(args.envs * (args.pack.envShare ?? 0.5)) : 0, packEps = [];
 const envs = Array.from({length: args.envs}, (_, e) => e < nPack ? new PackEnv(tracks, rng, {...args.env, ...args.pack}, genes, rivals) : new DriveEnv(tracks, rng, args.env, genes));
 for (const e of envs.slice(0, nPack)) e.sink = packEps;
@@ -103,6 +109,7 @@ const fmtRace = r => `${r.tr.key} P${r.from}->${r.finished ? 'P' + r.pos : r.ret
 const logRaces = () => log(`   practice race (${nRace} cars, ${app.evalLaps} laps, from pole and from last, damage ${args.evalDamage ?? 1}): ` + races().map(fmtRace).join(' | '));
 // the learner too starts its practice races ignoring the rivals (its weights for them were never trained)
 const cleared = args.pack && !saved ? ppo.clearUnseenInputs() : [];
+if (snap) { refreshSnap(); for (const r of rivals) r.ppo = snap; }
 // the driver's own stopping places on training tracks, shared by all the envs (targeted practice)
 const ownMax = args.ownMax ?? 20, ownPoints = (saved?.own ?? []).map(p => ({tr: tracks.find(t => t.key === p.key), s: p.s})).filter(p => p.tr);
 for (const e of envs) e.ownPoints = ownPoints;
@@ -123,7 +130,7 @@ const fmtLap = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0'
 const plain = x => JSON.stringify(x, (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v);
 
 if (args.pack && !saved) {
-  log(`   rivals: ${rivals.map(r => r.name).join(', ')}; ${nPack} of ${args.envs} practice cars race; inputs never seen, weights cleared: ${cleared.map(k => OBS_LABELS[k]).join(' ')}`);
+  log(`   rivals: ${rivals.map(r => r.name).join(', ')}${snap ? ' (their cars; self-play: driven by the learner\'s own latest network)' : ''}; ${nPack} of ${args.envs} practice cars race; inputs never seen, weights cleared: ${cleared.map(k => OBS_LABELS[k]).join(' ')}`);
   logRaces();
 }
 const t0 = Date.now() - (saved?.elapsed ?? 0);
@@ -132,6 +139,7 @@ const wallCostAt = it => { if (!args.wallRamp) return args.env.wallCost; const [
 for (let it = (saved?.it ?? 0) + 1; it <= args.iterations; it++) {
   for (const e of envs) { e.cfg.wallCost = wallCostAt(it); e.rc.damageScale = damageAt(it); }
   const ti = Date.now(), st = trainRound(ppo, envs, args.steps);
+  refreshSnap();
   total += st.decisions;
   const pk = packEps.splice(0), pm = k => pk.length ? pk.reduce((s, e) => s + +e[k], 0) / pk.length : NaN;
   log(`it ${String(it).padStart(3)} ${(total / 1e6).toFixed(2)}M decisions  episodes ${String(st.episodes).padStart(3)}  dist ${st.epDist.toFixed(0).padStart(5)} m  stuck ${(100 * st.epStuck).toFixed(0).padStart(3)}%  wall ${st.epWall.toFixed(0).padStart(4)}  reward/step ${st.rewardPerStep.toFixed(3)}  std ${st.std.map(v => v.toFixed(2)).join('/')}  kl ${st.kl.toFixed(4)} clip ${st.clipFrac.toFixed(2)} vloss ${st.vLoss.toFixed(3)}  (${((Date.now() - ti) / 1000).toFixed(1)} s)${args.wallRamp ? `  wall cost ${wallCostAt(it).toFixed(3)}` : ''}${args.damageRamp ? `  damage ${damageAt(it).toFixed(2)}` : ''}${pk.length ? `  races: ${pk.length} ep, dist ${pm('dist').toFixed(0)} m, out ${(100 * pm('failed')).toFixed(0)}% (retired ${(100 * pm('retired')).toFixed(0)}%), contact ${pm('contact').toFixed(1)} (fault ${pm('atFault').toFixed(1)}), wall ${pm('impact').toFixed(0)}` : ''}`);
