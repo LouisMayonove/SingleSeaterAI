@@ -4,7 +4,8 @@
 // ('number', 'int', 'share' (0..1, shown as %), 'bool'), limits and step, unit, a one-line explanation,
 // and `fixed: true` when it can only be set when starting a new run (applyParams on a fresh teamsConfig()).
 // Every other setting can also change during a run (TeamTrainer.setParams) and applies from the next round.
-// Defaults are teamsConfig()'s.
+// Defaults are teamsConfig()'s. Round numbers (damageFrom, racesFrom) are stored counting from 0, as the
+// run's history does; screens show them counting from 1.
 // The network's size is not here: it is set per team (a later step, docs/status.md).
 
 export const PARAM_GROUPS = [
@@ -67,7 +68,7 @@ export const TRAINING_PARAMS = [
 
   // phase 2
   {path: 'preseason.damageFrom', group: 'phase2', label: 'Starts at round', kind: 'int', min: 0, max: 100000, step: 50,
-    say: 'The round from which damage comes in (counting from 0: round 1,500 is shown as 1,501).'},
+    say: 'The round from which damage comes in.'},
   {path: 'preseason.rampRounds', group: 'phase2', label: 'Rounds to full damage', kind: 'int', min: 1, max: 5000, step: 10,
     say: 'Damage and the wall cost rise steadily over this many rounds.'},
   {path: 'preseason.damage', group: 'phase2', label: 'Damage', kind: 'share', min: 0, max: 1, step: 0.05,
@@ -77,7 +78,7 @@ export const TRAINING_PARAMS = [
 
   // phase 3
   {path: 'preseason.racesFrom', group: 'phase3', label: 'Starts at round', kind: 'int', min: 0, max: 100000, step: 50,
-    say: 'The round from which teams race each other in practice (counting from 0).'},
+    say: 'The round from which teams race each other in practice.'},
   {path: 'preseason.raceShare', group: 'phase3', label: 'Practice cars racing', kind: 'share', min: 0, max: 1, step: 0.05,
     say: 'Share of each team\'s practice cars in races; the rest practise alone. A quarter kept the most solo driving in tests.'},
   {path: 'preseason.cars', group: 'phase3', label: 'Cars per practice race', kind: 'int', min: 2, max: 10, step: 1,

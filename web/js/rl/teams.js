@@ -117,9 +117,10 @@ export class TeamTrainer {
   }
 
   // Change training settings during a run: {path: value}, paths and limits as in params.js (TRAINING_PARAMS).
-  // Values are checked and kept within limits; each change is recorded with the round it applies from.
+  // Values are checked and kept within limits; each change is recorded with the round it applies from: the
+  // next round whose jobs are built (with {running: true} while a round's jobs are already out, the one after).
   // Returns the changes made.
-  setParams(changes) {
+  setParams(changes, {running = false} = {}) {
     const made = [];
     for (const [path, value] of Object.entries(changes)) {
       const P = PARAMS_BY_PATH[path];
@@ -128,7 +129,7 @@ export class TeamTrainer {
       const v = checkParam(P, value), from = getParam(this.cfg, path);
       if (v === from) continue;
       setParam(this.cfg, path, v);
-      made.push({round: this.round, path, from, to: v});
+      made.push({round: this.round + (running ? 1 : 0), path, from, to: v});
     }
     (this.changes ??= []).push(...made);
     return made;

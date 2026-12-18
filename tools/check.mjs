@@ -192,8 +192,9 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   let fixedRefused = false, unknownRefused = false;
   try { tt.setParams({teams: 4}); } catch { fixedRefused = true; }
   try { tt.setParams({'ppo.nope': 1}); } catch { unknownRefused = true; }
+  const during = tt.setParams({'ppo.epochs': 4}, {running: true}), roundOk = made[0].round === tt.round && during[0].round === tt.round + 1;
   const back = TeamTrainer.fromState(structuredClone(tt.state()));
-  const kept = back.changes.length === 3 && back.cfg.ppo.lr === 2e-4 && back.teams.every(t => t.raced);
+  const kept = back.changes.length === 4 && roundOk && back.cfg.ppo.lr === 2e-4 && back.teams.every(t => t.raced);
   const fresh = P.applyParams(teamsConfig(), {teams: 4, 'preseason.raceShare': 2});
   check('phase 3: teams race each other in practice, race statistics recorded; settings change mid-run, checked and kept',
     phases === '2 3' && rivalsOk && raceRows && noRaceBefore && made.length === 3 && lrOk && fixedRefused && unknownRefused && kept
