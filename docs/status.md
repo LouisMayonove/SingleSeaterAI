@@ -517,6 +517,50 @@ scattered within 150 m and moving; half of its practice cars race, half drive al
   latest network on their own cars, refreshed every round, as the app's teams would race each other's latest
   drivers); contact cost only for contact the learner caused; stopping costlier than carrying on.
 
+### Phase 3, second batch: rivals that react, fault-only contact cost, stop cost (18 December 2026)
+
+Same as the first batch, with every rival driving the learner's own latest network on its own car
+(`pack.selfPlay`). `p3s-all`: also contact cost only for contact the learner caused (`contactFaultOnly`) and
+stopping costing 10 instead of 5 (`stopCost`); `p3s-self`: self-play rivals only. Updates 300-400:
+
+| | Practice races: learner out | Measured races finished, from pole / from last | Solo timed runs with a lap | Both laps, no retirement |
+|---|---|---|---|---|
+| no practice races (`p2wall-w10`) | | | 80-96% | 34-70% |
+| first batch, contact cost 1 (`p3-c1`) | 46-52% | about 5% / 7-30% | 40-66% | 2-36% |
+| self-play rivals only (`p3s-self`) | 48-59% | 0-20% / 3-13% | 24-50% | 10-20% |
+| **all three changes (`p3s-all`)** | **30-42%** | **7-47% / 10-33%** | 52-70% | 18-28% |
+
+* All three together are clearly better in races (the most measured races finished, the fewest practice
+  races ended); rivals that react are not enough on their own.
+* **Solo driving still gets worse.** Traced stops (`stoptrace`): the car runs wide at a corner onto the
+  grass, slows there, then holds a light brake (pedal -0.05 to -0.25) instead of throttle and stops at or
+  beyond the edge. The phase-2 drivers rarely stop (0-2 of 8 tracks); after practice races 2-5 of 8.
+* Not the reverse request: phase-2 drivers ask for reverse at speed as often (26-51% of decisions above
+  54 km/h), and it was engaged in 2 of 27 stops.
+* Next to try: fewer race episodes (a quarter of the practice cars instead of half), and practice starts
+  on the grass beside the track to learn rejoining; then a longer run.
+
+### Phase 3, third batch: grass starts, fewer race episodes (18 December 2026)
+
+Second batch's three changes kept, plus practice starts on the run-off beside the track near hard corners
+(`env.grassShare` 0.4; where there is room, so about 1 practice start in 10), with half (`p3g-h`) or a quarter
+(`p3g-q`) of the practice cars racing. Solo timed runs over updates 201-400, and an extra check (2 laps alone on
+8 tracks per driver, `revdiag`):
+
+| | Solo runs with a lap | Clean two-lap solo runs | Stops in the extra check (4 drivers) |
+|---|---|---|---|
+| no practice races (`p2wall-w10`) | 80-96% | 34-70% | 3 of 32 |
+| second batch (`p3s-all`, half racing) | 52-70% | 18-28% | 12 of 32 |
+| grass starts, half racing (`p3g-h`) | 58-72% | 10-42% | 7 of 32 |
+| **grass starts, a quarter racing (`p3g-q`)** | **64-84%** | **26-48%** | 7 of 32 |
+
+* **Grass starts halve the stops** (12 to 7 of 32): drivers learn to rejoin.
+* **Fewer race episodes keep more of the solo driving**; still below the drivers that never raced.
+* Races (measured from pole and from last, practice races) about the same as the second batch: no loss from
+  racing a quarter of the time instead of half.
+* Next: a longer run (1,000 updates) with grass starts and a quarter racing, to see whether solo driving
+  comes back as the drivers learn races, or keeps sliding.
+
 ### Wall cost 2.0 and 3.0 with damage (18 December 2026)
 
 The same comparison as above (from `base-p2-s11` to `-s14`, 1,000 updates, damage 1) at 2.0 (`p2wall-w20`) and
@@ -592,7 +636,7 @@ What exists, and what is missing:
 |---|---|---|
 | Pre-season phase 1 | the app's training: 10 teams, own setups, all tracks; mirrored and reversed circuits in experiments | variations in the app's pool; when to move on to phase 2 |
 | Pre-season phase 2 | **in the app (18 December)**: from round 1,500 (`teamsConfig().preseason`), damage rises from none to a race's over 200 rounds and the wall cost with it from 0.3 to 1.0; timed runs use the round's damage; the round's phase and damage are in the history; tyre wear in the simulation, inputs for tyres and damage | tyre wear switched on, with longer episodes and horizon (stage 3 below); the Train tab showing the phase beyond its progress line |
-| Pre-season phase 3 | `race.js` runs many cars with collisions, dirty air, slipstream; grids | training with several cars at once: today each team trains alone in its own worker, so practice races need all the teams' networks in one simulation (or copies of rivals); scattered starts; the rivals inputs filled |
+| Pre-season phase 3 | **in the app (18 December)**: from round 3,000 (`teamsConfig().preseason.racesFrom`) a quarter of each team's practice cars race 4 of the other teams' latest drivers (sent to its worker each round), grid or scattered starts, collisions, dirty air, damage; contact cost for the car's own fault, stopping cost 10, grass starts; race statistics per team in the history (`race`). Settings found in the phase-3 experiments | measured races in the app (the timed run stays alone); whether solo driving recovers over a long run (to measure); showing practice races in the Train tab |
 | Practice | PPO training on one track works (early Monza-only experiments); collisions in `race.js` | the same multi-car training as phase 3, on one track, from the base network; how many updates it needs and how much it gains (to measure) |
 | Qualifying | the timed run: alone, no noise, lap times | best of a few laps per team, grid order from it |
 | Races | `race.js`: grids in any order, collisions, dirty air, slipstream, stewards, classification, points (25-18-...-1) | drivers that have raced in pre-season phase 3 |

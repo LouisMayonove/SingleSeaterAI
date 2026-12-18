@@ -11,6 +11,7 @@ import {observe, OBS_SIZE, N_ACT, OBS_LABELS, PREVIEW, SIDE_PREVIEW, CORNER_WIND
 import {PPO} from '/js/rl/ppo.js';
 import {DriveEnv} from '/js/rl/env.js';
 import {PackEnv, rivalAction} from '/js/rl/pack.js';
+import {init as initBrain} from '/js/tabs/brain.js';
 import {Rng} from '/js/rng.js';
 import {N_GENES, IDX, randomGenes} from '/js/setup.js';
 import {SLOTS, diverging} from '/js/tabs/colors.js';
@@ -159,6 +160,9 @@ async function loadRivals(names) {
   })()));
 }
 const shortName = k => k.replace(/^base-/, '');
+// What the app's Brain tab reads (its ctx.show): the replay's race, every car's network and observations.
+const brainShow = {race: null, key: '', teams: [], ppos: [], obs: new Float32Array(0)};
+const brainCtx = {show: brainShow, trackName: k => trackName(k), frameHooks: [], brainPick: -1};
 const replay = {
   view: null, race: null, ppo: null, speed: 1, acc: 0, last: 0, tick: 0, doneAt: 0, repeat: 2, obs: new Float32Array(OBS_SIZE), out: new Float32Array(N_ACT),
   mode: 'line', env: null,          // 'line': the timed run; 'practice': training episodes, one after another; 'race': a practice race
@@ -186,7 +190,8 @@ const replay = {
     // the car the run trained and was timed with: neutral, or with "randomSetup" the random setup
     // ppo-drive.mjs draws from the seed (a driver trained on one setup can fail on another)
     const args = parsed?.args || {}, genes = carOf(args), pack = args.pack;
-    const rivals = pack ? await loadRivals(pack.rivals ?? []).catch(() => []) : [];
+    // self-play runs: every rival drives this checkpoint's network, on its own car
+    const rivals = (pack ? await loadRivals(pack.rivals ?? []).catch(() => []) : []).map(r => pack.selfPlay ? {...r, ppo: this.ppo} : r);
     this.env = null; this.drivers = null;
     if (this.mode === 'race' && rivals.length) {
       // as the run measures it: a standing start on the real grid, 2 laps, no noise, collisions and damage
@@ -223,6 +228,9 @@ const replay = {
     } else this.race = new Race(tr, 1, 1, rc, {genes: [genes], seed: 1, names: ['driver'], timing: true});
     this.acts = new Float32Array(this.race.n * N_ACT);
     this.prevAll = null;
+    Object.assign(brainShow, {race: this.race, key, repeat: this.repeat, teams: [...Array(this.race.n).keys()],
+      ppos: [this.ppo, ...(this.drivers ?? []).slice(1).map(d => d.ppo)], obs: new Float32Array(this.race.n * OBS_SIZE)});
+    observe(this.race, brainShow.obs);
     Object.assign(this, {acc: 0, tick: 0, doneAt: 0, prev: null, updates: st.updates, hits: [], carHits: [], trail: [], accel: 0, learnerStuck: false});
     observe(this.race, this.seenNow); this.seenBefore.set(this.seenNow);
     this.view.setTrack(tr);
@@ -267,6 +275,7 @@ const replay = {
     if (last) this.accel += ((v - last.v) / STEP - this.accel) * 0.5;
     this.trail.push({x: c.x[0], y: c.y[0], v, a: this.accel});
     observe(r, this.seenNow);
+    observe(r, brainShow.obs);
   },
 };
 
@@ -410,6 +419,7 @@ function frame(t) {
       : `<b>${(c.speed(0) * 3.6).toFixed(0)} km/h</b> · ${(Math.max(0, r.progress[0]) / 1000).toFixed(2)} km · ${r.t.toFixed(1)} s<br>${laps}<br>`
       + `${r.finished[0] ? 'Finished its 2 laps.' : c.dnf[0] ? 'Retired: race-ending damage.' : r.stopped[0] ? 'Stopped: no progress for ' + r.cfg.stuckTimeout + ' s.' : 'Driving.'}<br><span class="small">Checkpoint after ${replay.updates} updates.</span><br>${hitsText(r)}`;
   }
+  for (const h of brainCtx.frameHooks) h(t);
   requestAnimationFrame(frame);
 }
 
@@ -544,6 +554,7 @@ function raceText(r) {
 function startText(e) {
   const at = km => `${(km / 1000).toFixed(2)} km`, roll = e.rolling ? 'rolling' : 'from standstill';
   if (e.startKind === 'grid') return `Practice race, standing start from grid slot ${e.slot + 1} of ${e.n}.`;
+  if (e.startKind === 'grass') return `Off the track, on the run-off beside it near ${at(e.startPlace)}, ${(e.race.c.vx[0] * 3.6).toFixed(0)} km/h at the start: rejoin practice.`;
   if (e.startKind === 'scatter') return `Practice race, all ${e.n} cars scattered within ${e.cfg.spread} m and already moving.`;
   return e.startKind === 'line' ? 'Start line, from standstill.'
     : e.startKind === 'own' ? `Before a place where this driver stopped (${at(e.startPlace)}), ${roll}.`
@@ -553,7 +564,7 @@ function startText(e) {
 const NOTES = {
   line: 'The run\'s most recent checkpoint (saved at every timed run), driving from the start line without noise, as in the timed run. It reloads the checkpoint each time it starts again.',
   practice: 'The run\'s most recent checkpoint in practice episodes on this track, one after another: started as in training (start line, rolling, before a hard corner or, if the run uses them, before its own stopping places, with the run\'s shares; in a run with practice races, that share of episodes among its rivals), with the training noise, until it stops or reaches the episode time limit.',
-  race: 'The run\'s most recent checkpoint in a 2-lap practice race against the run\'s rivals (saved drivers, frozen, no noise), as the run measures it: standing start on the real grid, collisions, dirty air and damage, from pole and from last in turn. Rivals are labelled by their saved name.',
+  race: 'The run\'s most recent checkpoint in a 2-lap practice race against the run\'s rivals (saved drivers, frozen, no noise), as the run measures it: standing start on the real grid, collisions, dirty air and damage, from pole and from last in turn. Rivals are labelled by their saved name (whose car they drive); in a self-play run they all drive this checkpoint\'s network.',
 };
 function setMode(m) {
   replay.mode = m; $('replayNote').textContent = NOTES[m];
@@ -565,6 +576,7 @@ async function boot() {
   const tum = await fetch('/tracks/tum-widths.json').then(r => r.ok ? r.json() : null).catch(() => null);
   circuits = withTum(await (await fetch('/tracks/circuits.json')).json(), tum);
   setCircuits(circuits);
+  initBrain($('brain'), brainCtx).show();
   replay.view = new TrackView($('track')); replay.view.mode = 'follow'; replay.view.underlay = drawTrail;
   $('run').onchange = () => { $('follow').checked = false; refresh(); };
   $('trackPick').onchange = () => replay.start();

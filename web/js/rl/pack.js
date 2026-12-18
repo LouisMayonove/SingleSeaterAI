@@ -5,7 +5,9 @@
 // networks (copies of other drivers, each with its own car) that drive without exploration noise.
 // Episodes start either standing on the real grid, the learner in a random slot, or scattered: every
 // car already on the move somewhere within `spread` m ahead of or behind the learner. The reward is the
-// learner's as when alone (progress, wall cost, idle and stuck costs) plus a cost per m/s of car contact.
+// learner's as when alone (progress, wall cost, idle and stuck costs) plus a cost per m/s of car contact
+// (all of it, or with contactFaultOnly only what the stewards' rule blames on the learner); stopCost, when
+// set, replaces stuckCost for an episode that ends with the learner stopped (not retired).
 
 import {Race} from '../race.js';
 import {raceConfig} from '../config.js';
@@ -19,7 +21,9 @@ export const PACK_DEFAULTS = {
   gridShare: 0.5,        // share of episodes from a standing start on the grid; the rest scattered
   spread: 150,           // m; scattered starts: rivals within this distance ahead of or behind the learner
   minGap: 14,            // m between two scattered cars
-  contactCost: 1,        // reward lost per m/s of car contact (all contact, whoever caused it)
+  contactCost: 1,        // reward lost per m/s of car contact
+  contactFaultOnly: false, // count only contact the stewards' rule blames on the learner
+  stopCost: null,        // reward lost when the learner stops (no progress for stuckTimeout); null: stuckCost
 };
 
 // The rival's action: the mean of its policy (no noise), clipped.
@@ -93,18 +97,18 @@ export class PackEnv {
       stuck = race.c.active[0] === 1 && race.t - race.bestProgressT[0] > c.stuckTimeout;   // the learner's own, shorter rule
       if (stuck || race.c.dnf[0]) break;
     }
-    const prog = race.progress[0], impact = race.c.wallImpact[0], contact = race.contact[0];
+    const prog = race.progress[0], impact = race.c.wallImpact[0], contact = c.contactFaultOnly ? race.atFault[0] : race.contact[0];
     let reward = c.progressScale * (prog - this.lastProgress) - c.wallCost * (impact - this.lastImpact) - c.contactCost * (contact - this.lastContact);
     if (race.c.speed(0) < c.idleSpeed) reward -= c.idleCost;
     this.lastProgress = prog; this.lastImpact = impact; this.lastContact = contact;
     const failed = stuck || race.c.dnf[0] === 1;
     const done = failed || finished, truncated = finished && !failed;
-    if (failed) reward -= c.stuckCost;
+    if (failed) reward -= stuck && !race.c.dnf[0] && c.stopCost != null ? c.stopCost : c.stuckCost;
     this.epReturn += reward; this.epSteps++;
     let info = null;
     if (done) {
       if (truncated) { observe(race, this.obsAll); this.termObs = Float32Array.from(this.obs); }
-      info = {ret: this.epReturn, dist: prog, impact, contact, atFault: race.atFault[0], seconds: race.t, failed,
+      info = {ret: this.epReturn, dist: prog, impact, contact: race.contact[0], atFault: race.atFault[0], seconds: race.t, failed,
         retired: race.c.dnf[0] === 1, track: this.track.key, kind: this.startKind, pack: true};
       this.episodes++;
       if (this.sink) this.sink.push(info);                             // for the caller's statistics

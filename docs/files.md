@@ -49,8 +49,10 @@ step: what is in `web/` is exactly what the browser runs.
 |---|---|
 | `ppo.js` | The learning machinery: neural networks with backpropagation, the Adam optimiser, input normalisation, the PPO update, advantage estimation (GAE), saving and restoring |
 | `env.js` | The driving world as the learner sees it: one car alone on a random track and start point; turns each decision into a reward (progress, minus wall, standing-still and stuck costs) and ends episodes |
+| `pack.js` | Practice races (pre-season phase 3): the learner among rival cars driven by other drivers' networks, with collisions, dirty air and damage, from the grid or scattered (`PackEnv`); a measured race (`raceRun`) |
+| `params.js` | The training settings the user can change: label, group, limits and explanation of each (`TRAINING_PARAMS`), and checking a value |
 | `rollout.js` | Shared by the app and the experiments: one round of practice and learning (`trainRound`), and the timed run from the start line without noise (`evaluate`) |
-| `teams.js` | The ten independent teams: their settings (`teamsConfig`), each team's policy, critic and car setup, the jobs sent to workers each round, records of results, save and restore |
+| `teams.js` | The ten independent teams: their settings (`teamsConfig`) and the pre-season phases (`phaseAt`), each team's policy, critic and car setup, the jobs sent to workers each round (in phase 3 with the other teams' drivers as rivals), settings changed during a run (`setParams`), records of results, save and restore |
 | `report.js` | Turns the run's history into the Train tab's words and numbers: the status sentence, tiles, teams table, track records, timeline and the diagnostics text for an AI assistant |
 
 ### `web/js/tabs/`: the other tabs

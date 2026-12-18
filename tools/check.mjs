@@ -171,5 +171,35 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
     ramps && carried && recorded && defaults, `phase 2 from round ${teamsConfig().preseason.damageFrom}`);
 }
 
+// 16. phase 3 in the app: practice races against the other teams' drivers, race statistics in the history;
+// training settings changed during a run reach the next round's jobs and are recorded; fixed ones refused
+{
+  const {TeamTrainer, teamsConfig, phaseAt, runTeamJob} = await load('rl/teams.js');
+  const P = await load('rl/params.js');
+  const cfg = teamsConfig({teams: 3, envs: 4, steps: 64, seed: 7, evalCap: 20, env: {...teamsConfig().env, episodeTime: 4},
+    preseason: {...teamsConfig().preseason, damageFrom: 0, rampRounds: 1, racesFrom: 1, raceShare: 0.5, cars: 3}});
+  const tt = new TeamTrainer(cfg, ['real:monza', 'gen:1001']);
+  const run = () => tt.complete(tt.jobs().map(j => runTeamJob(structuredClone(j), T.getTrack)), 1);
+  run();
+  const j1 = tt.jobs(), phases = [phaseAt(cfg, 0).phase, phaseAt(cfg, 1).phase].join(' ');
+  const rivalsOk = j1.every(j => j.rivals.length === 2 && !j.rivals.some(d => d.team === j.team) && j.cfg.pack.envShare === 0.5 && j.cfg.env.grassShare === 0.4);
+  run();
+  const h = tt.history, raceRows = h[1].teams.every(r => r.race?.episodes > 0 && Number.isFinite(r.race.out) && Number.isFinite(r.race.contact));
+  const noRaceBefore = h[0].teams.every(r => !r.race) && !h[0].races && h[1].races === 0.5 && tt.teams.every(t => t.raced);
+  // settings: a change reaches the next jobs, is recorded, clamped; fixed refused; unknown refused
+  const made = tt.setParams({'ppo.lr': 2e-4, 'env.idleCost': 9, 'preseason.contactFaultOnly': false});
+  const j2 = tt.jobs(), lrOk = j2.every(j => j.ppo.cfg.lr === 2e-4 && j.ppo.cfg.hidden.join() === '32,32') && j2[0].cfg.env.idleCost === 0.5 && j2[0].cfg.pack.contactFaultOnly === false;
+  let fixedRefused = false, unknownRefused = false;
+  try { tt.setParams({teams: 4}); } catch { fixedRefused = true; }
+  try { tt.setParams({'ppo.nope': 1}); } catch { unknownRefused = true; }
+  const back = TeamTrainer.fromState(structuredClone(tt.state()));
+  const kept = back.changes.length === 3 && back.cfg.ppo.lr === 2e-4 && back.teams.every(t => t.raced);
+  const fresh = P.applyParams(teamsConfig(), {teams: 4, 'preseason.raceShare': 2});
+  check('phase 3: teams race each other in practice, race statistics recorded; settings change mid-run, checked and kept',
+    phases === '2 3' && rivalsOk && raceRows && noRaceBefore && made.length === 3 && lrOk && fixedRefused && unknownRefused && kept
+      && fresh.teams === 4 && fresh.preseason.raceShare === 1,
+    `${P.TRAINING_PARAMS.length} settings; race row ${JSON.stringify(h[1].teams[0].race)}`);
+}
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
 process.exit(failed ? 1 : 0);

@@ -10,6 +10,7 @@ import {raceConfig} from '../config.js';
 import {OBS_SIZE, N_ACT, observe} from '../brain.js';
 import {N_GENES} from '../setup.js';
 import {speedProfile, reachableSpeed} from '../limits.js';
+import {walls} from '../physics.js';
 
 export const ENV_DEFAULTS = {
   episodeTime: 40,        // s; then the episode is cut off (not a failure: the critic estimates the rest)
@@ -27,6 +28,8 @@ export const ENV_DEFAULTS = {
   cornerRadius: 15,       // m; a hard corner is tighter than this (0: radius not used)
   cornerDrop: 0,          // km/h; or takes at least this much speed off from the end of the straight before (0: not used)
   ownShare: 0,            // share of those corner starts moved to the driver's own stopping places (env.ownPoints), when it has any
+  grassShare: 0,          // share of the episodes not on the start line that start off the track, on the run-off beside it
+                          // near a hard corner (where cars run wide), standing or slow, to learn to rejoin
 };
 
 // Hard corners of a track: distance along the lap of the tightest point of every bend tighter than
@@ -85,12 +88,31 @@ export class DriveEnv {
       this.track = h.tr; startFrac = (h.s - this.rng.uniform(20, 150)) / h.tr.length;
       this.startKind = own ? 'own' : 'corner'; this.startPlace = h.s;
     }
-    this.race = new Race(this.track, 1, 1, this.rc, {genes: [this.genes], seed: this.rng.int(0, 1e9), startFrac});
-    this.rolling = !line && this.rng.random() < this.cfg.rollingShare;
+    // off the track: no extra draw when unused, so runs without it are unchanged
+    const grass = !line && this.cfg.grassShare > 0 && this.rng.random() < this.cfg.grassShare && this.grassStart();
+    if (!grass) this.race = new Race(this.track, 1, 1, this.rc, {genes: [this.genes], seed: this.rng.int(0, 1e9), startFrac});
+    this.rolling = !line && !grass && this.rng.random() < this.cfg.rollingShare;
     if (this.rolling) this.rollingStart();
     this.lastProgress = this.race.progress[0]; this.lastImpact = 0; this.epReturn = 0; this.epSteps = 0;
     observe(this.race, this.obs);
     return this.obs;
+  }
+  // A start on the run-off beside the track, 3-15 m past the edge (at least 2.5 m from the wall), around a
+  // hard corner of the pool (or anywhere when there are none): heading roughly along the track, at 0-15 m/s.
+  // Returns false when that side has no room (the episode then starts as usual).
+  grassStart() {
+    const rng = this.rng, h = this.corners.length ? rng.choice(this.corners) : null;
+    const tr = h ? h.tr : this.track, s = h ? h.s + rng.uniform(-30, 60) : rng.random() * tr.length;
+    const side = rng.random() < 0.5 ? 1 : -1, j = tr.pointAt(s).i, hw = tr.hw[j], wall = side > 0 ? tr.wallL[j] : tr.wallR[j];
+    if (!(wall - 2.5 > hw + 3)) return false;
+    const d = side * rng.uniform(hw + 3, Math.min(wall - 2.5, hw + 15));
+    this.track = tr;
+    this.race = new Race(tr, 1, 1, this.rc, {genes: [this.genes], seed: rng.int(0, 1e9), startFrac: (s + 12) / tr.length});
+    const c = this.race.c, p = tr.pointAt(s, d);
+    c.x[0] = p.x; c.y[0] = p.y; c.yaw[0] = p.heading + rng.normal(0, 0.3); c.vx[0] = rng.uniform(0, 15);
+    walls(c, tr, 0, this.race.rng);                                     // where it now is across the track, for its first inputs
+    this.startKind = 'grass'; this.startPlace = s;
+    return true;
   }
   // A start already on the move: 30-100% of the fastest speed the car could carry at that point (braking
   // in time for what comes next), anywhere across the inner 60% of the track, nose up to ~7 deg off.
