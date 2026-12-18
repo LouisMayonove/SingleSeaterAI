@@ -19,6 +19,9 @@ app keeps their form but shows what the engine has today:
   completed a lap. The timing tower shows distance or gap and best lap, not tyres (the timed run has
   no tyre wear). Details holds the timeline, the lap chart, the teams and records tables and how
   training works.
+* **Race map** (Train tab): drag to pan, scroll or pinch to zoom, double-click (or Whole track) for the
+  whole circuit; dragging while following a car lets go of it and keeps the view where it is; clicking
+  a car follows it (`TrackView.enablePanZoom`, `onDetach`, `onTap`).
 * **Driver's view** (the Train tab's third camera mode, in place of the track; it was the Brain tab;
   `mockups/brain.html` is its model): the timing board picks the driver, and the list of every input is
   in Details. The real track turns around the car (the car points up, `TrackView` mode `'driver'`);

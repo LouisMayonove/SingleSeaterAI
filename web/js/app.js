@@ -260,7 +260,7 @@ function newShow() {
   ui.showTitle.textContent = trackName(key);
   ui.showSub.textContent = trainer.round === 0 ? 'Untrained drivers, one per team · alone on track, no exploration noise'
     : `Round ${trainer.round}'s timed run · ${cfg.evalLaps} laps from the start line, alone, no noise${ph.damage ? ` · damage ${Math.round(100 * ph.damage)}%` : ''}`;
-  ui.towerFoot.textContent = `Click a row to follow that car. A car with no progress for ${cfg.env.stuckTimeout} s is stopped: the distance it reached is its score.`;
+  ui.towerFoot.textContent = `Click a car or a row to follow it. Drag and scroll the map to look around. A car with no progress for ${cfg.env.stuckTimeout} s is stopped: the distance it reached is its score.`;
 }
 
 function stepShow() {
@@ -306,7 +306,7 @@ function frame(t) {
       x = p.x[i] + (x - p.x[i]) * a; y = p.y[i] + (y - p.y[i]) * a;
       let d = yaw - p.yaw[i]; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw = p.yaw[i] + d * a;
     }
-    const labelled = ui.view.mode === 'follow' || rank[i] < 3 || i === show.focus;
+    const labelled = ui.view.mode === 'follow' || (ui.view.view?.k ?? 1) > 3 || rank[i] < 3 || i === show.focus;
     return {x, y, yaw, color: teamColor(show.teams[i]), ghost: true,
       out: c.dnf[i] || show.race.finished[i] || show.race.stopped[i], label: labelled ? show.race.names[i] : ''};
   });
@@ -356,8 +356,10 @@ function drawCard(i, rank) {
 
 // Camera modes: 'fit' (whole track), 'follow' (one car) and 'driver' (one car's driver's view: what it
 // senses and its network deciding, in place of the track).
-function setCamera(mode, focus = show.focus) {
+// keep: going to 'fit' by dragging the map keeps the hand-held view; the Whole track button resets it.
+function setCamera(mode, focus = show.focus, keep = false) {
   const drv = mode === 'driver';
+  if (!keep) ui.view.view = null;
   if (mode !== 'fit' && focus < 0 && show.race) focus = standings()[0];
   ui.view.mode = drv ? 'follow' : mode; ui.view.cam = null;
   show.cam = mode;
@@ -369,15 +371,15 @@ function setCamera(mode, focus = show.focus) {
   if (mode === 'follow') { const order = standings(); const f = show.focus >= 0 ? show.focus : order[0]; drawCard(f, order.indexOf(f)); }
   const who = show.race?.names[show.focus];
   ui.towerFoot.textContent = mode === 'follow' ? `Following ${who}. Click another row to switch.`
-    : drv ? `Driver's view: ${who}. Click another row to switch driver.` : 'Click a row to follow that car.';
+    : drv ? `Driver's view: ${who}. Click another row to switch driver.` : 'Click a car or a row to follow it. Drag to pan, scroll or pinch to zoom, double-click for the whole track.';
   show.lbAt = 0;
 }
 function zoomBy(f) {
   if (show.cam === 'driver') return;
-  if (ui.view.mode === 'fit') { if (f > 1) setCamera('follow'); return; }
+  if (ui.view.mode === 'fit') { ui.view.zoomAt(undefined, undefined, f); return; }
   const z = ui.view.zoom * f;
   if (z < 0.6) { setCamera('fit'); return; }
-  ui.view.zoom = Math.min(12, z);
+  ui.view.zoom = Math.min(40, z);
 }
 
 // ---------------------------------------------------------------- toggles
@@ -415,6 +417,14 @@ async function boot() {
   }
 
   ui.view = new TrackView($('race'));
+  ui.view.enablePanZoom();
+  ui.view.scaleInset = 104;                                    // clear of the zoom buttons
+  ui.view.onDetach = () => setCamera('fit', -1, true);          // dragging the map lets go of the followed car
+  ui.view.onTap = (x, y, px) => {                                // clicking a car follows it
+    let best = -1, bd = (24 / px) ** 2;                          // within 24 screen pixels
+    (show.cars || []).forEach((c, i) => { const d = (c.x - x) ** 2 + (c.y - y) ** 2; if (d < bd) { bd = d; best = i; } });
+    if (best >= 0) setCamera('follow', best);
+  };
   ui.distChart = new LineChart($('distChart'), {title: 'Distance in the timed run', fmt: pct, yMin: 0, yMax: 2, xName: 'Round', height: 210,
     note: 'How far each team\'s driver gets from the start line before it stops, as a share of that track\'s lap: 100% = one full lap, 200% = both laps of the timed run. Each round is timed on the next track of the rotation. "Median team": the middle one of the ten.',
     series: [{key: 'a', name: 'Furthest team', color: SERIES.best}, {key: 'b', name: 'Median team', color: SERIES.median}],

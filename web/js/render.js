@@ -33,13 +33,14 @@ export class TrackView {
     this.thin = false;              // a thumbnail: the track alone on a transparent background
     this.heading = null;            // driver mode: the direction drawn pointing up (rad), or null for the car's own
     this.anchor = 0.72;             // driver mode: how far down the canvas the car sits
+    this.scaleInset = 12;           // CSS pixels between the scale bar and the right edge (room for controls)
     this.tiles = new Map();
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
     canvas.addEventListener('wheel', e => {
       if (this.mode !== 'follow') return;
       e.preventDefault();
-      this.zoom = Math.min(12, Math.max(0.6, this.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+      this.zoom = Math.min(40, Math.max(0.6, this.zoom * Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015))));
     }, {passive: false});
   }
 
@@ -91,7 +92,13 @@ export class TrackView {
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
     this.bounds = {x0, x1, y0, y1};
-    this.cam = null;
+    this.cam = null; this.view = null;
+  }
+
+  // the scale (canvas pixels a metre) that fits the whole circuit, before any hand zoom
+  fitScale() {
+    const b = this.bounds;
+    return Math.min(this.canvas.width / (b.x1 - b.x0), this.canvas.height / (b.y1 - b.y0)) * 0.94;
   }
 
   // cars: [{x, y, yaw, color, label, ghost, out}]; focus: index into cars (follow mode)
@@ -110,7 +117,7 @@ export class TrackView {
       this.cam.x += (t.x - this.cam.x) * 0.25; this.cam.y += (t.y - this.cam.y) * 0.25;
       cx = this.cam.x; cy = this.cam.y;
     } else {
-      s = Math.min(W / (b.x1 - b.x0), H / (b.y1 - b.y0)) * 0.94 * (this.view?.k ?? 1);
+      s = this.fitScale() * (this.view?.k ?? 1);
       cx = this.view?.cx ?? (b.x0 + b.x1) / 2; cy = this.view?.cy ?? (b.y0 + b.y1) / 2;
     }
     const drv = this.mode === 'driver' && cars[focus];
@@ -214,7 +221,7 @@ export class TrackView {
   scaleBar(s) {
     const ctx = this.ctx, d = this.dpr, W = this.canvas.width, H = this.canvas.height;
     const target = 120 * d / s, p = 10 ** Math.floor(Math.log10(target));
-    const m = [5, 2, 1].map(f => f * p).find(v => v <= target), w = m * s, x1 = W - 12 * d, x0 = x1 - w, y = H - 30 * d;
+    const m = [5, 2, 1].map(f => f * p).find(v => v <= target), w = m * s, x1 = W - this.scaleInset * d, x0 = x1 - w, y = H - 30 * d;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = 'rgba(12,13,15,0.7)'; ctx.fillRect(x0 - 8 * d, y - 18 * d, w + 16 * d, 26 * d);
     ctx.strokeStyle = THEME.label; ctx.lineWidth = 2 * d;
@@ -225,43 +232,71 @@ export class TrackView {
   }
 
   // Zoom (wheel, pinch) and pan (drag) the fitted view by hand; double-click or double-tap resets it.
+  // Dragging in follow mode lets go of the car: the view stays where it is and onDetach() is called.
+  // A click that does not move calls onTap(x, y) with the point in metres.
   enablePanZoom() {
     const cv = this.canvas, pts = new Map();
+    let moved = 0;
     cv.style.touchAction = 'none';
-    const zoomAt = (px, py, f) => {           // px, py in canvas pixels; keep the point under them still
-      if (!this.xf) return;
-      const {s, ox, oy} = this.xf, k0 = this.view?.k ?? 1, k = Math.min(400, Math.max(0.5, k0 * f)), s1 = s * k / k0;
-      const wx = (px - ox) / s, wy = (oy - py) / s, W = cv.width, H = cv.height;
-      this.view = {k, cx: (W / 2 - (px - wx * s1)) / s1, cy: (py + wy * s1 - H / 2) / s1};
-      this.redraw();
-    };
-    const panBy = (dx, dy) => {
-      if (!this.xf) return;
-      const {s} = this.xf, b = this.bounds;
-      const v = this.view ?? {k: 1, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2};
-      this.view = {k: v.k, cx: v.cx - dx / s, cy: v.cy + dy / s};
-      this.redraw();
+    const free = () => {          // follow mode → a hand-held view at the same place and scale
+      if (this.mode !== 'follow' || !this.xf || !this.cam) return this.mode === 'fit';
+      this.view = {k: this.xf.s / this.fitScale(), cx: this.cam.x, cy: this.cam.y};
+      this.mode = 'fit';
+      this.onDetach?.();
+      return true;
     };
     cv.addEventListener('wheel', e => {
       if (this.mode !== 'fit') return;
       e.preventDefault();
-      zoomAt(e.offsetX * this.dpr, e.offsetY * this.dpr, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)));
+      this.zoomAt(e.offsetX * this.dpr, e.offsetY * this.dpr, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)));
     }, {passive: false});
-    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); });
-    const up = e => pts.delete(e.pointerId);
+    cv.addEventListener('pointerdown', e => {
+      cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]);
+      if (pts.size === 1) moved = 0;
+      cv.classList.add('grabbing');
+    });
+    const up = e => {
+      if (pts.delete(e.pointerId) && !pts.size) {
+        cv.classList.remove('grabbing');
+        if (e.type === 'pointerup' && moved < 6 && this.xf && this.onTap) {
+          const {s, ox, oy} = this.xf, d = this.dpr;
+          this.onTap((e.offsetX * d - ox) / s, (oy - e.offsetY * d) / s, s / d);
+        }
+      }
+    };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('pointermove', e => {
-      if (!pts.has(e.pointerId) || this.mode !== 'fit') return;
+      if (!pts.has(e.pointerId)) return;
       const d = this.dpr, [x0, y0] = pts.get(e.pointerId);
-      if (pts.size === 1) panBy((e.offsetX - x0) * d, (e.offsetY - y0) * d);
+      moved += Math.hypot(e.offsetX - x0, e.offsetY - y0);
+      if (moved < 6 && pts.size === 1) return;          // still a click
+      if (!free()) return;
+      if (pts.size === 1) this.panBy((e.offsetX - x0) * d, (e.offsetY - y0) * d);
       else if (pts.size === 2) {
         const [o] = [...pts].filter(([id]) => id !== e.pointerId).map(([, p]) => p);
         const before = Math.hypot(x0 - o[0], y0 - o[1]), after = Math.hypot(e.offsetX - o[0], e.offsetY - o[1]);
-        if (before > 0) zoomAt((e.offsetX + o[0]) / 2 * d, (e.offsetY + o[1]) / 2 * d, after / before);
+        if (before > 0) this.zoomAt((e.offsetX + o[0]) / 2 * d, (e.offsetY + o[1]) / 2 * d, after / before);
       }
       pts.set(e.pointerId, [e.offsetX, e.offsetY]);
     });
-    cv.addEventListener('dblclick', () => { this.view = null; this.redraw(); });
+    cv.addEventListener('dblclick', () => { if (this.mode === 'fit') { this.view = null; this.redraw(); } });
+  }
+
+  // zoom the hand-held view by f, keeping the point (px, py) in canvas pixels still (default: the centre)
+  zoomAt(px = this.canvas.width / 2, py = this.canvas.height / 2, f) {
+    if (!this.xf) return;
+    const {s, ox, oy} = this.xf, k0 = this.view?.k ?? 1, k = Math.min(400, Math.max(0.5, k0 * f)), s1 = s * k / k0;
+    const wx = (px - ox) / s, wy = (oy - py) / s, W = this.canvas.width, H = this.canvas.height;
+    this.view = {k, cx: (W / 2 - (px - wx * s1)) / s1, cy: (py + wy * s1 - H / 2) / s1};
+    this.redraw();
+  }
+
+  panBy(dx, dy) {                // in canvas pixels
+    if (!this.xf) return;
+    const {s} = this.xf, b = this.bounds;
+    const v = this.view ?? {k: 1, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2};
+    this.view = {k: v.k, cx: v.cx - dx / s, cy: v.cy + dy / s};
+    this.redraw();
   }
 
   // Aerial photographs under the track: web map tiles (AERIAL), placed through the circuit's origin with the

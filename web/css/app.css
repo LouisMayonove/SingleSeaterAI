@@ -234,6 +234,8 @@ details.how p + p { margin-top: 6px; }
 .stage-head .ctl { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: flex-start; }
 .stage-head .ctl .btn { height: 34px; background: rgba(11,11,13,.85); }
 canvas#race { display: block; width: 100%; height: min(64vh, 600px); min-height: 380px; touch-action: none; }
+canvas#race { cursor: grab; }
+canvas#race.grabbing { cursor: grabbing; }
 .stage-foot { position: absolute; left: 14px; right: 14px; bottom: 30px; display: flex; align-items: flex-end; gap: var(--s3); pointer-events: none; }
 .stage-foot > * { pointer-events: auto; }
 .stage-foot .grow { flex: 1; pointer-events: none; }
