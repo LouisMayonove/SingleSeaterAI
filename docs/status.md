@@ -227,6 +227,28 @@ the median wall impact of those runs:
 * So the reward is not what stops the drivers: wall cost 0.3 still gets most of them round, and the
   laps that lower costs buy are paid for in wall contact. The app keeps 0.3, without a ramp.
 
+## Longer training (18 December 2026, `experiments` branch)
+
+5 runs of 3,000 updates (`long-s1` … `s5`, about 1 h 50 min each with up to 15 runs at once), app
+settings (32-32, corner starts 0.4 with the 15 m bar, wall cost 0.3), final layouts and start lines.
+Timed runs with at least one lap, out of 100 per track, and the median wall impact of those runs:
+
+| Updates | Monza | Monaco | Spa | Baku | `gen:1008` | Monaco per seed (of 20) |
+|---|---|---|---|---|---|---|
+| 410–600 | 87, wall 22 | 57, wall 90 | 51, wall 58 | 95, wall 128 | 98, wall 106 | 18, 18, 0, 4, 17 |
+| 1,410–1,600 | 92, wall 6 | 75, wall 106 | 59, wall 26 | 98, wall 114 | 98, wall 104 | 19, 17, 0, 19, 20 |
+| 2,810–3,000 | 92, wall 10 | 74, wall 47 | 65, wall 24 | 87, wall 102 | 98, wall 129 | 20, 20, 0, 18, 16 |
+
+* **Longer training helps:** 4 of 5 drivers lap Monaco reliably by 3,000 updates (seed 4 went from
+  4 of 20 to 18–19), with half the wall contact, and much faster: final timed runs 1:25.05–1:35.85 at
+  Monaco (the test driver: 1:39.0, at 78% of the grip), Monza 1:27.20–1:46.80.
+* **One driver never gets there:** seed 3 laps Monza, Baku and `gen:1008` most of the time but stopped
+  at Monaco's Loews hairpin (1.21–1.23 km) in all 300 of its timed runs. More training does not get it
+  out of that habit.
+* **Spa is still the weak track:** 65 of 100, stops at the Bus Stop (6.6 km) and La Source (0.27 km).
+* So 600-update runs understate what the app reaches; compare variants at 600, but expect the app's
+  teams (which train for as long as it runs) to do better.
+
 ## Network size (18 December 2026, `experiments` branch)
 
 Never tested since the early Monza-only experiment (then: 32-32 with 3 passes learned as well as
