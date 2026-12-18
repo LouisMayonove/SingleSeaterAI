@@ -1,9 +1,46 @@
-# Status and hand-off (17 December 2026)
+# Status and hand-off (18 December 2026)
 
 Where the project stands: what has been built, what the experiments showed, and what to do next.
-Everything described here is committed on `main` (the only branch). See [files.md](files.md) for the purpose
+The app's code is on `main`; experiment-only options and every result since 18 December are on the
+`experiments` branch (worktree `../SingleSeaterAI-experiments`), the imitation check on
+`imitation-check`. See [files.md](files.md) for the purpose
 of every file, [training.md](training.md) for how training works, [physics.md](physics.md) and
 [tracks.md](tracks.md) for the simulation.
+
+## State of play (18 December 2026)
+
+**In the app (`main`):** variable-width generated tracks with street run-off, the real circuits with
+OSM sides and TUM widths and corrected start lines, corner starts (0.4 of the episodes not on the start
+line, corners tighter than 15 m), wall cost 0.3, 32-32 networks.
+
+**What the experiments established** (sections below):
+
+| Question | Answer |
+|---|---|
+| Why did drivers never lap Monaco? | Width: they had only seen 13–14 m tracks. Variable width fixed narrow tracks in general (8 m: 0 → 7 of 10) |
+| Does practising the hardest corners help? | Yes: corner starts took Monaco from 1 lap in 120 timed runs to about 6 in 10 |
+| Did the new real-circuit layouts help? | Yes, a lot at Monaco (36 of 120 → 62 of 100) and with less wall contact |
+| More corners in the corner starts (20 m bar, speed drop)? | No: practice is spread thinner and Monaco loses; the Bus Stop is not fixed |
+| Free walls early (ramp) or a lower wall cost? | No: drivers keep a wall-bouncing style; the reward is not what stops them |
+| Bigger networks? | No: 64-64 is worse at twice the cost; 32-32 is enough (imitation check) |
+| Are the inputs enough for a clean lap? | Yes: a 32-32 copy of the test driver lapped Monaco and Spa cleanly, though not reliably |
+| Does longer training help? | Yes: by 3,000 updates 4 of 5 drivers lap Monaco reliably and 6–12 s faster; lap times flatten around 2,000 |
+| Mirrored and reversed circuits? | About as good overall as generated tracks; less wall contact and every seed gets round Monaco sometimes. No clear winner |
+| Do drivers handle circuits they never trained on? | Baku yes (95–98 of 100); Zandvoort partly (62–81) |
+
+**What still goes wrong:**
+
+1. **The seed decides more than any setting.** In every comparison the spread between seeds is
+   larger than the effect being tested (Monaco per seed typically 0, 0, 19, 20, 20 of 20), and
+   some drivers lock into stopping before Monaco's Loews hairpin for good (`long-s3`: all 300 timed
+   runs). With 5 seeds, differences of about 10 in 100 are within noise.
+2. **The same few places decide the laps:** Monaco's Loews hairpin (1.22 km), Spa's Bus Stop (6.6 km)
+   and La Source (0.27 km), Zandvoort at 0.36 and 0.77 km. Small errors there cost the whole lap, for
+   the trained drivers and for the imitation copy alike.
+3. **Wall contact on narrow tracks** stays high (Baku and `gen:1008` laps: wall 110–230). Training has
+   no damage, so in a race with damage these drivers would retire.
+4. **Not checked in the browser:** every result is from `ppo-drive.mjs`. The app's 10-team training
+   has not been run on the final code.
 
 ## Setting up on another computer
 
@@ -325,6 +362,30 @@ it; 6 rounds, 410,000 decisions, 6 minutes). `experiments/imitation-check.mjs` o
   something missing from what they see or from the network's size. Driving these tracks is fragile
   for any network: small errors in a few places decide the lap.
 
+## Track pools: mirrored and reversed circuits (18 December 2026, `experiments` branch)
+
+New keys `real:<id>~m` (mirrored), `~r` (driven the other way), `~mr` (both): each side keeps its own
+width, barrier and run-off surface, the start line stays put (walls checked in place to 0.01 m median;
+the test driver laps all 30 cleanly). Baku and Zandvoort were held out of training to see how drivers
+handle circuits they have never seen. 5 seeds, 600 updates, app settings otherwise; timed runs with at
+least one lap (timed runs 41–60, 100 per track) and their median wall impact:
+
+| Pool | Monza | Monaco | Spa | Baku (unseen) | Zandvoort (unseen) | `gen:1008` | Total |
+|---|---|---|---|---|---|---|---|
+| A: 8 real + 10 generated | 88, wall 9 | 59, wall 152 | 79, wall 22 | 98, wall 227 | 62, wall 8 | 98, wall 167 | 484 |
+| B: 8 real × original, mirrored, reversed, both | 99, wall 0 | 64, wall 84 | 76, wall 0 | 96, wall 121 | 70, wall 4 | 88 (unseen), wall 177 | 493 |
+| C: A and B together | 93, wall 2 | 67, wall 85 | 53, wall 6 | 95, wall 161 | 81, wall 2 | 99, wall 109 | 488 |
+
+* **No clear winner overall** (484, 493, 488 of 600): the differences are within the spread between
+  seeds.
+* **Transforms make Monaco more even across seeds and halve its wall contact:** Monaco per seed (of
+  20) A: 0, 20, 20, 0, 19; B: 12, 16, 4, 18, 14; C: 13, 18, 18, 0, 18.
+* **Unseen circuits:** Baku is lapped by nearly every driver whatever the pool; Zandvoort is the hard
+  one (stops at 0.36–0.37 and 0.76–0.77 km, and 3.1 km), best with both pools together (81).
+* **Without generated tracks (B), `gen:1008`, unseen, still gets 88 of 100.**
+* Spa is the odd one: 79 and 76 with A and B, but 53 with both (19, 3, 4, 10, 17 per seed), most
+  likely seed noise.
+
 ## Running experiments in parallel on this computer
 
 AMD Ryzen 7 2700X: 8 cores, 16 threads, 15 GB. Median time per update of a 32-32 run: 1.0–1.1 s
@@ -336,24 +397,27 @@ rest. A run uses about 160 MB.
 
 In order of priority:
 
-1. **Monaco for every driver**: with corner starts (on in the app at 0.4, see below), a third of the
-   drivers lap Monaco reliably after 600 updates; the rest stop before the Loews hairpin. A looser
-   bar for a hard corner (20 m) did not help. Ideas: longer runs (the app trains for as long as it
-   is left running; 600 updates is about 11 minutes), or check whether the drivers that stop see
-   the hairpin differently from those that get round.
-2. **Variable track width on generated tracks**: done (17 December 2026), see below.
-3. **Steering sawing**: at 230 km/h on Monza's straight the steering swung between −0.89 and +1.00.
-   Possible remedies: a small cost on steering changes, or lower exploration noise on steering.
-   Check whether it remains after the width change.
-4. **Track limits**: tarmac run-off has 75 % grip, so drivers may learn to run wide on purpose.
-   Watch for it; if it happens, add a rule (e.g. a cost for all four wheels off).
-5. **Rivals by distance along the track**: the 3 nearest rivals are picked by straight-line
-   distance, so on a hairpin a car on the other leg counts as near. Fix before racing with traffic
-   (no change in the number of inputs).
-6. **Left/right edges**: today's tracks are symmetric about the centreline, so the left and right
-   edge inputs are equal. They only become useful if tracks get asymmetric widths.
-7. **Later plan**: curriculum (tyre wear and damage, then traffic), a racing league with Elo
-   ratings, and a settings panel in the app.
-
-With a more powerful computer: run variants in parallel (e.g. width ranges, seeds), and consider
-more practice cars per update (`"envs"`) or a larger network once the width problem is solved.
+1. **Make results trustworthy before tuning more.** Compare variants with more seeds (8–10) or longer
+   runs (1,500 updates), on a fixed set of timed tracks including held-out circuits. Otherwise most
+   differences we measure are seed noise.
+2. **Seeds that lock in a bad habit.** The biggest effect everywhere. Ideas to test: keep more
+   exploration (a higher floor on the exploration noise, or an entropy bonus), or practice starts
+   aimed at the places where that driver itself stops (from its timed runs), so each driver practises
+   its own failure points instead of a fixed list of corners.
+3. **Sliding and near-wall starts.** Practice starts never begin sliding, rotating, above the speed
+   limit or near a wall, so recovering from a mistake is only learned from the driver's own mistakes.
+   Laps are decided by small errors in a few places (imitation check), so recovery practice may help.
+4. **Run the app's 10-team training in the browser** on the final code, to check it matches the
+   experiments.
+5. **Decide on the track pool for the app:** adding mirrored and reversed circuits costs nothing and
+   made Monaco more even, but the overall gain is not proven. Worth including in the 8–10-seed
+   comparison of point 1.
+6. **Wall contact and damage**: before racing, drivers must finish without hitting walls; switch
+   damage on gradually during training once laps are reliable.
+7. **Curriculum by track difficulty** (one track first, then harder ones, keeping the earlier ones in
+   practice): proposed, not built.
+8. Smaller items, unchanged: steering sawing on straights, track limits (running wide on tarmac
+   run-off on purpose), rivals picked by distance along the track before racing with traffic,
+   asymmetric track edges (the OSM sides give asymmetric walls, but the track edges are still
+   symmetric about the centreline).
+9. **Later:** traffic, races, a league with Elo ratings, a settings panel in the app.
