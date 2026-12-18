@@ -181,11 +181,19 @@ export class RunningNorm {
     }
     this.count = tot;
   }
+  // An input that has never varied (variance under UNSEEN_VAR: rivals, dirty air or damage before a driver
+  // has met them) passes through unscaled rather than divided by almost nothing, which would send its first
+  // non-zero value to the +-5 limit. Inputs are built to be about unit scale (brain.js).
   apply(x, out, xo = 0, oo = 0) {
-    for (let k = 0; k < this.n; k++) out[oo + k] = Math.max(-5, Math.min(5, (x[xo + k] - this.mean[k]) / Math.sqrt(this.var[k] + 1e-8)));
+    for (let k = 0; k < this.n; k++) {
+      const v = this.var[k], sd = v < UNSEEN_VAR ? 1 : Math.sqrt(v + 1e-8);
+      out[oo + k] = Math.max(-5, Math.min(5, (x[xo + k] - this.mean[k]) / sd));
+    }
     return out;
   }
+  unseen() { return [...this.var.keys()].filter(k => this.var[k] < UNSEEN_VAR); }
 }
+export const UNSEEN_VAR = 1e-6;
 
 export const PPO_DEFAULTS = {
   hidden: [64, 64], vfHidden: null, lr: 3e-4,           // vfHidden: the critic's hidden layers (null: same as the policy's)
@@ -206,6 +214,14 @@ export class PPO {
     this.optV = new Adam(this.vf.n, c.lr);
     this.updates = 0;
     this._x = new Float64Array(obsSize);
+  }
+  // Set to zero the first-layer weights (policy and critic) of every input this driver has never seen
+  // vary: they were never trained, so they are still random. Before a driver first meets something new
+  // (rival cars), so it starts by ignoring it and learns how to react. Returns the inputs cleared.
+  clearUnseenInputs() {
+    const ks = this.norm.unseen();
+    for (const net of [this.pi, this.vf]) { const b = net.sizes[1]; for (const k of ks) net.p.fill(0, k * b, (k + 1) * b); }
+    return ks;
   }
   // One decision. raw: observation (read from raw[ro...]). Writes the normalised observation to
   // xn[xo...] if given. Returns {a (sampled, unclipped), mu, logp, v}.
