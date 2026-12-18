@@ -34,7 +34,7 @@ function parse(text) {
         const key = seg.split(' ')[0], wall = +(seg.match(/wall ([\d.]+)/)?.[1] ?? 0);
         const laps = [...seg.matchAll(/(\d+:\d+\.\d+)/g)].map(x => lapSec(x[1]));
         const km = seg.match(/([\d.]+) km/);
-        return {key, laps, dist: km ? +km[1] : null, stopped: /stopped/.test(seg), wall};
+        return {key, laps, dist: km ? +km[1] : null, stopped: /stopped/.test(seg), retired: /retired/.test(seg), wall};
       });
       out.evals.push({it: out.its.at(-1)?.it ?? 0, min: +m[2], tracks});
     }
@@ -47,6 +47,7 @@ function makeCharts(evalKeys) {
   // timed runs come every N updates: join them (xInteger would treat the skipped updates as gaps)
   charts.eval = new LineChart($('evalChart'), {title: 'Timed run: share of a lap covered', xName: 'Update', xInteger: false, xFmt: v => Math.round(v), fmt: v => (100 * v).toFixed(0) + '%', yMin: 0, yMax: 2,
     note: 'Distance before stopping, as a share of the track\'s lap length, from the start line without noise: 100% = one full lap, 200% = both laps of the timed run completed. '
+      + 'Runs logged before this was fixed (18 December) show a car that stopped in its second lap at 100%: their logs give only the completed lap. '
       + 'Smoothed, each point is the median of that timed run and the 8 before it, so one-off spikes and drops are hidden.',
     series: trackSeries(evalKeys), empty: 'Appears at the first timed run'});
   charts.lap = new LineChart($('lapChart'), {title: 'Timed run: first lap, seconds slower than this run\'s best', xName: 'Update', xInteger: false, xFmt: v => Math.round(v),
@@ -114,7 +115,9 @@ async function refresh() {
   $('meta').textContent = p.args ? `Settings: ${JSON.stringify({tracks: p.args.tracks, seed: p.args.seed, env: p.args.env, ppo: p.args.ppo})}` : '';
   const lapsCovered = p.evals.map(e => Object.fromEntries([['x', e.it], ...e.tracks.map(t => {
     const L = getTrack(t.key).length;
-    return [t.key, t.laps.length ? t.laps.length : t.dist * 1000 / L];
+    // the distance covered when the log has it (always without laps; after a lap, since 18 December);
+    // older logs only gave the completed laps for a car that stopped in its second lap
+    return [t.key, t.dist != null ? Math.max(t.laps.length, t.dist * 1000 / L) : t.laps.length];
   })]));
   charts.eval.update($('smoothEval').checked ? trailingMedian(lapsCovered, keys, 9) : lapsCovered);
   // first lap of each timed run against the run's fastest first lap on that track
@@ -128,7 +131,7 @@ async function refresh() {
   charts.std.update(p.its.map(r => ({x: r.it, s0: r.s0, s1: r.s1})));
   const ev = p.evals.at(-1);
   $('latest').innerHTML = ev ? `<thead><tr><th>Track</th><th class="num">Result</th><th class="num">Wall</th></tr></thead><tbody>${ev.tracks.map(t =>
-    `<tr><td>${esc(trackName(t.key))}</td><td class="num">${t.laps.length ? t.laps.map(fmtLap).join(' / ') : `${t.dist.toFixed(2)} km${t.stopped ? ', stopped' : ''}`}</td><td class="num">${t.wall.toFixed(0)}</td></tr>`).join('')}</tbody>`
+    `<tr><td>${esc(trackName(t.key))}</td><td class="num">${[t.laps.length ? t.laps.map(fmtLap).join(' / ') : '', t.dist != null ? `${t.dist.toFixed(2)} km${t.retired ? ', retired' : t.stopped ? ', stopped' : ''}` : t.retired ? 'retired' : ''].filter(Boolean).join(', then ')}</td><td class="num">${t.wall.toFixed(0)}</td></tr>`).join('')}</tbody>`
     : '<tbody><tr><td class="muted">No timed run yet.</td></tr></tbody>';
   if (!replay.race && keys.length) replay.start();
 }

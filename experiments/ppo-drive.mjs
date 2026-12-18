@@ -81,8 +81,10 @@ function recordStop(tr, r) {
   else if (r.laps.length >= app.evalLaps) for (let i = ownPoints.length - 1; i >= 0; i--) if (ownPoints[i].tr === tr) ownPoints.splice(i, 1);
 }
 const timedOpts = {laps: app.evalLaps, timeCap: app.evalCap, stuckTimeout: args.env.stuckTimeout, repeat: args.env.repeat, damage: args.evalDamage ?? 0};
-// laps driven, or where it stopped; "retired": race-ending damage (after any laps it completed)
-const fmtRun = r => (r.laps.length ? r.laps.map(fmtLap).join(' / ') + (r.dnf ? ' retired' : '') : `${(r.dist / 1000).toFixed(2)} km${r.dnf ? ' retired' : r.stuck ? ' stopped' : ''}`);
+// lap times, and if it did not complete them all the total distance it covered ("1:35.70, then 6.62 km
+// stopped"); "retired": race-ending damage
+const fmtEnd = r => `${(r.dist / 1000).toFixed(2)} km${r.dnf ? ' retired' : r.stuck ? ' stopped' : ''}`;
+const fmtRun = r => r.laps.length >= app.evalLaps ? r.laps.map(fmtLap).join(' / ') : r.laps.length ? `${r.laps.map(fmtLap).join(' / ')}, then ${fmtEnd(r)}` : fmtEnd(r);
 const damageAt = it => { if (!args.damageRamp) return args.env.damage ?? 0; const [a, b, max = 1] = args.damageRamp; return max * Math.min(1, Math.max(0, (it - a) / (b - a))); };
 const fmtLap = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
 const plain = x => JSON.stringify(x, (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v);
