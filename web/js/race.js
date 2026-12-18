@@ -74,6 +74,7 @@ export class Race {
     this.lastLap = z().fill(NaN); this.bestLap = z().fill(NaN);
     this.finished = new Uint8Array(nCars); this.stopped = new Uint8Array(nCars);
     this.stuck = new Uint8Array(nCars);    // time trial: stopped early for making no progress
+    this.contact = z(); this.atFault = z(); // car contact: sum of impact speeds (m/s), all and those the stewards' rule blames on the car
     this.finishTime = z().fill(NaN); this.penalty = z(); this.nPenalties = new Int32Array(nCars);
     this.inPit = new Uint8Array(nCars); this.pitTimer = z(); this.nStops = new Int32Array(nCars);
     this.stint = new Int32Array(nCars); this.used = new Int32Array(nCars);
@@ -109,6 +110,7 @@ export class Race {
       walls(c, tr, cfg.damageScale, this.rng);
       if (cfg.collisions && this.K > 1) {
         const ev = collide(c, this.K, cfg.damageScale, this.rng);
+        for (const e of ev) { this.contact[e.i] += e.sev; this.contact[e.j] += e.sev; if (e.fault >= 0) this.atFault[e.fault] += e.sev; }
         if (ev.length && cfg.stewards) this.stewards(ev);
       }
       for (let i = 0; i < this.n; i++) {
