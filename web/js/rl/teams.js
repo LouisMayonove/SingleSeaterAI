@@ -57,6 +57,30 @@ export function phaseAt(cfg, round) {
   return {phase, damage, wallCost, ramp: f, races};
 }
 
+// How long training should take from here, from the time the last rounds took (history rows' seconds,
+// the workers' time per round; saving and drawing add a little). Practice races make a round slower: a
+// quarter of the cars racing took 1.6 times as long (18 December, 15 threads), so before phase 3 its rounds
+// are estimated at 1 + 2.4 × raceShare times the recent ones; in phase 3, from phase-3 rounds themselves.
+// Returns {perRound (s, now), phase2, phase3 (s until that phase starts; 0 once in it), toRound(r) (s until
+// round r, counting from 0), rounds (how many recent rounds this rests on)}; null before any round.
+export const RACE_ROUND_COST = 2.4;
+export function timeEstimate(tt, window = 30) {
+  const rows = tt.history.slice(-window).filter(h => h.seconds > 0);
+  if (!rows.length) return null;
+  const p = {...PRESEASON_DEFAULTS, ...tt.cfg.preseason};
+  const solo = rows.filter(h => !h.races), raced = rows.filter(h => h.races);
+  const mean = a => a.reduce((x, h) => x + h.seconds, 0) / a.length;
+  const slow = 1 + RACE_ROUND_COST * p.raceShare;
+  const soloS = solo.length ? mean(solo) : mean(raced) / slow;
+  const raceS = raced.length >= 5 || !solo.length ? mean(raced) : soloS * slow;
+  const per = r => (r >= p.racesFrom && tt.cfg.teams > 1 && p.raceShare > 0 ? raceS : soloS);
+  const toRound = r => {
+    const a = tt.round, b = Math.max(a, r), m = Math.min(Math.max(p.racesFrom, a), b);
+    return (m - a) * per(a) + (b - m) * per(b - 1 < p.racesFrom ? a : p.racesFrom);
+  };
+  return {perRound: per(tt.round), phase2: toRound(p.damageFrom), phase3: toRound(p.racesFrom), toRound, rounds: rows.length};
+}
+
 // What a rival needs to drive (PackEnv's rivalAction): its policy network and input scaling, as plain
 // arrays for a worker; and back.
 function driverState(ppo) {

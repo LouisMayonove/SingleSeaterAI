@@ -196,11 +196,15 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   const back = TeamTrainer.fromState(structuredClone(tt.state()));
   const kept = back.changes.length === 4 && roundOk && back.cfg.ppo.lr === 2e-4 && back.teams.every(t => t.raced);
   const fresh = P.applyParams(teamsConfig(), {teams: 4, 'preseason.raceShare': 2});
+  const {timeEstimate} = await load('rl/teams.js');
+  const est = {cfg: teamsConfig(), round: 100, history: Array.from({length: 40}, () => ({seconds: 2}))}, e = timeEstimate(est);
+  const etaOk = e.perRound === 2 && e.phase2 === 1400 * 2 && Math.abs(e.phase3 - 2900 * 2) < 1e-9 && Math.abs(e.toRound(3100) - (2900 * 2 + 100 * 2 * 1.6)) < 1e-6
+    && timeEstimate({...est, round: 3200}).phase3 === 0 && timeEstimate({...est, history: []}) === null;
   const old = structuredClone(tt.state()); delete old.cfg.env.cornerShare; delete old.cfg.ppo.targetKL; delete old.cfg.preseason;
   const filled = TeamTrainer.fromState(old), allSet = P.TRAINING_PARAMS.every(q => P.getParam(filled.cfg, q.path) !== undefined);
   check('phase 3: teams race each other in practice, race statistics recorded; settings change mid-run, checked and kept',
     phases === '2 3' && rivalsOk && raceRows && noRaceBefore && made.length === 3 && lrOk && fixedRefused && unknownRefused && kept
-      && fresh.teams === 4 && fresh.preseason.raceShare === 1 && allSet,
+      && fresh.teams === 4 && fresh.preseason.raceShare === 1 && allSet && etaOk,
     `${P.TRAINING_PARAMS.length} settings; race row ${JSON.stringify(h[1].teams[0].race)}`);
 }
 
