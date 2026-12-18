@@ -27,13 +27,8 @@ export class LineChart {
     root.replaceChildren();
     const head = document.createElement('div'); head.className = 'chart-head';
     this.titleEl = document.createElement('h3'); this.titleEl.textContent = title; head.appendChild(this.titleEl);
-    const entries = [...series.map(s => [s.color, s.name, s.dash]), ...(area ? [[area.color, area.name, false, true]] : [])];
-    if (entries.length > 1) {
-      const legend = document.createElement('div'); legend.className = 'legend';
-      for (const [c, name, dash, band] of entries)
-        legend.insertAdjacentHTML('beforeend', `<span><i class="${dash ? 'dash' : band ? 'band' : ''}" style="--c:${c}"></i>${name}</span>`);
-      head.appendChild(legend);
-    }
+    this.head = head;
+    this.renderLegend();
     root.appendChild(head);
     this.noteEl = document.createElement('p'); this.noteEl.className = 'chart-note'; this.noteEl.textContent = note;
     if (note) root.appendChild(this.noteEl);
@@ -49,6 +44,16 @@ export class LineChart {
   }
 
   setTitle(t) { this.titleEl.textContent = t; }
+  // (Re)draw the legend, e.g. after series names changed.
+  renderLegend() {
+    this.head.querySelector('.legend')?.remove();
+    const entries = [...this.series.map(s => [s.color, s.name, s.dash]), ...(this.area ? [[this.area.color, this.area.name, false, true]] : [])];
+    if (entries.length < 2) return;
+    const legend = document.createElement('div'); legend.className = 'legend';
+    for (const [c, name, dash, band] of entries)
+      legend.insertAdjacentHTML('beforeend', `<span><i class="${dash ? 'dash' : band ? 'band' : ''}" style="--c:${c}"></i>${name}</span>`);
+    this.head.appendChild(legend);
+  }
   update(rows, bands = []) { this.rows = rows; this.bands = bands; this.render(); if (this.table.open) this.renderTable(); }
 
   cols() {

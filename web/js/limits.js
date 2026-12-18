@@ -19,3 +19,15 @@ export function speedProfile(track, grip = 1, frontWing = 0.5, rearWing = 0.5) {
   }
   return v;
 }
+
+// The speed the car can actually reach at each point (m/s): the speed limit above, and no more than it
+// can gain accelerating out of the corner before (engine power, traction, drag). Mid wing settings.
+export function reachableSpeed(track) {
+  const v = Float64Array.from(speedProfile(track)), n = track.n, m = CAR.mass + 20, cda = CAR.cdaBase + 0.5 * (CAR.cdaFront + CAR.cdaRear);
+  for (let pass = 0; pass < 3; pass++) for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, u = Math.max(v[i], 1);
+    const acc = Math.min(CAR.mu * G * 0.85, CAR.power / (m * u)) - 0.5 * RHO * cda * u * u / m;
+    v[j] = Math.min(v[j], Math.sqrt(Math.max(0, u * u + 2 * acc * track.segLen[i])));
+  }
+  return v;
+}

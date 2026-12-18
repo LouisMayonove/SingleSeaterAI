@@ -58,7 +58,11 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
   </section>
 
   <section class="charts">
-    <div id="evalChart"></div>
+    <div>
+      <label class="muted small"><input type="checkbox" id="smoothEval" checked> Smooth: median of the last 9 timed runs</label>
+      <div id="evalChart"></div>
+      <div id="lapChart"></div>
+    </div>
     <div id="epChart"></div>
     <div id="stuckChart"></div>
     <div id="stdChart"></div>
