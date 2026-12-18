@@ -363,6 +363,48 @@ dialog label { display: flex; flex-direction: column; gap: 6px; }
 .spec-strip .num { display: block; font-size: 36px; line-height: 1.1; }
 .spec-strip .num small { font-size: 15px; color: var(--text-3); margin-left: 3px; }
 .spec-strip .sub { font-size: 12px; color: var(--text-3); }
+/* Physics: section jump row, setup lab, training tags */
+.phys-jump { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.phys-group, .lab, .spec-more { scroll-margin-top: var(--s4); }
+.lab-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s5); padding: var(--s4); align-items: center; }
+.lab-car { margin: 0; background: var(--stage); border: 1px solid var(--line); border-radius: var(--radius); }
+.lab-car svg { display: block; width: 100%; height: auto; }
+.lab-car .ground { stroke: var(--line-strong); stroke-width: 2; }
+.lab-car .body { fill: #23232a; stroke: var(--text-3); stroke-width: 1.5; stroke-linejoin: round; }
+.lab-car .body.dark { fill: #0b0b0d; }
+.lab-car .tyre { fill: #0b0b0d; stroke: #3a3a42; stroke-width: 9; }
+.lab-car .hub { fill: #2b2b31; }
+.lab-car .wing rect { fill: var(--text-2); }
+.lab-car .pylon { stroke: var(--text-3); stroke-width: 5; }
+.lab-car .force line { stroke-width: 5; }
+.lab-car .force.down line { stroke: #2f8cff; } .lab-car .force.down path { fill: #2f8cff; }
+.lab-car .force.drag line { stroke: #ff8a1f; } .lab-car .force.drag path { fill: #ff8a1f; }
+.lab-car .force text { font: 700 15px var(--display); font-stretch: 85%; fill: var(--text); }
+.lab-car .force.drag text { fill: #ff8a1f; }
+.lab-controls { display: flex; flex-direction: column; gap: var(--s4); }
+.lab-teams { display: flex; flex-wrap: wrap; gap: 6px; }
+.lab-teams .pick { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; background: transparent; border: 1px solid var(--line-strong); border-radius: 2px;
+  color: var(--text-2); font: 600 12.5px var(--display); font-stretch: 85%; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.lab-teams .pick i { width: 3px; height: 14px; }
+.lab-teams .pick:hover { background: var(--surface-raised); }
+.lab-teams .pick[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: #0b0b0d; }
+.slider { display: grid; grid-template-columns: 96px 1fr 84px; align-items: center; gap: var(--s3); }
+.slider input { width: 100%; accent-color: var(--text); }
+.slider .num { text-align: right; font-size: 17px; white-space: nowrap; }
+#phAero .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lab-read { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--line); }
+.lab-read > div { padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; }
+.lab-read > div + div { border-left: 1px solid var(--line); }
+.lab-read .num { font-size: 28px; line-height: 1.1; }
+.lab-read .num small { font-size: 14px; color: var(--text-3); margin-left: 3px; }
+.lab-read .sub { font-size: 12px; color: var(--text-3); }
+.chart .chip.tag { margin-left: auto; }
+.chart .chip.tag.ok { background: #0f2a18; color: var(--green); }
+.chart .chip.tag.warn { background: #2e2608; color: var(--yellow); }
+.chart .fold { display: none; }
+.spec-more > summary { cursor: pointer; list-style: none; }
+.spec-more > summary::-webkit-details-marker { display: none; }
+.spec-more[open] > summary .label { visibility: hidden; }
 .groups { display: flex; flex-direction: column; gap: var(--s5); }
 .group-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s3); margin-bottom: var(--s3); }
 .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--s4); }
@@ -556,6 +598,15 @@ details.how.cols dd { margin: 0; color: var(--text-3); max-width: 72ch; }
   .spec-strip > div:nth-child(odd) { border-right: 1px solid var(--line); }
   .spec-strip .num { font-size: 30px; }
   .grid3 { grid-template-columns: 1fr; }
+  .lab-body { grid-template-columns: minmax(0, 1fr); padding: var(--s3); gap: var(--s4); }
+  .lab-read { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lab-read > div { border-left: 0 !important; border-top: 1px solid var(--line); }
+  .lab-read > div:nth-child(odd) { border-right: 1px solid var(--line); }
+  .lab-read > div:first-child { grid-column: 1 / -1; border-right: 0; }
+  .slider { grid-template-columns: 84px 1fr 76px; }
+  #phAero .grid3 { grid-template-columns: minmax(0, 1fr); }
+  .chart .fold { display: inline-flex; }
+  .chart.later.folded .panel-body { display: none; }
 
   .see-wrap { height: 540px; }
   .hud-out { gap: 6px 12px; padding: 6px 10px; }

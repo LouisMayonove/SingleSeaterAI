@@ -1,133 +1,250 @@
-// Physics tab: curves computed from the same constants the simulation uses.
+// Physics tab: the forces the car runs on, from the simulation's own constants and formulas.
+//
+// The setup lab at the top is the interactive part: front wing, rear wing and speed sliders (or a team's
+// own setup from the run) drive a side view of the car with its downforce and drag drawn to scale, five
+// live figures, and the four aero charts below, which draw the chosen setup against low and high wings.
+// Every chart says whether training uses that part of the physics yet.
+//
+// The tyre-temperature, wear, dirty-air and damage curves repeat formulas of physics.js (integrate,
+// applyDamage, the wake in step); keep them in step with it.
 import {G, RHO, CAR, COMPOUNDS} from '../config.js';
 import {WEAR_K, HEAT_K, COOL_K, T_AMBIENT, T_BLANKET} from '../physics.js';
+import {TEAMS} from '../config.js';
 import {LineChart} from '../chart.js';
 import {SLOTS, WINGS} from './colors.js';
 
 const range = (a, b, step) => Array.from({length: Math.round((b - a) / step) + 1}, (_, i) => +(a + i * step).toFixed(6));
-const wingName = w => ({0: 'low wing', 0.5: 'mid wing', 1: 'high wing'})[w];
+const SETUP_COLOR = '#f2f2f4';                        // the chosen setup: the one bright line on each aero chart
+const sp = CAR, M = sp.mass + 15, RG = 1 + sp.rearGripRange / 2, L = sp.wheelbase;
 
-function curves() {
-  const sp = CAR, m = sp.mass + 15, rg = 1 + sp.rearGripRange / 2, L = sp.wheelbase;
-  const aero = w => {
-    const clf = sp.clfBase + sp.clfRange * w, clr = sp.clrBase + sp.clrRange * w;
-    return {clf, clr, cla: clf + clr, cda: sp.cdaBase + (sp.cdaFront + sp.cdaRear) * w};
-  };
-  const speed = range(40, 340, 5).map(kmh => {
-    const v = kmh / 3.6, q = 0.5 * RHO * v * v, r = {x: kmh};
-    for (const w of [0, 0.5, 1]) {
-      const a = aero(w), fz = m * G + q * a.cla;
-      r['corner' + w] = sp.mu * fz * (1 + rg) / 2 / m / G;
-      r['brake' + w] = (Math.min(sp.maxBrakeForce, sp.mu * fz) + q * a.cda) / m / G;
-      const drive = Math.min(sp.power / v, sp.maxDriveForce, sp.mu * rg * (m * G * sp.a / L + q * a.clr));
-      r['accel' + w] = (drive - q * a.cda - sp.rollingResist * m * G) / m / G;
-    }
-    return r;
-  });
-  const top = w => (2 * sp.power / (RHO * aero(w).cda)) ** (1 / 3) * 3.6;
-  const corner = range(15, 400, 5).map(R => {
-    const r = {x: R};
-    for (const w of [0, 0.5, 1]) {
-      const denom = 1 / R - sp.mu * 0.5 * RHO * aero(w).cla / m;
-      const v = denom > 1e-6 ? Math.sqrt(sp.mu * G / denom) * 3.6 : Infinity;
-      r['v' + w] = v < 380 ? v : null;
-    }
-    return r;
-  });
-  const balance = range(0, 1, 0.05).map(fw => {
-    const r = {x: fw * 100}, clf = sp.clfBase + sp.clfRange * fw;
-    for (const rw of [0, 0.5, 1]) r['b' + rw] = 100 * clf / (clf + sp.clrBase + sp.clrRange * rw);
-    return r;
-  });
-  const tyre = range(-15, 15, 0.25).map(deg => {
+// ---------------------------------------------------------------- the car's aero for one setup (wings 0..1)
+const aero = (fw, rw) => {
+  const clf = sp.clfBase + sp.clfRange * fw, clr = sp.clrBase + sp.clrRange * rw;
+  return {clf, clr, cla: clf + clr, cda: sp.cdaBase + sp.cdaFront * fw + sp.cdaRear * rw};
+};
+const q = kmh => 0.5 * RHO * (kmh / 3.6) ** 2;
+const cornerG = (a, kmh) => sp.mu * (M * G + q(kmh) * a.cla) * (1 + RG) / 2 / M / G;
+const brakeG = (a, kmh) => (Math.min(sp.maxBrakeForce, sp.mu * (M * G + q(kmh) * a.cla)) + q(kmh) * a.cda) / M / G;
+const accelG = (a, kmh) => {
+  const v = Math.max(kmh / 3.6, 1);
+  const drive = Math.min(sp.power / v, sp.maxDriveForce, sp.mu * RG * (M * G * sp.a / L + q(kmh) * a.clr));
+  return (drive - q(kmh) * a.cda - sp.rollingResist * M * G) / M / G;
+};
+// top speed: where drag and rolling resistance use all the engine's power
+function topSpeed(a) {
+  let lo = 20, hi = 600;
+  for (let k = 0; k < 50; k++) { const mid = (lo + hi) / 2; if (accelG(a, mid) > 0) lo = mid; else hi = mid; }
+  return lo;
+}
+// steady-state corner speed for a radius, never above the car's top speed (flat out)
+function cornerSpeed(a, R) {
+  const denom = 1 / R - sp.mu * 0.5 * RHO * a.cla / M, top = topSpeed(a);
+  return denom > 1e-6 ? Math.min(Math.sqrt(sp.mu * G / denom) * 3.6, top) : top;
+}
+
+// ---------------------------------------------------------------- the curves that do not depend on the setup
+function fixedCurves() {
+  const tyre = range(-15, 15, 0.25).map(deg => {          // the simulation's tyre curves (magic formula), as % of nominal grip
     const a = deg * Math.PI / 180;
-    return {x: deg, front: Math.sin(sp.mfC * Math.atan(sp.mfB * a)), rear: rg * Math.sin(sp.mfC * Math.atan(sp.mfBRear * a))};
+    return {x: deg, front: 100 * Math.sin(sp.mfC * Math.atan(sp.mfB * a)), rear: 100 * RG * Math.sin(sp.mfC * Math.atan(sp.mfBRear * a))};
   });
   const temp = range(30, 160, 2).map(T => {
     const r = {x: T};
-    COMPOUNDS.forEach((c, k) => { r['c' + k] = c.grip * Math.min(1, Math.max(0.8, 1 - 7e-5 * (T - c.tOpt) ** 2)); });
+    COMPOUNDS.forEach((c, k) => { r['c' + k] = 100 * c.grip * Math.min(1, Math.max(0.8, 1 - 7e-5 * (T - c.tOpt) ** 2)); });
     return r;
   });
-  const wear = range(0, 1, 0.02).map(w => ({x: w * 100, grip: 1 - 0.12 * w - 1.5 * Math.max(w - 0.7, 0) ** 2}));
+  const wear = range(0, 1, 0.02).map(w => ({x: w * 100, grip: 100 * (1 - 0.12 * w - 1.5 * Math.max(w - 0.7, 0) ** 2)}));
   const wake = range(0, 160, 2).map(g => ({x: g, down: 40 * Math.exp(-g / 45), drag: 35 * Math.exp(-g / 22)}));
   const damage = range(0, 30, 0.5).map(sev => ({x: sev * 3.6,
     chassis: 100 * Math.min((Math.max(sev - 3, 0) / 20) ** 2, 1), wing: 100 * Math.min(Math.max(sev - 2.5, 0) / 9, 1),
-    susp: 100 * Math.min(Math.max(sev - 6, 0) / 12, 1), punct: 100 * Math.min(Math.max((sev - 2) / 7, 0), 0.85)}));
-  return {speed, top, corner, balance, tyre, temp, wear, wake, damage};
+    susp: 100 * Math.min(Math.max(sev - 6, 0) / 12, 1)}));
+  return {tyre, temp, wear, wake, damage};
 }
 
-export function init(root) {
-  const c = curves();
-  const at = (rows, key, x) => rows.reduce((b, r) => Math.abs(r.x - x) < Math.abs(b.x - x) ? r : b)[key];
-  const wingSeries = (p, f = w => wingName(w)) => [0, 0.5, 1].map(w => ({key: p + w, name: f(w), color: WINGS[w]}));
-  const cap = t => t[0].toUpperCase() + t.slice(1);
-  const g300 = at(c.speed, 'corner0.5', 300), g80 = at(c.speed, 'corner0.5', 80), topLow = c.top(0).toFixed(0), topHigh = c.top(1).toFixed(0);
+// ---------------------------------------------------------------- the side view of the car
+// Car facing left; 1 kN of force = ARROW px. Wing plates tilt with their angle.
+const ARROW = 4.4;
+function carSvg() {
+  return `<svg viewBox="0 0 640 270" role="img" aria-label="Side view of the car with its downforce and drag drawn to scale">
+    <line x1="0" y1="232" x2="640" y2="232" class="ground"/>
+    <path class="body" d="M58 205 L120 197 L205 186 L262 170 L292 140 L318 138 L330 112 L372 108 L392 140 L470 152 L520 170 L528 200 L470 206 L200 206 Z"/>
+    <path class="body dark" d="M292 140 L318 138 L322 150 L296 154 Z"/>
+    <g id="phFw" class="wing"><rect x="-40" y="-3.5" width="80" height="7" rx="2"/></g>
+    <line x1="512" y1="168" x2="532" y2="92" class="pylon"/>
+    <g id="phRw" class="wing"><rect x="-40" y="-4.5" width="80" height="9" rx="2"/></g>
+    <circle cx="168" cy="196" r="36" class="tyre"/><circle cx="168" cy="196" r="13" class="hub"/>
+    <circle cx="450" cy="196" r="38" class="tyre"/><circle cx="450" cy="196" r="14" class="hub"/>
+    <g class="force down"><line id="phFl" x1="168" x2="168"/><path id="phFh"/><text id="phFt" x="168" text-anchor="middle"></text></g>
+    <g class="force down"><line id="phRl" x1="450" x2="450"/><path id="phRh"/><text id="phRt" x="450" text-anchor="middle"></text></g>
+    <g class="force drag"><line id="phDl" y1="128" y2="128"/><path id="phDh"/><text id="phDt" y="116"></text></g>
+  </svg>`;
+}
 
-  // the car at a glance
-  root.querySelector('.spec-strip').innerHTML = [
-    ['Mass', CAR.mass, 'kg', 'car and driver, no fuel'], ['Power', CAR.power / 1000, 'kW', `${Math.round(CAR.power / 745.7).toLocaleString()} hp`],
-    ['Top speed', topLow, 'km/h', `low wings; ${topHigh} with high`], ['Cornering', g300.toFixed(1), 'g', `at 300 km/h; ${g80.toFixed(1)} g at 80`],
-    ['Braking', CAR.maxBrakeForce / 1000, 'kN', 'rear brake-by-wire'],
-  ].map(([k, v, u, d]) => `<div><span class="label">${k}</span><span class="num">${v}<small>${u}</small></span><span class="sub">${d}</span></div>`).join('');
+export function init(root, ctx) {
+  const $ = s => root.querySelector(s);
+  const fixed = fixedCurves();
+  const setup = {fw: 0.5, rw: 0.5, kmh: 250, team: null};
+  const preseason = () => ctx?.trainer?.cfg?.preseason;
 
-  const groups = [
-    {title: 'Aero', sub: 'Downforce, drag and balance', charts: [
-      {title: 'Downforce', finding: `<b>${g300.toFixed(1)} g</b> of cornering at 300 km/h, <b>${g80.toFixed(1)} g</b> at 80.`,
-        note: 'Maximum lateral grip with fresh tyres, for three wing settings. Downforce grows with speed squared, so fast corners are taken far faster than slow ones.',
-        rows: c.speed, o: {series: wingSeries('corner', w => cap(wingName(w))), xName: 'Speed', xFmt: v => v + ' km/h', fmt: v => v.toFixed(1) + ' g', xInteger: false, yMin: 0}},
-      {title: 'Wing trade-off', finding: `Top speed <b>${topLow} km/h</b> with low wings, <b>${topHigh}</b> with high.`,
-        note: 'Braking (solid) and acceleration (dashed), in g, against speed. Both wing angles are part of the car setup, so every team finds its own compromise.',
-        rows: c.speed, o: {series: [...wingSeries('brake', w => 'Brake, ' + wingName(w)), {key: 'accel0', name: 'Accel, low wing', color: WINGS[0], dash: true},
-          {key: 'accel1', name: 'Accel, high wing', color: WINGS[1], dash: true}], xName: 'Speed', xFmt: v => v + ' km/h', fmt: v => v.toFixed(1) + ' g', xInteger: false, yMin: 0}},
-      {title: 'Aero balance', finding: 'More front wing: <b>sharp turn-in</b>, loose rear. More rear: <b>stable</b> but lazy.',
-        note: 'Share of the downforce on the front axle, against the front wing setting, for three rear wing settings.',
-        rows: c.balance, o: {series: [0, 0.5, 1].map(w => ({key: 'b' + w, name: `Rear ${w * 100}%`, color: WINGS[w]})), xName: 'Front wing', xFmt: v => v + '%', fmt: v => v.toFixed(0) + '%', xInteger: false}},
-      {title: 'Corner speed', finding: 'Past a certain radius a high-downforce car is <b>flat out</b>: the line stops.',
-        note: 'Steady-state speed limit against corner radius, with fresh tyres, for three wing settings.',
-        rows: c.corner, o: {series: wingSeries('v', w => cap(wingName(w))), xName: 'Radius', xFmt: v => v + ' m', fmt: v => v.toFixed(0) + ' km/h', xInteger: false, yMin: 0, yMax: 400}},
-    ]},
-    {title: 'Tyres', sub: 'Grip, temperature and wear', charts: [
-      {title: 'Slip angle', finding: 'Tyres peak at about <b>6° of slip</b>, then let go.',
-        note: 'Lateral force as a share of the available grip, against slip angle. The wider rears are stiffer and grip more, which keeps the car stable.',
-        rows: c.tyre, o: {series: [{key: 'front', name: 'Front', color: SLOTS[0]}, {key: 'rear', name: 'Rear', color: SLOTS[1]}], xName: 'Slip', xFmt: v => v + '°', fmt: v => v.toFixed(2), xInteger: false}},
-      {title: 'Compounds', finding: '<b>Softs grip most</b>, but only when hot.',
-        note: `Grip against tyre temperature. Softs wear ${COMPOUNDS[0].wearRate}× as fast as mediums, hards ${COMPOUNDS[2].wearRate}×. Tyres leave the pits at ${T_BLANKET} °C.`,
-        rows: c.temp, o: {series: COMPOUNDS.map((k, i) => ({key: 'c' + i, name: cap(k.name), color: ['#e8202a', '#f5c518', '#e9e9ee'][i] ?? k.color})), xName: 'Temperature', xFmt: v => v + ' °C', fmt: v => v.toFixed(2), xInteger: false, yMin: 0.75, yMax: 1}},
-      {title: 'Wear', finding: 'Worn tyres fall off a <b>cliff past 70%</b>.',
-        note: 'Grip against wear. Sliding wears the tyres, so pushing too hard costs grip later in the stint.',
-        rows: c.wear, o: {series: [{key: 'grip', name: 'Grip', color: SLOTS[0]}], xName: 'Wear', xFmt: v => v + '%', fmt: v => v.toFixed(2), xInteger: false, yMin: 0.7, yMax: 1}},
-    ]},
-    {title: 'Racing', sub: 'Following other cars, and contact', charts: [
-      {title: 'Dirty air & slipstream', finding: 'Following: <b>slower in corners</b>, <b>faster on straights</b>.',
-        note: 'Directly behind another car: downforce lost in its dirty air, and drag saved in its slipstream, against the gap. Dirty air also heats the tyres.',
-        rows: c.wake, o: {series: [{key: 'down', name: 'Downforce lost', color: SLOTS[0]}, {key: 'drag', name: 'Drag saved', color: SLOTS[1]}], xName: 'Gap', xFmt: v => v + ' m', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 0}},
-      {title: 'Damage', finding: 'Damage grows <b>fast with impact speed</b>.',
-        note: 'Damage from one hit, against the closing speed at the contact. 100% chassis or suspension damage retires the car. Puncture: the chance per wheel-to-car contact. Training has no damage yet.',
-        rows: c.damage, o: {series: [{key: 'chassis', name: 'Chassis', color: SLOTS[0]}, {key: 'wing', name: 'Front wing', color: SLOTS[1]},
-          {key: 'susp', name: 'Suspension', color: SLOTS[2]}, {key: 'punct', name: 'Puncture', color: SLOTS[3]}], xName: 'Impact', xFmt: v => v.toFixed(0) + ' km/h', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 0, yMax: 100}},
-    ]},
-  ];
-  const host = root.querySelector('.groups');
-  for (const g of groups) {
-    const sec = document.createElement('section');
-    sec.innerHTML = `<div class="group-title"><span class="label kicker">${g.title}</span><span class="muted">${g.sub}</span></div><div class="grid3"></div>`;
-    host.appendChild(sec);
-    for (const s of g.charts) {
-      const div = document.createElement('div'); sec.querySelector('.grid3').appendChild(div);
-      new LineChart(div, {title: s.title, finding: s.finding, note: s.note, ...s.o, height: 210, label: `${s.title}: ${s.finding.replace(/<[^>]+>/g, '')}`}).update(s.rows);
-    }
+  // ---------------- the lab
+  $('.lab-car').innerHTML = carSvg();
+  const fwIn = $('#phFwIn'), rwIn = $('#phRwIn'), spIn = $('#phSpIn');
+  const setVal = (id, t) => { $(id).textContent = t; };
+
+  function drawCar() {
+    const a = aero(setup.fw, setup.rw), Q = q(setup.kmh);
+    const front = Q * a.clf / 1000, rear = Q * a.clr / 1000, drag = Q * a.cda / 1000;       // kN
+    // wing plates, from flat to steep (3 to 21 deg): an upside-down wing, so the trailing edge (towards
+    // the back of the car, on the right) rises as the angle grows
+    $('#phFw').setAttribute('transform', `translate(92 216) rotate(${-(3 + 18 * setup.fw)})`);
+    $('#phRw').setAttribute('transform', `translate(532 90) rotate(${-(3 + 18 * setup.rw)})`);
+    const arrow = (l, h, t, x, top, len, val) => {
+      const y0 = top - len;
+      $(l).setAttribute('y1', y0); $(l).setAttribute('y2', top - 7);
+      $(h).setAttribute('d', `M${x - 7} ${top - 9} L${x} ${top} L${x + 7} ${top - 9} Z`);
+      $(t).setAttribute('y', y0 - 8); $(t).textContent = `${val.toFixed(1)} kN`;
+    };
+    arrow('#phFl', '#phFh', '#phFt', 168, 156, Math.max(10, front * ARROW), front);
+    arrow('#phRl', '#phRh', '#phRt', 450, 100, Math.max(10, rear * ARROW), rear);
+    const dx = Math.max(10, drag * ARROW), x0 = 548;
+    $('#phDl').setAttribute('x1', x0); $('#phDl').setAttribute('x2', x0 + dx - 7);
+    $('#phDh').setAttribute('d', `M${x0 + dx - 9} 121 L${x0 + dx} 128 L${x0 + dx - 9} 135 Z`);
+    $('#phDt').setAttribute('x', x0); $('#phDt').textContent = `Drag ${drag.toFixed(1)} kN`;
+    const top = topSpeed(a);
+    $('.lab-read').innerHTML = [
+      ['Top speed', top.toFixed(0), 'km/h', 'where drag uses all the power'],
+      ['Cornering', cornerG(a, setup.kmh).toFixed(1), 'g', `at ${setup.kmh} km/h`],
+      ['Braking', brakeG(a, setup.kmh).toFixed(1), 'g', `from ${setup.kmh} km/h`],
+      ['Front share', (100 * a.clf / a.cla).toFixed(0), '%', 'of the downforce'],
+      ['Downforce', (front + rear).toFixed(1), 'kN', `${((front + rear) * 1000 / (M * G)).toFixed(1)}× the car's weight`],
+    ].map(([k, v, u, d]) => `<div><span class="label">${k}</span><span class="num">${v}<small>${u}</small></span><span class="sub">${d}</span></div>`).join('');
   }
+
+  // ---------------- the charts
+  const host = $('.groups'), charts = {};
+  const TAG = {yes: ['In training', 'ok'], no: ['Not in training yet', ''], damage: ['', 'warn']};
+  const addChart = (grid, key, opts, tag, later = false) => {
+    const div = document.createElement('div'); grid.appendChild(div);
+    const ch = new LineChart(div, {height: 210, ...opts, label: opts.title});
+    const [text, cls] = TAG[tag];
+    ch.head.insertAdjacentHTML('beforeend', `<span class="chip tag ${cls}">${text}</span>`);
+    if (later) {        // on a phone, physics training does not use yet starts folded
+      div.classList.add('later', 'folded');
+      const b = document.createElement('button'); b.className = 'btn btn-sm fold'; b.textContent = 'Show'; b.setAttribute('aria-expanded', 'false');
+      b.onclick = () => { const f = div.classList.toggle('folded'); b.textContent = f ? 'Show' : 'Hide'; b.setAttribute('aria-expanded', String(!f)); if (!f) ch.render(); };
+      ch.head.appendChild(b);
+    }
+    charts[key] = ch;
+    return ch;
+  };
+  const group = (id, title, sub) => {
+    const sec = document.createElement('section'); sec.id = id; sec.className = 'phys-group';
+    sec.innerHTML = `<div class="group-title"><span class="label kicker">${title}</span><span class="muted">${sub}</span></div><div class="grid3"></div>`;
+    host.appendChild(sec);
+    return sec.querySelector('.grid3');
+  };
+  const refs = p => [{key: p + 'lo', name: 'Low wings', color: WINGS[0]}, {key: p + 'hi', name: 'High wings', color: WINGS[1]}, {key: p + 'me', name: 'This setup', color: SETUP_COLOR}];
+
+  const aeroG = group('phAero', 'Aero', 'Downforce, drag and balance. Follows the setup lab');
+  addChart(aeroG, 'grip', {title: 'Cornering grip', series: refs('g'), xName: 'Speed', xFmt: v => v + ' km/h', fmt: v => v.toFixed(1) + ' g', xInteger: false, yMin: 0,
+    note: 'The most sideways grip with fresh tyres, in g, against speed. Downforce grows with speed squared, so fast corners can be taken far faster than slow ones.'}, 'yes');
+  addChart(aeroG, 'accel', {title: 'Braking and acceleration', series: [{key: 'brake', name: 'Braking', color: SLOTS[0]}, {key: 'accel', name: 'Acceleration', color: SLOTS[1]}],
+    xName: 'Speed', xFmt: v => v + ' km/h', fmt: v => v.toFixed(1) + ' g', xInteger: false, yMin: 0,
+    note: 'For this setup, in g, against speed. Downforce helps braking; drag helps braking too but eats acceleration, which reaches zero at the top speed. More wing: better braking and cornering, lower top speed.'}, 'yes');
+  addChart(aeroG, 'balance', {title: 'Aero balance', series: [{key: 'b0', name: 'Rear wing 0%', color: WINGS[0]}, {key: 'b1', name: 'Rear wing 100%', color: WINGS[1]}, {key: 'bme', name: 'This rear wing', color: SETUP_COLOR}],
+    xName: 'Front wing', xFmt: v => v + '%', fmt: v => v.toFixed(0) + '%', xInteger: false,
+    note: 'Share of the downforce on the front axle, against the front wing angle. More front: sharper turn-in but a looser rear. More rear: stable but slower to turn.'}, 'yes');
+  addChart(aeroG, 'corner', {title: 'Corner speed', series: refs('v'), xName: 'Radius', xFmt: v => v + ' m', fmt: v => v.toFixed(0) + ' km/h', xInteger: false, yMin: 0,
+    note: 'The fastest steady speed around a corner of that radius, with fresh tyres. Where a line goes flat the corner is taken flat out, at the car\'s top speed.'}, 'yes');
+
+  const tyreG = group('phTyres', 'Tyres', 'Grip, temperature and wear');
+  addChart(tyreG, 'slip', {title: 'Slip angle', series: [{key: 'front', name: 'Front', color: SLOTS[0]}, {key: 'rear', name: 'Rear', color: SLOTS[1]}], xName: 'Slip', xFmt: v => v + '°',
+    fmt: v => v.toFixed(0) + '%', xInteger: false, finding: 'Tyres grip most at about <b>6° of slip</b>, then let go.',
+    note: `Sideways force as a share of the tyre's nominal grip, against the angle between where the wheel points and where it goes. The wider rears are stiffer and grip ${Math.round(100 * (RG - 1))}% more (mid suspension setting), which keeps the car stable.`}, 'yes').update(fixed.tyre);
+  addChart(tyreG, 'temp', {title: 'Compounds', series: COMPOUNDS.map((k, i) => ({key: 'c' + i, name: k.name[0].toUpperCase() + k.name.slice(1), color: ['#e8202a', '#f5c518', '#e9e9ee'][i] ?? k.color})),
+    xName: 'Temperature', xFmt: v => v + ' °C', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 75, yMax: 100, finding: '<b>Softs grip most</b>, but only when hot.',
+    note: `Grip against tyre temperature, as a share of the softs' best. Each team starts on its own compound. Softs wear ${COMPOUNDS[0].wearRate}× as fast as mediums, hards ${COMPOUNDS[2].wearRate}× (wear is off in training). Tyres leave the pits at ${T_BLANKET} °C.`}, 'yes').update(fixed.temp);
+  addChart(tyreG, 'wear', {title: 'Wear', series: [{key: 'grip', name: 'Grip', color: SLOTS[0]}], xName: 'Wear', xFmt: v => v + '%', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 70, yMax: 100,
+    finding: 'Worn tyres fall off a <b>cliff past 70%</b>.', note: 'Grip against wear, as a share of a new tyre\'s. Sliding wears the tyres, so pushing too hard costs grip later in a stint. Training runs with wear off for now.'}, 'no', true).update(fixed.wear);
+
+  const raceG = group('phRacing', 'Racing', 'Following other cars, and contact');
+  addChart(raceG, 'wake', {title: 'Dirty air & slipstream', series: [{key: 'down', name: 'Downforce lost', color: SLOTS[0]}, {key: 'drag', name: 'Drag saved', color: SLOTS[1]}],
+    xName: 'Gap', xFmt: v => v + ' m', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 0, finding: 'Following: <b>slower in corners</b>, <b>faster on straights</b>.',
+    note: 'Directly behind another car: downforce lost in its dirty air and drag saved in its slipstream, against the gap. Dirty air also heats the tyres. Training drives each car alone for now: practice races (pre-season phase 3) will bring this in.'}, 'no', true).update(fixed.wake);
+  const dmg = addChart(raceG, 'damage', {title: 'Damage', series: [{key: 'chassis', name: 'Chassis', color: SLOTS[0]}, {key: 'wing', name: 'Front wing', color: SLOTS[1]}, {key: 'susp', name: 'Suspension', color: SLOTS[2]}],
+    xName: 'Impact', xFmt: v => v.toFixed(0) + ' km/h', fmt: v => v.toFixed(0) + '%', xInteger: false, yMin: 0, yMax: 100, finding: 'Damage grows <b>fast with impact speed</b>.',
+    note: 'Damage from one hit, against the speed into the wall or the other car. 100% chassis or suspension damage retires the car; a damaged front wing loses front downforce. Hitting another car can also puncture a tyre: the chance per contact rises from 0 at 7 km/h to 85% at 32 km/h. In training, damage comes from wall hits only.'}, 'damage');
+  dmg.update(fixed.damage);
+
+  // ---------------- the setup-dependent charts
+  function updateCharts() {
+    const lo = aero(0, 0), hi = aero(1, 1), me = aero(setup.fw, setup.rw), tops = [lo, hi, me].map(topSpeed);
+    charts.grip.update(range(40, 340, 5).map(x => ({x, glo: cornerG(lo, x), ghi: cornerG(hi, x), gme: cornerG(me, x)})));
+    charts.grip.setFinding(`This setup: <b>${cornerG(me, 300).toFixed(1)} g</b> at 300 km/h, <b>${cornerG(me, 80).toFixed(1)} g</b> at 80.`);
+    charts.accel.update(range(40, Math.ceil(tops[2] / 10) * 10, 5).map(x => ({x, brake: brakeG(me, x), accel: x <= tops[2] ? Math.max(0, accelG(me, x)) : null})));
+    charts.accel.setFinding(`This setup: top speed <b>${tops[2].toFixed(0)} km/h</b>, <b>${brakeG(me, 300).toFixed(1)} g</b> of braking at 300.`);
+    charts.balance.update(range(0, 1, 0.05).map(fw => { const f = a => 100 * a.clf / a.cla; return {x: fw * 100, b0: f(aero(fw, 0)), b1: f(aero(fw, 1)), bme: f(aero(fw, setup.rw))}; }));
+    charts.balance.setFinding(`This setup: <b>${(100 * me.clf / me.cla).toFixed(0)}%</b> of the downforce on the front.`);
+    charts.corner.update(range(15, 400, 5).map(R => ({x: R, vlo: cornerSpeed(lo, R), vhi: cornerSpeed(hi, R), vme: cornerSpeed(me, R)})));
+    const flat = range(15, 2000, 5).find(R => cornerSpeed(me, R) >= tops[2] - 0.5);
+    charts.corner.setFinding(`This setup: <b>${cornerSpeed(me, 100).toFixed(0)} km/h</b> through a 100 m corner${flat ? `, flat out above <b>${flat} m</b>` : ''}.`);
+  }
+
+  let queued = false;
+  const refresh = (charts = true) => {
+    setVal('#phFwV', `${Math.round(100 * setup.fw)}%`); setVal('#phRwV', `${Math.round(100 * setup.rw)}%`); setVal('#phSpV', `${setup.kmh} km/h`);
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; drawCar(); if (charts) updateCharts(); });
+  };
+  const fromSliders = () => { setup.fw = fwIn.value / 100; setup.rw = rwIn.value / 100; setup.team = null; markTeam(); refresh(); };
+  fwIn.oninput = rwIn.oninput = fromSliders;
+  spIn.oninput = () => { setup.kmh = +spIn.value; refresh(false); };
+
+  // ---------------- a team's own setup from the run
+  const teamsEl = $('.lab-teams');
+  const markTeam = () => { for (const b of teamsEl.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.team === String(setup.team))); };
+  function renderTeams() {
+    const t = ctx?.trainer;
+    const btn = (id, label, color, fw, rw) => `<button class="pick" data-team="${id}" data-fw="${fw}" data-rw="${rw}" aria-pressed="false">${color ? `<i style="background:${color}"></i>` : ''}${label}</button>`;
+    teamsEl.innerHTML = btn('mid', 'Mid wings', '', 0.5, 0.5)
+      + (t ? t.teams.map(tm => btn(tm.id, TEAMS[tm.id % TEAMS.length].name, TEAMS[tm.id % TEAMS.length].color, tm.genes[0], tm.genes[1])).join('') : '');
+    for (const b of teamsEl.querySelectorAll('button')) b.onclick = () => {
+      setup.fw = +b.dataset.fw; setup.rw = +b.dataset.rw; setup.team = b.dataset.team;
+      fwIn.value = Math.round(100 * setup.fw); rwIn.value = Math.round(100 * setup.rw);
+      markTeam(); refresh();
+    };
+    markTeam();
+  }
+
+  // ---------------- spec strip, full specification, the jump row
+  const tops = [aero(0, 0), aero(0.5, 0.5), aero(1, 1)].map(topSpeed);
+  $('.spec-strip').innerHTML = [
+    ['Mass', sp.mass, 'kg', 'car and driver, no fuel'], ['Power', sp.power / 1000, 'kW', `${Math.round(sp.power / 745.7).toLocaleString()} hp`],
+    ['Top speed', tops[0].toFixed(0), 'km/h', `low wings; ${tops[1].toFixed(0)} mid, ${tops[2].toFixed(0)} high`],
+    ['Cornering', cornerG(aero(0.5, 0.5), 300).toFixed(1), 'g', `mid wings at 300 km/h; ${cornerG(aero(0.5, 0.5), 80).toFixed(1)} g at 80`],
+    ['Braking', sp.maxBrakeForce / 1000, 'kN', 'most brake force'],
+  ].map(([k, v, u, d]) => `<div><span class="label">${k}</span><span class="num">${v}<small>${u}</small></span><span class="sub">${d}</span></div>`).join('');
   const rows = [
-    ['Mass (car + driver, no fuel)', `${CAR.mass} kg`], ['Power', `${CAR.power / 1000} kW (${Math.round(CAR.power / 745.7)} hp)`],
-    ['Wheelbase / CG to front axle', `${CAR.wheelbase} m / ${CAR.a} m (front-heavy)`], ['Peak tyre friction', CAR.mu],
-    ['Front downforce coefficient (ClA)', `${CAR.clfBase} – ${CAR.clfBase + CAR.clfRange} (front wing setting)`],
-    ['Rear downforce coefficient (ClA)', `${CAR.clrBase} – ${CAR.clrBase + CAR.clrRange} (rear wing setting)`],
-    ['Drag coefficient (CdA)', `${CAR.cdaBase} – ${(CAR.cdaBase + CAR.cdaFront + CAR.cdaRear).toFixed(2)}`],
-    ['Max steering at the wheels', `${(CAR.maxSteer * 180 / Math.PI).toFixed(0)}° at ${(CAR.steerRate * 180 / Math.PI).toFixed(0)}°/s`],
-    ['Max braking force', `${CAR.maxBrakeForce / 1000} kN (rear brake-by-wire, no ABS on the fronts)`],
+    ['Wheelbase / centre of gravity to front axle', `${sp.wheelbase} m / ${sp.a} m (front-heavy)`], ['Peak tyre friction', sp.mu],
+    ['Front downforce coefficient (ClA)', `${sp.clfBase} – ${sp.clfBase + sp.clfRange} (front wing angle)`],
+    ['Rear downforce coefficient (ClA)', `${sp.clrBase} – ${sp.clrBase + sp.clrRange} (rear wing angle)`],
+    ['Drag coefficient (CdA)', `${sp.cdaBase} – ${(sp.cdaBase + sp.cdaFront + sp.cdaRear).toFixed(2)}`],
+    ['Most steering at the wheels', `${(sp.maxSteer * 180 / Math.PI).toFixed(0)}° at ${(sp.steerRate * 180 / Math.PI).toFixed(0)}°/s`],
+    ['Most braking force', `${sp.maxBrakeForce / 1000} kN (rear brake-by-wire, no ABS on the fronts)`],
     ['Tyre wear / heating', `${WEAR_K} per J of sliding / ${HEAT_K} °C per J, cooling ${COOL_K}/s, ambient ${T_AMBIENT} °C`],
     ['Simulation step', '1/120 s; drivers decide 10 times a second (every 0.1 s)'],
   ];
-  root.querySelector('.spec').innerHTML = `<tbody>${rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody>`;
-  return {show() {}};
+  $('.spec').innerHTML = `<tbody>${rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody>`;
+  for (const b of root.querySelectorAll('.phys-jump button')) b.onclick = () => document.getElementById(b.dataset.to)?.scrollIntoView({behavior: 'smooth', block: 'start'});
+
+  return {
+    show() {
+      renderTeams();
+      const p = preseason();
+      const tag = dmg.head.querySelector('.tag');
+      tag.textContent = p ? `In training from round ${(p.damageFrom + 1).toLocaleString()}` : 'In training';
+      refresh();
+    },
+  };
 }

@@ -293,18 +293,36 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
     <div>
       <span class="label kicker">The car</span>
       <h1>Physics</h1>
-      <p>Every curve is computed from the constants the simulation runs on. Wing angles, brake bias, suspension balance and camber are part of each team's car setup.</p>
+      <p>The forces the car runs on, drawn from the simulation's own constants and formulas. Each chart says whether training uses it yet.</p>
     </div>
   </section>
+  <nav class="phys-jump" aria-label="Sections of this page">
+    <button class="btn btn-sm" data-to="phLab">Setup lab</button><button class="btn btn-sm" data-to="phAero">Aero</button><button class="btn btn-sm" data-to="phTyres">Tyres</button><button class="btn btn-sm" data-to="phRacing">Racing</button><button class="btn btn-sm" data-to="phSpec">Specification</button>
+  </nav>
+
+  <section class="panel lab" id="phLab" aria-labelledby="labTitle">
+    <div class="panel-head"><h2 id="labTitle">Setup lab</h2><span class="label">Set the wings, or load a team's setup from your run</span></div>
+    <div class="lab-body">
+      <figure class="lab-car"></figure>
+      <div class="lab-controls">
+        <div class="lab-teams" role="group" aria-label="Load a setup"></div>
+        <label class="slider"><span class="label">Front wing</span><input id="phFwIn" type="range" min="0" max="100" value="50"><span class="num" id="phFwV"></span></label>
+        <label class="slider"><span class="label">Rear wing</span><input id="phRwIn" type="range" min="0" max="100" value="50"><span class="num" id="phRwV"></span></label>
+        <label class="slider"><span class="label">Speed</span><input id="phSpIn" type="range" min="60" max="340" step="10" value="250"><span class="num" id="phSpV"></span></label>
+      </div>
+    </div>
+    <div class="lab-read"></div>
+  </section>
+
   <section class="panel" aria-label="The car at a glance">
     <div class="panel-head"><h2>Spec sheet</h2></div>
     <div class="spec-strip"></div>
   </section>
   <div class="groups"></div>
-  <section class="panel" aria-labelledby="specTitle">
-    <div class="panel-head"><h2 id="specTitle">Car specification</h2></div>
+  <details class="panel spec-more" id="phSpec">
+    <summary class="panel-head"><h2>Full specification</h2><span class="label">Show</span></summary>
     <table class="tbl spec"></table>
-  </section>
+  </details>
  </div>
 
  <!-- ============================================================ Brain -->
