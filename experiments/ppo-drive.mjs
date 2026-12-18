@@ -5,6 +5,10 @@
 // Options default to the app's team settings (web/js/rl/teams.js); "ppo" and "env" override parts.
 // "wallRamp": [a, b] ramps the wall cost: none until update a, rising steadily to env.wallCost at update b.
 // "randomSetup": true gives the car a random setup drawn from the seed, as the app's teams get (tyres stay mediums).
+// "init": "<name>" starts from a saved driver (experiments/checkpoints/<name>.resume.json, only read):
+// its network, optimiser and settings, and by default its seed and car setup (a driver is tied to its car).
+// "damageRamp": [a, b, max] ramps damage in practice: none until update a, rising steadily to max (1 = a
+// race's) at update b. "evalDamage": damage in the timed runs (default 0); a retirement shows as "retired".
 // Targeted practice: with "env": {"ownShare": x}, a share x of the corner starts begins 20-150 m before
 // a place where this driver stopped in its timed runs, past its first 100 m (the last "ownMax", default 20; a track's places
 // are dropped once it laps that track fully). Only training tracks count, never held-out ones.
@@ -35,9 +39,12 @@ const app = teamsConfig(), given = JSON.parse(process.argv[2] || '{}');
 const CKPT = path.join(ROOT, 'experiments', 'checkpoints'), resumeFile = path.join(CKPT, `${given.name}.resume.json`);
 const saved = given.resume ? readJson(resumeFile) : null;
 if (given.resume && !saved) { console.error(`no resume point for ${given.name}: ${resumeFile}`); process.exit(1); }
+const base = !saved && given.init ? readJson(path.join(CKPT, `${given.init}.resume.json`)) : null;
+if (given.init && !saved && !base) { console.error(`no saved driver ${given.init} in ${CKPT}`); process.exit(1); }
 const args = saved ? {...saved.args, ...(given.iterations ? {iterations: given.iterations} : {})}
   : {name: 'ppo', tracks: ['real:monza'], evalTracks: null, envs: app.envs, steps: app.steps, iterations: 60, evalEvery: 5, seed: 1,
-    ...given, ppo: {...app.ppo, ...given.ppo}, env: {...app.env, ...given.env}};
+    ...(base ? {seed: base.args.seed, randomSetup: base.args.randomSetup} : {}),
+    ...given, ppo: base ? base.ppo.cfg : {...app.ppo, ...given.ppo}, env: {...app.env, ...given.env}};
 delete args.resume;
 const logFile = path.join(ROOT, 'experiments', 'logs', `${args.name}.log`);
 const log = s => { console.log(s); fs.appendFileSync(logFile, s + '\n'); };
@@ -60,7 +67,7 @@ if (saved) {
 // "all" = every training track; timed runs then on 4 of them unless evalTracks says otherwise
 const keys = args.tracks.flatMap(k => k === 'all' ? T.defaultPool() : [k]);
 const tracks = keys.map(k => T.getTrack(k)), evalTracks = (args.evalTracks || (args.tracks.includes('all') ? ['real:monza', 'real:monaco', 'real:spa', 'gen:1001'] : keys)).map(k => T.getTrack(k));
-const rng = saved ? Rng.fromState(saved.envRng) : new Rng(args.seed), ppo = saved ? PPO.fromState(saved.ppo) : new PPO(OBS_SIZE, N_ACT, args.ppo, args.seed + 7), genes = new Float32Array(N_GENES).fill(0.5);
+const rng = saved ? Rng.fromState(saved.envRng) : new Rng(args.seed), ppo = saved ? PPO.fromState(saved.ppo) : base ? PPO.fromState(base.ppo) : new PPO(OBS_SIZE, N_ACT, args.ppo, args.seed + 7), genes = new Float32Array(N_GENES).fill(0.5);
 if (args.randomSetup) { genes.set(randomGenes(new Rng(args.seed + 13))); genes[IDX.tyre1] = 0.5; }
 const envs = Array.from({length: args.envs}, () => new DriveEnv(tracks, rng, args.env, genes));
 // the driver's own stopping places on training tracks, shared by all the envs (targeted practice)
@@ -73,8 +80,10 @@ function recordStop(tr, r) {
   if (r.stuck && r.dist >= 100) { ownPoints.push({tr, s: r.dist % tr.length}); if (ownPoints.length > ownMax) ownPoints.shift(); }
   else if (r.laps.length >= app.evalLaps) for (let i = ownPoints.length - 1; i >= 0; i--) if (ownPoints[i].tr === tr) ownPoints.splice(i, 1);
 }
-const timedOpts = {laps: app.evalLaps, timeCap: app.evalCap, stuckTimeout: args.env.stuckTimeout, repeat: args.env.repeat};
-const fmtRun = r => r.laps.length ? r.laps.map(fmtLap).join(' / ') : `${(r.dist / 1000).toFixed(2)} km${r.stuck ? ' stopped' : ''}`;
+const timedOpts = {laps: app.evalLaps, timeCap: app.evalCap, stuckTimeout: args.env.stuckTimeout, repeat: args.env.repeat, damage: args.evalDamage ?? 0};
+// laps driven, or where it stopped; "retired": race-ending damage (after any laps it completed)
+const fmtRun = r => (r.laps.length ? r.laps.map(fmtLap).join(' / ') + (r.dnf ? ' retired' : '') : `${(r.dist / 1000).toFixed(2)} km${r.dnf ? ' retired' : r.stuck ? ' stopped' : ''}`);
+const damageAt = it => { if (!args.damageRamp) return args.env.damage ?? 0; const [a, b, max = 1] = args.damageRamp; return max * Math.min(1, Math.max(0, (it - a) / (b - a))); };
 const fmtLap = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
 const plain = x => JSON.stringify(x, (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v);
 
@@ -82,10 +91,10 @@ const t0 = Date.now() - (saved?.elapsed ?? 0);
 let total = saved?.total ?? 0;
 const wallCostAt = it => { if (!args.wallRamp) return args.env.wallCost; const [a, b] = args.wallRamp; return args.env.wallCost * Math.min(1, Math.max(0, (it - a) / (b - a))); };
 for (let it = (saved?.it ?? 0) + 1; it <= args.iterations; it++) {
-  for (const e of envs) e.cfg.wallCost = wallCostAt(it);
+  for (const e of envs) { e.cfg.wallCost = wallCostAt(it); e.rc.damageScale = damageAt(it); }
   const ti = Date.now(), st = trainRound(ppo, envs, args.steps);
   total += st.decisions;
-  log(`it ${String(it).padStart(3)} ${(total / 1e6).toFixed(2)}M decisions  episodes ${String(st.episodes).padStart(3)}  dist ${st.epDist.toFixed(0).padStart(5)} m  stuck ${(100 * st.epStuck).toFixed(0).padStart(3)}%  wall ${st.epWall.toFixed(0).padStart(4)}  reward/step ${st.rewardPerStep.toFixed(3)}  std ${st.std.map(v => v.toFixed(2)).join('/')}  kl ${st.kl.toFixed(4)} clip ${st.clipFrac.toFixed(2)} vloss ${st.vLoss.toFixed(3)}  (${((Date.now() - ti) / 1000).toFixed(1)} s)${args.wallRamp ? `  wall cost ${wallCostAt(it).toFixed(3)}` : ''}`);
+  log(`it ${String(it).padStart(3)} ${(total / 1e6).toFixed(2)}M decisions  episodes ${String(st.episodes).padStart(3)}  dist ${st.epDist.toFixed(0).padStart(5)} m  stuck ${(100 * st.epStuck).toFixed(0).padStart(3)}%  wall ${st.epWall.toFixed(0).padStart(4)}  reward/step ${st.rewardPerStep.toFixed(3)}  std ${st.std.map(v => v.toFixed(2)).join('/')}  kl ${st.kl.toFixed(4)} clip ${st.clipFrac.toFixed(2)} vloss ${st.vLoss.toFixed(3)}  (${((Date.now() - ti) / 1000).toFixed(1)} s)${args.wallRamp ? `  wall cost ${wallCostAt(it).toFixed(3)}` : ''}${args.damageRamp ? `  damage ${damageAt(it).toFixed(2)}` : ''}`);
   if (args.probeEvery && it % args.probeEvery === 0) {
     const tr = tracks[probes++ % tracks.length], r = evaluate(ppo, tr, genes, timedOpts);
     recordStop(tr, r);
@@ -94,7 +103,7 @@ for (let it = (saved?.it ?? 0) + 1; it <= args.iterations; it++) {
   if (it % args.evalEvery === 0 || it === args.iterations) {
     const res = evalTracks.map(tr => ({tr, ...evaluate(ppo, tr, genes, timedOpts)}));
     for (const r of res) recordStop(r.tr, r);
-    log(`   timed run (start line, no noise, ${app.evalLaps} laps max): ` + res.map(r => `${r.tr.key} ${r.laps.length ? r.laps.map(fmtLap).join(' / ') : `${(r.dist / 1000).toFixed(2)} km${r.stuck ? ' stopped' : ''}`} wall ${r.wall}`).join(' | ')
+    log(`   timed run (start line, no noise, ${app.evalLaps} laps max${timedOpts.damage ? `, damage ${timedOpts.damage}` : ''}): ` + res.map(r => `${r.tr.key} ${fmtRun(r)} wall ${r.wall}`).join(' | ')
       + `  · ${((Date.now() - t0) / 60000).toFixed(1)} min`);
     if (args.env.ownShare > 0) log(`   own stopping places (${ownPoints.length}): ` + (ownPoints.length ? ownPoints.map(p => `${p.tr.key} ${(p.s / 1000).toFixed(2)}`).join(', ') + ' km' : 'none'));
     const st = plain(ppo.state());

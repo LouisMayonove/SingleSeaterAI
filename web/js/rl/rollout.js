@@ -40,9 +40,11 @@ export function trainRound(ppo, envs, steps) {
 
 // The team's driver alone from the real start line, no exploration noise, until it stops making
 // progress or completes `laps` laps (or timeCap seconds). Returns {dist, laps: [lap times, s], stuck, time, wall}.
-export function evaluate(ppo, track, genes, {laps = 2, timeCap = 300, stuckTimeout = 3, repeat = 1, onStep = null} = {}) {
+// damage: damage scale (0 = indestructible, as in training so far; 1 = a race). dnf in the result: retired
+// with race-ending damage.
+export function evaluate(ppo, track, genes, {laps = 2, timeCap = 300, stuckTimeout = 3, repeat = 1, onStep = null, damage = 0} = {}) {
   const rc = raceConfig({mode: 'laps', nLaps: laps, timeLimit: timeCap, collisions: false, dirtyAir: false, tyreWear: 0, fuelKg: 0,
-    pitstops: false, damageScale: 0, stuckTimeout});
+    pitstops: false, damageScale: damage, stuckTimeout});
   const race = new Race(track, 1, 1, rc, {genes: [genes], seed: 1});
   const obs = new Float32Array(OBS_SIZE), a = new Float32Array(N_ACT), times = [];
   let lapsSeen = 0, done = false;
@@ -57,5 +59,5 @@ export function evaluate(ppo, track, genes, {laps = 2, timeCap = 300, stuckTimeo
     }
   }
   if (race.finished[0] && times.length < laps) times.push(+(race.finishTime[0] - times.reduce((s, v) => s + v, 0)).toFixed(3));
-  return {dist: +Math.max(0, race.progress[0]).toFixed(1), laps: times, stuck: !!race.stuck[0], time: +race.t.toFixed(2), wall: +race.c.wallImpact[0].toFixed(1)};
+  return {dist: +Math.max(0, race.progress[0]).toFixed(1), laps: times, stuck: !!race.stuck[0], dnf: !!race.c.dnf[0], time: +race.t.toFixed(2), wall: +race.c.wallImpact[0].toFixed(1)};
 }
