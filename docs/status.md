@@ -442,6 +442,38 @@ Since the batched learning update (18 December, bit-for-bit the same results), a
 instead of about 0.8 s alone, and a whole round (driving and learning) about 0.8 s instead of 1.0 s:
 runs are about 1.25 times faster. The update is now 57% of a round, physics and inputs 29%.
 
+## Where the app is going (the user's plan, 18 December 2026)
+
+How the finished app should work:
+
+1. **Pre-season:** one big training run on every track, with their variations (mirrored, reversed),
+   gives each team its car setup and its **base network**.
+2. **A calendar** of tracks. Each race weekend:
+   * **Practice:** each team's base network is tuned to that track by training on it alone (knowing
+     the track is a large part of driving it fast).
+   * **Qualifying:** timed laps alone; the best lap sets the grid order.
+   * **Race 1** from that grid, and **race 2 with a reversed grid**.
+3. Points from both races make a championship over the calendar.
+
+What exists, and what is missing:
+
+| Part | Exists | Missing |
+|---|---|---|
+| Pre-season | the app's training: 10 teams, own setups, all tracks; mirrored and reversed circuits in experiments | variations in the app's pool; when pre-season ends |
+| Practice | PPO training on one track works (early Monza-only experiments) | starting from the base network each weekend; how many updates it needs and how much it gains (to measure) |
+| Qualifying | the timed run: alone, no noise, lap times | best of a few laps per team, grid order from it |
+| Races | `race.js`: grids in any order, collisions, dirty air, slipstream, stewards, classification, points (25-18-...-1) | drivers that can race: they have only ever driven alone, so stage 4 (traffic) comes first |
+| Reverse grid | grids in any order | the rule (reverse the qualifying order or race 1's result; all cars or the top few) |
+| Championship | points per race | standings over a calendar, the calendar itself, a UI for the weekend |
+
+Open questions:
+
+* Does practice change the base network for good, or does each weekend start again from the base (so a
+  team does not forget the other tracks)? Starting from the base each weekend avoids forgetting.
+* Race length, and whether damage and tyre wear are on in races (then stages 2 and 3 come before
+  racing too).
+* Is the reverse grid the reversed qualifying order or the reversed result of race 1?
+
 ## Planned stages of training
 
 Training has no stages yet: from the first round to the last, drivers practise alone on the same track
@@ -494,7 +526,10 @@ In order of priority:
    run-off on purpose), rivals picked by distance along the track before racing with traffic,
    asymmetric track edges (the OSM sides give asymmetric walls, but the track edges are still
    symmetric about the centreline).
-8. **Network architecture per team in the app** (asked for by the user): choose each team's number of
+8. **The race weekend** (see "Where the app is going"): first measure what a short practice on one
+   track gains from a base network (lap time, reliability, updates needed); then qualifying and the
+   weekend structure; races need stage 4 (traffic) first.
+9. **Network architecture per team in the app** (asked for by the user): choose each team's number of
    hidden layers and the size of each layer independently, so teams with different networks train side
    by side. Most of the code already allows it: `MLP` takes any list of layer sizes, `PPO.state()` saves
    the sizes with the network (`cfg.hidden`) and the Brain tab draws whatever sizes it is given. Missing:
@@ -503,5 +538,5 @@ In order of priority:
    network for that team), and a check that saved runs restore each team's own sizes. Note from the
    experiments: 64-64 learned worse than 32-32 at twice the cost, so 32-32 stays the default; the
    settings found by the search (`tune.mjs`) were tuned for 32-32 and may need retuning for other sizes.
-9. **Later:** stages 3–5 of the plan above (tyres, traffic, races and a league), a settings panel in
+10. **Later:** stages 3–5 of the plan above (tyres, traffic, races and a league), a settings panel in
    the app.
