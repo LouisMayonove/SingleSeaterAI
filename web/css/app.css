@@ -417,6 +417,19 @@ footer p { margin: 4px 0; }
 .fatal { background: #3a1d1d; color: #ffd6d6; padding: 10px 20px; margin: 0; }
 
 /* ---------------------------------------------------------------- narrower screens */
+/* ---------------------------------------------------------------- Train tab: before the first round */
+.stage-empty { position: absolute; inset: 0; z-index: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; padding: 80px var(--s5) 40px;
+  text-align: center; background: rgba(15,16,18,.82); pointer-events: none; }
+.stage-empty[hidden] { display: none; }
+.stage-empty b { font: 700 20px var(--display); font-stretch: 85%; letter-spacing: .06em; text-transform: uppercase; }
+.stage-empty p { color: var(--text-2); max-width: 44ch; }
+.expect { color: var(--text-3); font-size: 13.5px; max-width: 80ch; }
+.expect b { color: var(--text-2); font-weight: 600; }
+details.how.cols { padding: 4px 14px 10px; border-top: 1px solid var(--line); }
+details.how.cols dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 4px 0 0; font-size: 13px; }
+details.how.cols dt { font: 600 12px var(--display); font-stretch: 85%; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); padding-top: 1px; }
+details.how.cols dd { margin: 0; color: var(--text-3); max-width: 72ch; }
+
 /* ---------------------------------------------------------------- welcome (first visit) */
 .welcome { max-width: 1200px; width: 100%; margin: 0 auto; gap: var(--s5); }
 /* hero: the words on the left, a real circuit drawn by the app on the right */
@@ -481,6 +494,8 @@ footer p { margin: 4px 0; }
   .top { padding: 0 var(--s4); min-height: 52px; }
   .tagline, .top .how, .top .tabs { display: none; }
   .top .how.about { display: inline; margin-left: auto; }
+  details.how.cols dl { grid-template-columns: 1fr; gap: 2px; }
+  details.how.cols dd { margin-bottom: 6px; }
   .wl-hero { grid-template-columns: minmax(0, 1fr); gap: var(--s4); min-height: 0; }
   .wl-actions .btn { flex: 1; }
   .wl-facts { grid-template-columns: 1fr 1fr; }
@@ -517,7 +532,7 @@ footer p { margin: 4px 0; }
   .status-text { flex-basis: 100%; }
   .phases li:not(.now) span { display: none; }
 
-  .stage-head { position: static; padding: 10px var(--s3) 0; }
+  .stage-head { position: relative; top: 0; left: 0; right: 0; z-index: 1; padding: 10px var(--s3) 0; }
   .stage-title { background: none; margin: 0; padding: 0; }
   canvas#race { height: 300px; min-height: 0; }
   .stage-foot { position: static; flex-wrap: wrap; padding: 6px var(--s3) 10px; }

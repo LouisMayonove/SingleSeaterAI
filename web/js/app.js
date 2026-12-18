@@ -149,6 +149,7 @@ function refreshStats() {
     + `<div class="kpi-grid">${rest.map(t => `<div><span class="label">${esc(t.k)}</span><span class="num">${esc(t.v)}</span><span class="sub">${esc(t.d)}</span></div>`).join('')}</div>`;
 
   renderPhase();
+  renderGuide();
   renderTimeline();
   renderTables();
   const med = a => { const q = [...a].sort((x, y) => x - y); return q[q.length >> 1]; };
@@ -181,6 +182,26 @@ function renderPhase() {
   ui.phases.title = ph.phase === 1 && from != null ? `Phase 1 until round ${from.toLocaleString()}, then damage rises over ${trainer.cfg.preseason.rampRounds} rounds` : '';
 }
 
+// What a newcomer needs before the first laps: an overlay on the stage until a round has been timed,
+// and a line under the headline saying that crashing is normal until the first laps. The round
+// numbers are from the browser test in docs/status.md (first lap at round 30, 8 of 10 teams by 63).
+function renderGuide() {
+  const h = trainer.history, n = trainer.teams.length, lapped = trainer.teams.filter(t => t.firstLap).length;
+  ui.stageEmpty.hidden = h.length > 0;
+  if (!h.length) {
+    ui.seTitle.textContent = running ? 'Round 1 under way' : 'Nothing timed yet';
+    ui.seText.textContent = running
+      ? 'Every team is practising, then learning. When all ten have driven their timed run, it replays here, ranked on the timing board.'
+      : 'Press Start training. Each round, every team practises, learns, then drives a timed run from the start line. It replays here, ranked on the timing board.';
+  }
+  let text = '';
+  if (h.length && !lapped) text = trainer.round < 60
+    ? '<b>Normal for now:</b> untrained drivers crash or stop within the first corners, and get a little further round by round. In a test run the first lap came at round 30.'
+    : '<b>Slower than the test run</b> (first lap at round 30). Narrow, twisty tracks take longer; the distance chart shows whether drivers are still getting further.';
+  else if (lapped && lapped < n && trainer.round < 150) text = `<b>${lapped} of ${n} teams have lapped.</b> The others usually follow: in a test run 8 of 10 were lapping by round 63.`;
+  ui.expect.innerHTML = text; ui.expect.hidden = !text;
+}
+
 // Chart bands, one per run of rounds in the same phase; none until a second phase has begun.
 function phaseBands(h) {
   const out = [];
@@ -199,8 +220,8 @@ function renderTables() {
   ui.records.innerHTML = rows.length ? `<thead><tr><th>Track</th><th class="num">Record</th><th>Team</th><th class="num">Round</th></tr></thead><tbody>${rows.map(([k, r]) =>
     `<tr><td>${esc(trackName(k))}</td><td class="num" style="color:var(--purple)">${fmtLap(r.lap)}</td>${teamCell(r.team)}<td class="num muted">${r.round}</td></tr>`).join('')}</tbody>`
     : '<tbody><tr class="empty-row"><td>No lap completed yet. A lap time is recorded the first time a team\'s driver gets round in its timed run.</td></tr></tbody>';
-  ui.teams.innerHTML = `<thead><tr><th>Team</th><th class="num" title="Front / rear wing angle of the team's car">Wings F/R</th><th class="num" title="Simulated driving the team has practised">Practice</th>
-    <th class="num" title="Exploration noise on steering / pedal while practising: it shrinks as the driver gets sure of itself">Noise</th><th class="num">Last timed run</th><th>First lap</th><th class="num">Records</th></tr></thead><tbody>${teamRows(trainer).map(r =>
+  ui.teams.innerHTML = `<thead><tr><th>Team</th><th class="num" title="Front / rear wing angle of the team's car">Wings F / R</th><th class="num" title="Simulated driving the team has practised">Practice</th>
+    <th class="num" title="Random variation on steering / pedal / reverse while practising: it shrinks as the driver gets sure of itself">Exploration</th><th class="num">Last timed run</th><th>First lap</th><th class="num">Records</th></tr></thead><tbody>${teamRows(trainer).map(r =>
     `<tr>${teamCell(r.team)}<td class="num">${Math.round(100 * r.front)}/${Math.round(100 * r.rear)}</td>
     <td class="num">${r.hours.toFixed(1)} h</td><td class="num">${r.noise.map(v => v.toFixed(2)).join(' / ')}</td><td class="num">${esc(r.now)}</td>
     <td>${r.firstLap ? `Round ${r.firstLap.round}, ${esc(trackName(r.firstLap.track))}` : '<span class="muted">Not yet</span>'}</td><td class="num">${r.records}</td></tr>`).join('')}</tbody>`;
@@ -214,6 +235,7 @@ function updateControls() {
   for (const b of [ui.reset, ui.importBtn]) b.disabled = running;
   ui.threads.disabled = running;
   if (!running) setProgress(0, 0, '');
+  renderGuide();
 }
 
 // ---------------------------------------------------------------- live run
@@ -359,7 +381,7 @@ async function boot() {
   for (const id of ['log', 'progressText', 'progressCount', 'segments', 'roundNum', 'headline', 'trendBadge', 'statusRound', 'lights', 'lappedNum', 'kpis', 'records', 'teams',
     'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'exportName', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'towerClock',
     'towerFoot', 'showTitle', 'showSub', 'carCard', 'ccPos', 'ccTeam', 'ccName', 'ccState', 'ccSpeed', 'ccBrain', 'details', 'detailsBtn', 'detailsPhone', 'runBtn', 'runMenu',
-    'infoBtn', 'infoPop', 'newRun', 'nrTracks', 'nrText', 'phases']) ui[id] = $(id);
+    'infoBtn', 'infoPop', 'newRun', 'nrTracks', 'nrText', 'phases', 'stageEmpty', 'seTitle', 'seText', 'expect']) ui[id] = $(id);
   const tum = await fetch('tracks/tum-widths.json').then(r => r.ok ? r.json() : null).catch(() => null);
   circuits = withTum(await (await fetch('tracks/circuits.json')).json(), tum);
   setCircuits(circuits);
@@ -381,7 +403,7 @@ async function boot() {
   ui.distChart = new LineChart($('distChart'), {title: 'Distance in the timed run', fmt: pct, yMin: 0, yMax: 2, xName: 'Round', height: 210,
     note: 'How far each team\'s driver gets from the start line before it stops, as a share of that track\'s lap: 100% = one full lap, 200% = both laps of the timed run. Each round is timed on the next track of the rotation. "Median team": the middle one of the ten.',
     series: [{key: 'a', name: 'Furthest team', color: SERIES.best}, {key: 'b', name: 'Median team', color: SERIES.median}],
-    empty: 'Appears after the first round', label: 'Share of a lap covered by the furthest and the median team, round by round'});
+    empty: 'The first point appears after round 1', label: 'Share of a lap covered by the furthest and the median team, round by round'});
   ui.everyGen.onchange = renderTimeline;
   ui.copyDiag.onclick = async () => {
     const text = diagnostics(trainer, trackName, trackLen);
@@ -402,7 +424,7 @@ async function boot() {
   if (!state) { trainer = newTrainer('all'); log(newRunText(trainer)); }
   ui.lapChart = new LineChart($('lapChart'), {title: 'Teams that completed a lap', fmt: v => v.toFixed(0), yMin: 0, yMax: trainer.teams.length, yInteger: true, xName: 'Round', height: 200,
     note: `Teams whose driver completed at least one lap in that round's timed run, out of ${trainer.teams.length}. Their lap times are in the track records table.`, series: [{key: 'a', name: 'Teams', color: SERIES.best}],
-    empty: 'Appears after the first round', label: 'Teams that completed a lap in the timed run, round by round'});
+    empty: 'The first point appears after round 1', label: 'Teams that completed a lap in the timed run, round by round'});
 
   // controls
   ui.start.onclick = () => { if (running) { running = false; setProgress(0, 0, ''); } else trainLoop(); };

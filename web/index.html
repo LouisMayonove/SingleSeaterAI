@@ -140,6 +140,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
         </ol>
       </div>
       <p class="headline" id="headline" aria-live="polite"></p>
+      <p class="expect" id="expect" hidden></p>
     </div>
     <div class="lapped">
       <span class="label">Teams that have lapped</span>
@@ -169,6 +170,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
           <button class="btn" id="nextShow" title="Run the timed run again from the start">Restart</button>
         </div>
       </div>
+      <div class="stage-empty" id="stageEmpty" hidden><b id="seTitle"></b><p id="seText"></p></div>
       <canvas id="race" role="img" aria-label="The latest timed run: every team's driver on the track. Click a car or a row of the timing tower to follow it."></canvas>
       <div class="stage-foot">
         <div class="car-card" id="carCard" hidden>
@@ -222,7 +224,15 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <div id="lapChart"></div>
     </div>
     <div class="details-row">
-      <div class="panel"><div class="panel-head"><h2>Teams</h2></div><div class="scroll"><table id="teams" class="tbl"></table></div></div>
+      <div class="panel"><div class="panel-head"><h2>Teams</h2></div><div class="scroll"><table id="teams" class="tbl"></table></div>
+        <details class="how cols"><summary>How to read it</summary><dl>
+          <dt>Wings F / R</dt><dd>Front and rear wing angle of the team's car, from 0 to 100. More wing gives more grip in corners and less top speed. Each team's setup is random and stays fixed</dd>
+          <dt>Practice</dt><dd>Hours of simulated driving the team has practised so far</dd>
+          <dt>Exploration</dt><dd>How much the driver varies its steering / pedal / reverse at random while practising, to try new moves. It shrinks as the driver gets sure of itself, and is off in the timed run</dd>
+          <dt>Last timed run</dt><dd>Its lap time if it got round; otherwise how far it got. "Stopped": no progress for a few seconds</dd>
+          <dt>First lap</dt><dd>The round and track of its first completed lap</dd>
+          <dt>Records</dt><dd>Tracks where this team holds the lap record</dd>
+        </dl></details></div>
       <div class="panel"><div class="panel-head"><h2>Track records</h2></div><div class="scroll"><table id="records" class="tbl"></table></div></div>
     </div>
     <section class="panel" aria-labelledby="howTitle">
