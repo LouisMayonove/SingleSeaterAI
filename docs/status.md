@@ -540,6 +540,27 @@ stopping costing 10 instead of 5 (`stopCost`); `p3s-self`: self-play rivals only
 * Next to try: fewer race episodes (a quarter of the practice cars instead of half), and practice starts
   on the grass beside the track to learn rejoining; then a longer run.
 
+### Phase 3, third batch: grass starts, fewer race episodes (18 December 2026)
+
+Second batch's three changes kept, plus practice starts on the run-off beside the track near hard corners
+(`env.grassShare` 0.4; where there is room, so about 1 practice start in 10), with half (`p3g-h`) or a quarter
+(`p3g-q`) of the practice cars racing. Solo timed runs over updates 201-400, and an extra check (2 laps alone on
+8 tracks per driver, `revdiag`):
+
+| | Solo runs with a lap | Clean two-lap solo runs | Stops in the extra check (4 drivers) |
+|---|---|---|---|
+| no practice races (`p2wall-w10`) | 80-96% | 34-70% | 3 of 32 |
+| second batch (`p3s-all`, half racing) | 52-70% | 18-28% | 12 of 32 |
+| grass starts, half racing (`p3g-h`) | 58-72% | 10-42% | 7 of 32 |
+| **grass starts, a quarter racing (`p3g-q`)** | **64-84%** | **26-48%** | 7 of 32 |
+
+* **Grass starts halve the stops** (12 to 7 of 32): drivers learn to rejoin.
+* **Fewer race episodes keep more of the solo driving**; still below the drivers that never raced.
+* Races (measured from pole and from last, practice races) about the same as the second batch: no loss from
+  racing a quarter of the time instead of half.
+* Next: a longer run (1,000 updates) with grass starts and a quarter racing, to see whether solo driving
+  comes back as the drivers learn races, or keeps sliding.
+
 ### Wall cost 2.0 and 3.0 with damage (18 December 2026)
 
 The same comparison as above (from `base-p2-s11` to `-s14`, 1,000 updates, damage 1) at 2.0 (`p2wall-w20`) and
