@@ -45,7 +45,12 @@ function makeCharts(evalKeys) {
   charts.eval = new LineChart($('evalChart'), {title: 'Timed run: share of a lap covered', xName: 'Update', xInteger: false, xFmt: v => Math.round(v), fmt: v => (100 * v).toFixed(0) + '%', yMin: 0, yMax: 2,
     note: 'Distance before stopping, as a share of the track\'s lap length, from the start line without noise: 100% = one full lap, 200% = both laps of the timed run completed. '
       + 'Smoothed, each point is the median of that timed run and the 8 before it, so one-off spikes and drops are hidden.',
-    series: evalKeys.slice(0, 4).map((k, i) => ({key: k, name: trackName(k), color: SLOTS[i]})), empty: 'Appears at the first timed run'});
+    series: trackSeries(evalKeys), empty: 'Appears at the first timed run'});
+  charts.lap = new LineChart($('lapChart'), {title: 'Timed run: first lap, seconds slower than this run\'s best', xName: 'Update', xInteger: false, xFmt: v => Math.round(v),
+    fmt: v => '+' + v.toFixed(1) + ' s', yMin: 0, yMax: 30,
+    note: 'Once a driver completes laps, whether it still gets faster: each track\'s first lap from the standing start, minus the fastest first lap of this run on that track (in the legend). '
+      + 'Falling: still improving; flat near 0: a plateau. Timed runs without a lap are skipped; laps more than 30 s slower are drawn at the top edge.',
+    series: trackSeries(evalKeys), empty: 'Appears at the first completed lap'});
   charts.ep = new LineChart($('epChart'), {title: 'Practice: distance per episode', xName: 'Update', fmt: v => v.toFixed(0) + ' m', yMin: 0,
     note: 'Average over the episodes that ended in this update (with exploration noise, from random points).', series: [{key: 'dist', name: 'Distance', color: SLOTS[0]}]});
   charts.stuck = new LineChart($('stuckChart'), {title: 'Practice: episodes that ended stuck or crashed', xName: 'Update', fmt: v => v.toFixed(0) + '%', yMin: 0, yMax: 100,
@@ -54,6 +59,9 @@ function makeCharts(evalKeys) {
     note: 'Standard deviation of the random variation added to steering and pedal while practising.',
     series: [{key: 's0', name: 'Steering', color: SLOTS[0]}, {key: 's1', name: 'Pedal', color: SLOTS[1]}]});
 }
+
+// one series per timed track: the 4 chart colours, then the same colours dashed
+const trackSeries = keys => keys.map((k, i) => ({key: k, name: trackName(k), color: SLOTS[i % SLOTS.length], dash: i >= SLOTS.length}));
 
 const trackName = key => {
   const [kind, id] = key.split(':');
@@ -106,6 +114,12 @@ async function refresh() {
     return [t.key, t.laps.length ? t.laps.length : t.dist * 1000 / L];
   })]));
   charts.eval.update($('smoothEval').checked ? trailingMedian(lapsCovered, keys, 9) : lapsCovered);
+  // first lap of each timed run against the run's fastest first lap on that track
+  const best = Object.fromEntries(keys.map(k => [k, Math.min(...p.evals.map(e => e.tracks.find(t => t.key === k)?.laps[0] ?? Infinity))]));
+  const lapGap = p.evals.map(e => Object.fromEntries([['x', e.it], ...e.tracks.filter(t => t.laps.length).map(t => [t.key, t.laps[0] - best[t.key]])]));
+  charts.lap.series.forEach(s => { s.name = trackName(s.key) + (Number.isFinite(best[s.key]) ? ` (best ${fmtLap(best[s.key])})` : ''); });
+  charts.lap.renderLegend();
+  charts.lap.update($('smoothEval').checked ? trailingMedian(lapGap, keys, 9) : lapGap);
   charts.ep.update(p.its.map(r => ({x: r.it, dist: r.dist})));
   charts.stuck.update(p.its.map(r => ({x: r.it, stuck: r.stuck})));
   charts.std.update(p.its.map(r => ({x: r.it, s0: r.s0, s1: r.s1})));
