@@ -18,7 +18,9 @@ export function teamsConfig(over = {}) {
   return {
     teams: 10,
     envs: 32, steps: 256,                 // per team and round: 32 cars x 256 decisions = 8192 decisions
-    ppo: {...PPO_DEFAULTS, hidden: [32, 32], epochs: 3, gamma: 0.99},
+    // learning settings from the settings search of 18 December 2026 (set c04, docs/status.md): a higher
+    // floor on the exploration noise and a small entropy bonus keep drivers exploring
+    ppo: {...PPO_DEFAULTS, hidden: [32, 32], epochs: 3, lr: 4.33e-4, entCoef: 4.76e-4, logStdMin: -1.74, gamma: 0.98, targetKL: 0.037},
     env: {...ENV_DEFAULTS, repeat: 2, stuckTimeout: 6, wallCost: 0.3, idleCost: 0.05, stuckCost: 5, startLineShare: 0.25, rollingShare: 0.6, cornerShare: 0.4},
     evalLaps: 2, evalCap: 300,
     seed: 1, poolChoice: 'all',

@@ -79,12 +79,15 @@ Proximal policy optimisation, in plain JavaScript with no libraries
   100 m) when the episode ends because the car got stuck or crashed out. Nothing else: no target
   speed, no reference driver.
 * **Learning:** a second network, the **critic** (same shape, one output), learns how much reward
-  to expect from each situation over the next few seconds (discount 0.99 per decision, about 10 s).
+  to expect from each situation over the next few seconds (discount 0.98 per decision, about 5 s).
   For every decision, the advantage is how much better things went than the critic expected
   (generalised advantage estimation, λ 0.95). The policy is then nudged to make decisions with a
   positive advantage more likely, 3 passes over the round's data in minibatches of 256, with
   the change per step clipped (ratio 0.8-1.2) and stopped early if the policy moves too far (KL
-  above 0.03). Adam optimiser, learning rate 0.0003, gradients clipped to norm 0.5.
+  above 0.037). Adam optimiser, learning rate 0.000433, gradients clipped to norm 0.5. To keep
+  exploring, the randomness of each action never falls below a standard deviation of 0.18
+  (log −1.74) and a small entropy bonus (0.000476) favours more of it. These settings come from the
+  settings search of 18 December 2026 ([status.md](status.md)); runs started before keep their own.
 * **Timed run** ([`rollout.js`](../web/js/rl/rollout.js)): then the driver is timed without noise,
   alone from the real start line of the round's track, for up to 2 laps (300 s at most). Its
   distance before it stops, and its lap times, are recorded. Each round times on the next track

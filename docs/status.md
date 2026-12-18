@@ -11,7 +11,8 @@ of every file, [training.md](training.md) for how training works, [physics.md](p
 
 **In the app (`main`):** variable-width generated tracks with street run-off, the real circuits with
 OSM sides and TUM widths and corrected start lines, corner starts (0.4 of the episodes not on the start
-line, corners tighter than 15 m), wall cost 0.3, 32-32 networks.
+line, corners tighter than 15 m), wall cost 0.3, 32-32 networks. On `experiments` until merged: the
+learning settings found by the settings search (set c04, below).
 
 **What the experiments established** (sections below):
 
@@ -23,6 +24,7 @@ line, corners tighter than 15 m), wall cost 0.3, 32-32 networks.
 | More corners in the corner starts (20 m bar, speed drop)? | No: practice is spread thinner and Monaco loses; the Bus Stop is not fixed |
 | Free walls early (ramp) or a lower wall cost? | No: drivers keep a wall-bouncing style; the reward is not what stops them |
 | Bigger networks? | No: 64-64 is worse at twice the cost; 32-32 is enough (imitation check) |
+| Better learning settings? | Yes: a search found set c04 (more exploration); at 1,500 updates it laps 68% of timed runs against 46%, better on all 4 seeds and every track, and faster |
 | Are the inputs enough for a clean lap? | Yes: a 32-32 copy of the test driver lapped Monaco and Spa cleanly, though not reliably |
 | Does longer training help? | Yes: by 3,000 updates 4 of 5 drivers lap Monaco reliably, and laps are 10–16 s faster (median first lap, Monaco 100 → 89 s); lap times flatten around 2,000 |
 | Mirrored and reversed circuits? | About as good overall as generated tracks; less wall contact and every seed gets round Monaco sometimes. No clear winner |
@@ -391,12 +393,50 @@ least one lap (timed runs 41–60, 100 per track) and their median wall impact:
 * Spa is the odd one: 79 and 76 with A and B, but 53 with both (19, 3, 4, 10, 17 per seed), most
   likely seed noise.
 
+## Settings search (18 December 2026, `experiments` branch)
+
+`experiments/tune.mjs` draws random learning settings and trains each from scratch with a few seeds
+(each seed with its own random car setup, as the app's teams). Training pool: every track but Zandvoort
+and Silverstone, held out. Timed tracks: Zandvoort, Silverstone, Monaco, Spa and `gen:1010` (outside the
+pool). Score: share of the timed runs in the second half of training with at least one lap. Searched:
+`lr` 1e-4–1e-3, `entCoef` 0 or 1e-4–1e-2, `logStdMin` −3 to −1 (floor on the exploration noise),
+`gamma` 0.98–0.995, `targetKL` 0.01–0.05. Tables: `experiments/logs/tune-r1.md`, `-r2.md`, `-r3.md`.
+
+| Round | Sets x seeds, updates | Result |
+|---|---|---|
+| 1 | 16 x 2, 400 (36 min) | the current settings 13th of 16 (40%); best c04 70%, c01 61%, c08 61%. 6 of the top 8 have `logStdMin` −1.1 to −1.8; all 4 sets with `entCoef` above 1e-3 in the bottom half |
+| 2 | 4 x 4 new seeds, 600 (27 min) | no clear winner: c01 56%, c04 52%, base 47%, c08 47%, seeds overlapping. c04 the fastest (Spa about 10 s quicker than base), base never laps Monaco with 2 of 4 seeds |
+| 3 | c04 and base x 4 new seeds, 1,500 (32 min) | **c04 68%, base 46%**; c04 better with every seed (73/58/61/78 against 63/36/27/56) and on every track, faster on most |
+
+Final check, laps in the timed runs after update 750 (* never trained on):
+
+| Set | Zandvoort* | Silverstone* | Monaco | Spa | `gen:1010`* | Median first lap, Zandvoort / `gen:1010` |
+|---|---|---|---|---|---|---|
+| c04 | 70% | 36% | 66% | 74% | 93% | 94–100 s / 91–96 s |
+| base | 61% | 27% | 50% | 42% | 49% | 103–113 s / 97–106 s |
+
+* **c04 is now the default** (`teamsConfig()`): `lr` 4.33e-4, `entCoef` 4.76e-4, `logStdMin` −1.74,
+  `gamma` 0.98, `targetKL` 0.037. Its advantage shows with longer training (a draw at 600 updates in
+  round 2, clear at 1,500), which is how the app trains. Runs saved before keep their own settings.
+* **Picking the best of many flatters it:** round 1's leaders lost most of their lead with new seeds in
+  round 2. Only round 3, on seeds no earlier round used, is the honest comparison.
+* **One seed per set still never laps Monaco**, so more exploration narrows the seed problem without
+  solving it.
+* **A driver is tied to its car setup:** drivers that lap with the setup they trained with often stop
+  early with another (c04 seed 1: Spa 2 laps with its own setup, stops at 6.6 km with the default one).
+  Each seed also gets a different car, so part of the spread between seeds comes from the car.
+* The settings were tuned for 32-32 networks and the current reward; retune after changing either.
+
 ## Running experiments in parallel on this computer
 
 AMD Ryzen 7 2700X: 8 cores, 16 threads, 15 GB. Median time per update of a 32-32 run: 1.0–1.1 s
 with up to 8 runs at once, 2.0–2.1 s with 15. The second thread of a core adds almost nothing
 (7.3 updates a second in total with 8 runs, 7.1 with 15), so run at most 8 at once and queue the
 rest. A run uses about 160 MB.
+
+Since the batched learning update (18 December, bit-for-bit the same results), an update takes 0.48 s
+instead of about 0.8 s alone, and a whole round (driving and learning) about 0.8 s instead of 1.0 s:
+runs are about 1.25 times faster. The update is now 57% of a round, physics and inputs 29%.
 
 ## Planned stages of training
 
@@ -431,8 +471,9 @@ In order of priority:
 1. **Make results trustworthy before tuning more.** Compare variants with more seeds (8–10) or longer
    runs (1,500 updates), on a fixed set of timed tracks including held-out circuits. Otherwise most
    differences we measure are seed noise.
-2. **Seeds that lock in a bad habit.** The biggest effect everywhere. Ideas to test: keep more
-   exploration (a higher floor on the exploration noise, or an entropy bonus), or practice starts
+2. **Seeds that lock in a bad habit.** The biggest effect everywhere. More exploration (the c04
+   settings: a higher floor on the exploration noise and a small entropy bonus) narrowed it but one
+   seed in four still never laps Monaco. Next idea to test: practice starts
    aimed at the places where that driver itself stops (from its timed runs), so each driver practises
    its own failure points instead of a fixed list of corners.
 3. **Sliding and near-wall starts.** Practice starts never begin sliding, rotating, above the speed
