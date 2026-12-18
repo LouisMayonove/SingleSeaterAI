@@ -16,7 +16,7 @@ function widthSummary(sources) {
   const total = kinds.reduce((a, k) => a + share[k], 0) || 1;
   const pct = kinds.map(k => ({k, exact: 100 * share[k] / total})).map(o => ({...o, v: Math.floor(o.exact)}));
   for (const o of [...pct].sort((a, b) => (b.exact - b.v) - (a.exact - a.v)).slice(0, 100 - pct.reduce((a, o) => a + o.v, 0))) o.v++;   // largest remainders
-  return pct.filter(o => o.v > 0).map(o => `${o.v}% ${o.k}`).join(' · ');
+  return pct.filter(o => o.v > 0).map(o => `${o.v}%\u00a0${o.k}`).join(' · ');      // wraps between the parts, not inside one
 }
 
 function stats(tr) {
@@ -95,10 +95,12 @@ export function init(root, ctx) {
       ['In training rotation', ctx.trainer.pool.includes(key) ? 'Yes' : 'No']];
     const widthSources = meta?.tum?.widthSources ?? meta?.widthSources;
     if (widthSources) kv.push(['Track width data', widthSummary(widthSources)]);
-    if (meta?.runoffSources) kv.push(['Run-off data', `barriers from OSM on ${meta.runoffSources.barriers} of the lap, surfaces on ${meta.runoffSources.surfaces}; estimated elsewhere`]);
-    if (meta?.startSource) kv.push(['Start line', meta.startSource === 'pit straight' ? 'estimated: beside the pits' : meta.startSource]);
+    // the same short form for every circuit: how much of the lap the map data covers (the rest is estimated)
+    if (meta?.runoffSources) kv.push(['Barriers mapped', `${parseFloat(meta.runoffSources.barriers)}% of the lap`],
+      ['Run-off mapped', `${parseFloat(meta.runoffSources.surfaces)}% of the lap`]);
+    if (meta?.startSource) kv.push(['Start line', meta.startSource === 'pit straight' ? 'Estimated, by the pits' : 'Mapped']);
     const esc = v => String(v).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
-    q('.kv').innerHTML = kv.map(([k, v]) => `<div><span>${esc(k)}</span><b class="${String(v).length > 24 ? 'long' : v === 'Yes' ? 'yes' : ''}">${esc(v)}</b></div>`).join('');
+    q('.kv').innerHTML = kv.map(([k, v]) => `<div><span>${esc(k)}</span><b class="${String(v).length > 30 ? 'long' : v === 'Yes' ? 'yes' : ''}">${esc(v)}</b></div>`).join('');
     const step = Math.max(1, Math.round(tr.n / 400));
     const rows = [];
     for (let i = 0; i < tr.n; i += step) rows.push({x: tr.cum[i] / 1000, v: s.prof[i] * 3.6, w: 2 * tr.hw[i]});
