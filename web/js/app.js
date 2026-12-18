@@ -94,7 +94,8 @@ async function trainLoop() {
   log(`Training started on ${pool.size} thread${pool.size > 1 ? 's' : ''}.`);
   while (running) {
     const jobs = trainer.jobs(), t0 = performance.now(), round = trainer.round;
-    const what = `Practise, learn, then timed run on ${trackName(trainer.trackFor(round))}`;
+    const ph = trainer.phase(round);
+    const what = `Pre-season phase ${ph.phase}${ph.phase === 2 ? ` (damage ${Math.round(100 * ph.damage)}%)` : ''}: practise, learn, then timed run on ${trackName(trainer.trackFor(round))}`;
     ui.roundNum.textContent = round;
     setProgress(0, jobs.length, what);
     let results;
@@ -195,15 +196,16 @@ const ctx = {get trainer() { return trainer; }, get circuits() { return circuits
 
 function newShow() {
   const n = trainer.teams.length, key = trainer.trackFor(Math.max(0, trainer.round - 1)), tr = getTrack(key), cfg = trainer.cfg;
+  const ph = trainer.phase(Math.max(0, trainer.round - 1));          // the timed run had that round's damage
   const rc = raceConfig({mode: 'laps', nLaps: cfg.evalLaps, timeLimit: cfg.evalCap, collisions: false, dirtyAir: false, tyreWear: 0, fuelKg: 0,
-    pitstops: false, damageScale: 0, stuckTimeout: cfg.env.stuckTimeout});
+    pitstops: false, damageScale: ph.damage, stuckTimeout: cfg.env.stuckTimeout});
   const race = new Race(tr, n, 1, rc, {genes: trainer.teams.map(t => t.genes), seed: 1, names: trainer.teams.map(t => teamName(t.id)), timing: true});
   Object.assign(show, {race, key, round: trainer.round, teams: trainer.teams.map(t => t.id), ppos: trainer.teams.map(t => t.ppo),
     obs: new Float32Array(n * OBS_SIZE), out: new Float32Array(N_ACT * n), repeat: cfg.env.repeat || 1, tick: 0, prev: null, acc: 0, doneAt: 0});
   ui.view.setTrack(tr);
   ui.showTitle.textContent = trackName(key);
   ui.showSub.textContent = trainer.round === 0 ? 'Untrained drivers, one per team · alone on track, no exploration noise'
-    : `Every team's driver after round ${trainer.round - 1} · ${cfg.evalLaps} laps from the start line, alone, no noise`;
+    : `Every team's driver after round ${trainer.round - 1} · ${cfg.evalLaps} laps from the start line, alone, no noise${ph.damage ? ` · damage ${Math.round(100 * ph.damage)}%` : ''}`;
   ui.towerFoot.textContent = `Click a row to follow that car. A car with no progress for ${cfg.env.stuckTimeout} s is stopped: the distance it reached is its score.`;
 }
 

@@ -153,5 +153,23 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
     `${(bytes / 1024 / 3).toFixed(0)} KB of numbers per team`);
 }
 
+// 15. the pre-season: phase 1 without damage, then damage and the wall cost ramp up together, and the
+// round's jobs and timed runs carry them; runs saved before it existed get its default settings
+{
+  const {TeamTrainer, teamsConfig, phaseAt, runTeamJob} = await load('rl/teams.js');
+  const cfg = teamsConfig({teams: 2, envs: 4, steps: 32, seed: 6, evalCap: 20, preseason: {damageFrom: 1, rampRounds: 2, damage: 1, wallCost: 1}});
+  const p = [0, 1, 2, 3, 9].map(r => phaseAt(cfg, r));
+  const ramps = p[0].phase === 1 && p[0].damage === 0 && p[0].wallCost === 0.3 && p[1].phase === 2 && p[1].damage === 0
+    && p[2].damage === 0.5 && Math.abs(p[2].wallCost - 0.65) < 1e-9 && p[3].damage === 1 && p[3].wallCost === 1 && p[4].damage === 1;
+  const tt = new TeamTrainer(cfg, ['real:monza']);
+  for (let r = 0; r < 3; r++) tt.complete(tt.jobs().map(j => runTeamJob(structuredClone(j), T.getTrack)), 1);
+  const j = tt.jobs()[0], carried = j.cfg.env.damage === 1 && j.cfg.env.wallCost === 1 && j.cfg.evalDamage === 1;
+  const recorded = tt.history.map(h => `${h.phase}:${h.damage}`).join(' ') === '1:0 2:0 2:0.5' && tt.history.every(h => h.teams.every(r => typeof r.dnf === 'boolean'));
+  const old = tt.state(); delete old.cfg.preseason;
+  const back = TeamTrainer.fromState(old), defaults = back.cfg.preseason?.damageFrom === teamsConfig().preseason.damageFrom;
+  check('pre-season: damage and wall cost ramp up in phase 2, reach the jobs and timed runs, old runs get the default',
+    ramps && carried && recorded && defaults, `phase 2 from round ${teamsConfig().preseason.damageFrom}`);
+}
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
 process.exit(failed ? 1 : 0);

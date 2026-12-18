@@ -524,7 +524,7 @@ What exists, and what is missing:
 | Part | Exists | Missing |
 |---|---|---|
 | Pre-season phase 1 | the app's training: 10 teams, own setups, all tracks; mirrored and reversed circuits in experiments | variations in the app's pool; when to move on to phase 2 |
-| Pre-season phase 2 | damage and tyre wear in the simulation (`ENV_DEFAULTS.damage`, `tyreWear`, off in training); inputs for tyres and damage | switching them on gradually; longer episodes and horizon for tyre wear (stage 3 below) |
+| Pre-season phase 2 | **in the app (18 December)**: from round 1,500 (`teamsConfig().preseason`), damage rises from none to a race's over 200 rounds and the wall cost with it from 0.3 to 1.0; timed runs use the round's damage; the round's phase and damage are in the history; tyre wear in the simulation, inputs for tyres and damage | tyre wear switched on, with longer episodes and horizon (stage 3 below); the Train tab showing the phase beyond its progress line |
 | Pre-season phase 3 | `race.js` runs many cars with collisions, dirty air, slipstream; grids | training with several cars at once: today each team trains alone in its own worker, so practice races need all the teams' networks in one simulation (or copies of rivals); scattered starts; the rivals inputs filled |
 | Practice | PPO training on one track works (early Monza-only experiments); collisions in `race.js` | the same multi-car training as phase 3, on one track, from the base network; how many updates it needs and how much it gains (to measure) |
 | Qualifying | the timed run: alone, no noise, lap times | best of a few laps per team, grid order from it |
