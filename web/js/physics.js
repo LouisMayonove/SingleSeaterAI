@@ -67,12 +67,33 @@ export function aero(c, i) {
   return [clf, clr, cda];
 }
 
+// Small pure formulas, used by the simulation below and drawn by the Physics tab (so it shows what the
+// simulation does):
+// grip multiplier from tyre wear (0 new .. 1 worn out)
+export const wearGrip = wear => 1 - 0.12 * wear - 1.5 * Math.max(wear - 0.7, 0) ** 2;
+// grip multiplier from tyre temperature (deg C) for a compound (COMPOUNDS entry): 1 at its best temperature, 0.8 at worst
+export const tempGrip = (temp, cmp) => Math.min(1, Math.max(0.8, 1 - 7e-5 * (temp - cmp.tOpt) ** 2));
+// dirty air and slipstream from one car ahead, `gap` m behind its tail and `lat` m to the side: the share of
+// downforce lost (down) and of drag removed (slip); several cars ahead combine as 1 - product of (1 - each)
+export function wakeOf(gap, lat = 0) {
+  const width = 1.8 + 0.03 * gap, latf = Math.exp(-((lat / width) ** 2));
+  return {down: latf * Math.exp(-gap / 45), slip: latf * Math.exp(-gap / 22)};
+}
+// damage from one hit at impact speed sev (m/s) with damage scale `scale`, before capping at 1: wing (on the
+// nose, or a front wheel above 6 m/s), floor (body), suspension (a wheel), chassis (any hit), and the
+// chance of a puncture (a wheel). Suspension or chassis reaching 1 retires the car.
+export function damageFromHit(sev, scale = 1) {
+  const eff = Math.max(sev - 2.5, 0) * scale;
+  return {wing: eff / 9, floor: eff / 16, susp: Math.max(sev - 6, 0) * scale / 12,
+    chassis: (Math.max(sev - 3, 0) / 20) ** 2 * scale, punctureChance: Math.min(0.85, Math.max(0, (sev - 2) / 7)) * scale};
+}
+
 // Tyre grip multiplier for one axle (compound x wear x temperature x damage x camber).
 export function gripFactor(c, i, axle) {
   const cmp = COMPOUNDS[c.compound[i]];
   const wear = axle ? c.wearR[i] : c.wearF[i], temp = axle ? c.tempR[i] : c.tempF[i];
-  const wearF = 1 - 0.12 * wear - 1.5 * Math.max(wear - 0.7, 0) ** 2;
-  const tempF = Math.min(1, Math.max(0.8, 1 - 7e-5 * (temp - cmp.tOpt) ** 2));
+  const wearF = wearGrip(wear);
+  const tempF = tempGrip(temp, cmp);
   const punct = 1 - 0.6 * (axle ? c.punctR[i] : c.punctF[i]);
   return cmp.grip * wearF * tempF * punct * (1 - 0.3 * c.dmgSusp[i]) * (1 + 0.03 * c.camber[i]);
 }
@@ -198,22 +219,22 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
 // caused meaningful damage (used by the stewards to size penalties).
 export function applyDamage(c, i, sev, lx, ly, scale, rng, punctures = true) {
   if (scale <= 0) return false;
-  const eff = Math.max(sev - 2.5, 0) * scale;
+  const dmg = damageFromHit(sev, scale);
   const side = Math.abs(ly) > 0.5, nose = lx >= 2.3;
   const frontWheel = lx > 0.8 && lx < 2.3 && side, rearWheel = lx < -1.0 && side;
   const body = !(nose || frontWheel || rearWheel);
   const before = [c.dmgWing[i], c.punctF[i] + c.punctR[i], c.dmgSusp[i], c.dnf[i]];
-  if (nose || (frontWheel && sev > 6)) c.dmgWing[i] = Math.min(1, c.dmgWing[i] + eff / 9);
-  if (body) c.dmgFloor[i] = Math.min(1, c.dmgFloor[i] + eff / 16);
+  if (nose || (frontWheel && sev > 6)) c.dmgWing[i] = Math.min(1, c.dmgWing[i] + dmg.wing);
+  if (body) c.dmgFloor[i] = Math.min(1, c.dmgFloor[i] + dmg.floor);
   if (frontWheel || rearWheel) {
-    const s = Math.max(sev - 6, 0) * scale / 12;
+    const s = dmg.susp;
     c.dmgSusp[i] = Math.min(1, c.dmgSusp[i] + s);
     if (frontWheel) c.steerPull[i] = Math.max(-0.06, Math.min(0.06, c.steerPull[i] + s * (rng.random() < 0.5 ? -0.03 : 0.03)));
-    if (punctures && rng.random() < Math.min(0.85, Math.max(0, (sev - 2) / 7)) * scale) {
+    if (punctures && rng.random() < dmg.punctureChance) {
       if (frontWheel) c.punctF[i] = 1; else c.punctR[i] = 1;
     }
   }
-  c.dmgChassis[i] += (Math.max(sev - 3, 0) / 20) ** 2 * scale;
+  c.dmgChassis[i] += dmg.chassis;
   if (c.dmgSusp[i] >= 1 || c.dmgChassis[i] >= 1) { c.dnf[i] = 1; c.active[i] = 0; }
   return (c.dmgWing[i] - before[0] > 0.15) || (c.punctF[i] + c.punctR[i] > before[1])
     || (c.dmgSusp[i] - before[2] > 0.15) || (c.dnf[i] && !before[3]);
@@ -339,10 +360,9 @@ export function wake(c, K) {
           const dx = c.x[f] - c.x[l], dy = c.y[f] - c.y[l];
           const dist = -(dx * hx + dy * hy) - HALF_LEN;
           if (dist <= 0 || dist >= 160) continue;
-          const lat = -dx * hy + dy * hx, width = 1.8 + 0.03 * dist;
-          const latf = Math.exp(-((lat / width) ** 2));
-          pw *= 1 - latf * Math.exp(-dist / 45);
-          ps *= 1 - latf * Math.exp(-dist / 22);
+          const w = wakeOf(dist, -dx * hy + dy * hx);
+          pw *= 1 - w.down;
+          ps *= 1 - w.slip;
         }
       }
       c.wake[f] = 1 - pw; c.slip[f] = 1 - ps;
