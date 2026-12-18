@@ -81,6 +81,9 @@ node experiments/ppo-drive.mjs '{"name":"my-run","tracks":["all"],"evalTracks":[
   settings) to compare variants.
 * Watch runs live in the viewer (`/experiments/viewer.html`): charts, latest timed run, and a
   replay of the latest driver with an overlay of what it sees.
+* A stopped run carries on from its last timed run with `'{"name":"my-run","resume":true}'`; add
+  `"iterations"` to extend a finished one. Settings searches: `experiments/tune.mjs` (random settings,
+  a few seeds each, ranked table in `experiments/logs/tune-<name>.md`); it resumes its own stopped runs.
 * `node experiments/runoff-test.mjs <run name>` drives a saved driver (no training) on the
   generated tracks rebuilt narrower and with less run-off. Log: `experiments/logs/runoff-test.log`.
 
