@@ -431,6 +431,24 @@ Final check, laps in the timed runs after update 750 (* never trained on):
   now trains on the whole pool and times Zandvoort, Silverstone, Monaco, Spa and `gen:1008`. Comparisons
   still use several paired seeds: the spread between seeds remains the main source of noise.
 
+## Damage, first small test (18 December 2026, `experiments` branch)
+
+Pre-season phase 2, first look. Base drivers: `base-p1-s11` and `-s12` in `experiments/checkpoints` (frozen
+copies of the c04 drivers of `tune-own1`, 1,500 updates; runs started from them with `"init"` only read
+them). Each continued 400 updates on every track, with damage rising from 0 to a race's over the first 200
+(`p2-dmg`) or without damage (`p2-ctrl`). Timed runs with a race's damage, updates 201-400 (20 per track):
+
+| | At least one lap | Retired (race-ending damage) | Per seed, lap / retired |
+|---|---|---|---|
+| without damage (`p2-ctrl`) | 34% and 18% | 60% and 78% | Monaco never lapped by either |
+| with damage (`p2-dmg`) | 66% and 58% | 48% and 58% | Spa 100% / 10% (seed 11); Monaco 70-90% |
+
+* **Drivers trained without damage mostly retire** once damage is on: they bounce off walls.
+* **200 updates with damage roughly double the laps**, but most timed runs still end in retirement, often
+  in the second lap. `gen:1008` (narrow) ends in retirement every time for all four.
+* Lap times do not change. Practice episodes end more often (stuck or crashed 18% against 9%).
+* Two seeds and 400 updates: a first look, not a result.
+
 ## Running experiments in parallel on this computer
 
 AMD Ryzen 7 2700X: 8 cores, 16 threads, 15 GB. Median time per update of a 32-32 run: 1.0–1.1 s
