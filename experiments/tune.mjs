@@ -29,8 +29,10 @@ T.setCircuits(T.withTum(readJson(path.join(ROOT, 'web', 'tracks', 'circuits.json
 
 const args = {
   name: 'r1', configs: 16, seeds: [1, 2], iterations: 400, evalEvery: 10, parallel: 8, searchSeed: 1,
-  heldOut: ['real:zandvoort', 'real:silverstone'],        // never trained on: they measure circuits the driver has not seen
-  evalTracks: ['real:zandvoort', 'real:silverstone', 'real:monaco', 'real:spa', 'gen:1010'],   // gen:1010 is outside the pool too
+  // Drivers train on every track of the pool, as the app's teams do: knowing the track is part of driving it
+  // fast, so held-out tracks are not the measure (list some in heldOut to measure tracks never seen).
+  heldOut: [],
+  evalTracks: ['real:zandvoort', 'real:silverstone', 'real:monaco', 'real:spa', 'gen:1008'],
   ...JSON.parse(process.argv[2] || '{}'),
 };
 const tracks = T.defaultPool().filter(k => !args.heldOut.includes(k));
@@ -111,7 +113,7 @@ const short = k => k.replace('real:', '');
 const md = [
   `# Settings search ${args.name} (${new Date().toISOString().slice(0, 16).replace('T', ' ')})`, '',
   `${configs.length} sets x seeds ${args.seeds.join(', ')}, ${args.iterations} updates, random car setup per seed, ${((Date.now() - t0) / 60000).toFixed(0)} min.`,
-  `Trained on the pool without ${args.heldOut.map(short).join(' and ')} (held out). Timed tracks: ${args.evalTracks.map(short).join(', ')}.`,
+  `Trained on ${args.heldOut.length ? `the pool without ${args.heldOut.map(short).join(' and ')} (held out)` : 'the whole pool'}. Timed tracks: ${args.evalTracks.map(short).join(', ')}.`,
   `Score: share of the timed runs after update ${args.iterations / 2} with at least one lap, mean over tracks and seeds; tie-break: share of the first lap driven.`, '',
   `| Rank | Set | Laps | Lap share | ${args.evalTracks.map(short).join(' | ')} | Per seed | ${keys.join(' | ')} | Other |`,
   `|${'---|'.repeat(6 + args.evalTracks.length + keys.length)}`,

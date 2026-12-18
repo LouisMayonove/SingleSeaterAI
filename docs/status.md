@@ -426,6 +426,10 @@ Final check, laps in the timed runs after update 750 (* never trained on):
   early with another (c04 seed 1: Spa 2 laps with its own setup, stops at 6.6 km with the default one).
   Each seed also gets a different car, so part of the spread between seeds comes from the car.
 * The settings were tuned for 32-32 networks and the current reward; retune after changing either.
+* **Decision (18 December): no more held-out tracks.** Knowing the track is a large part of driving it
+  fast, for people too, so drivers train on every track of the pool, as the app's teams do. `tune.mjs`
+  now trains on the whole pool and times Zandvoort, Silverstone, Monaco, Spa and `gen:1008`. Comparisons
+  still use several paired seeds: the spread between seeds remains the main source of noise.
 
 ## Running experiments in parallel on this computer
 
