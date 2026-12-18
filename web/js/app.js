@@ -311,7 +311,7 @@ function drawBoard(order) {
     else if (halted) gap = `<span class="chip" title="No progress for ${r.cfg.stuckTimeout} s: standing still, too slow or going backwards. Its score is the distance it reached.">Stopped</span> ${fmtKm(r.progress[i])}`;
     else if (c.dnf[i]) gap = '<span class="chip">Out</span>';
     else if (i === ref) gap = fmtKm(r.progress[i]);
-    else gap = `−${((r.progress[ref] - r.progress[i]) / 1000).toFixed(2)}`;
+    else { const g = ((r.progress[ref] - r.progress[i]) / 1000).toFixed(2); gap = g === '0.00' ? '0.00' : `−${g}`; }   // no sign on a gap that rounds to nothing
     const lap = Number.isFinite(r.bestLap[i]) ? fmtLap(r.bestLap[i]) : '';
     return `<tr data-i="${i}" class="${i === show.focus ? 'focus' : ''}${out ? ' out' : ''}${i === ref ? ' lead' : ''}">
       <td class="p num">${k + 1}</td><td class="code"><span class="tbar" style="background:${teamColor(show.teams[i])}${out ? ';opacity:.4' : ''}"></span>${esc(r.names[i])}</td>

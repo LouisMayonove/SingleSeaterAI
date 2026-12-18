@@ -200,7 +200,7 @@ details.how p + p { margin-top: 6px; }
 .status-text { flex: 1 1 420px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .status-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 /* pre-season phase stepper: done phases dim, the current one lit, later ones outlined */
-.phases { display: flex; gap: 2px; margin: 0 0 0 auto; padding: 0; list-style: none; }
+.phases { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .phases li { display: flex; align-items: baseline; gap: 6px; padding: 3px 9px; background: #1a1a20; color: var(--label); font: 600 11.5px var(--display); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .phases li:first-child { border-radius: 2px 0 0 2px; }
 .phases li:last-child { border-radius: 0 2px 2px 0; }
@@ -418,37 +418,62 @@ footer p { margin: 4px 0; }
 
 /* ---------------------------------------------------------------- narrower screens */
 /* ---------------------------------------------------------------- welcome (first visit) */
-.welcome { max-width: 1080px; width: 100%; margin: 0 auto; }
-.welcome .page-head p { font-size: 15.5px; max-width: 68ch; }
-.wl-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
-.wl-facts .card { padding: 14px 16px; display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 2px var(--s3); }
-.wl-facts .num { font: 800 30px/1 var(--display); font-stretch: 85%; }
-.wl-facts p { grid-column: 1 / -1; color: var(--text-3); font-size: 13px; margin-top: 6px; }
-.wl-season { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s5); }
-.wl-block h3 { color: var(--text-2); }
-.wl-sub { color: var(--text-3); font-size: 13px; margin: 4px 0 10px; }
-.wl-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.wl-steps li { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 2px var(--s3); padding: 9px 12px 9px 14px; background: var(--surface-raised); border-left: 3px solid var(--line-strong); border-radius: 2px; }
-.wl-steps li b { font: 700 14px var(--display); font-stretch: 85%; letter-spacing: .06em; text-transform: uppercase; }
-.wl-steps li span { grid-column: 1; color: var(--text-3); font-size: 13px; }
-.wl-steps li .chip { grid-column: 2; grid-row: 1; align-self: start; font-style: normal; }
-.wl-steps li .chip.ok { background: #0f2a18; color: var(--green); }
-.wl-steps li:has(.chip:not(.ok)) { opacity: .7; }
-.wl-steps li.here { border-left-color: var(--yellow); }
-.wl-steps li.here b::after { content: " · your run is here"; color: var(--yellow); font-weight: 600; }
-.wl-round { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); counter-reset: none; }
-.wl-round li { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-content: start; }
-.wl-round .num { grid-row: span 2; display: grid; place-items: center; width: 30px; height: 30px; background: var(--red); color: #fff; font: 800 16px var(--display); transform: skewX(-8deg); }
+.welcome { max-width: 1200px; width: 100%; margin: 0 auto; gap: var(--s5); }
+/* hero: the words on the left, a real circuit drawn by the app on the right */
+.wl-hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--s6); align-items: center; min-height: min(560px, calc(100vh - 120px)); }
+.wl-intro { display: flex; flex-direction: column; gap: var(--s3); }
+.wl-intro h1 { font: 800 clamp(34px, 4vw, 48px)/1 var(--display); font-stretch: 85%; letter-spacing: .01em; text-transform: uppercase; }
+.wl-intro p { color: var(--text-2); font-size: 16px; max-width: 46ch; }
+.wl-actions { display: flex; flex-wrap: wrap; gap: var(--s3); margin-top: var(--s3); }
+.wl-actions .btn-primary { height: 48px; min-width: 200px; font-size: 16px; }
+.wl-actions .btn { height: 48px; }
+.wl-stage { margin: 0; display: flex; flex-direction: column; background: var(--stage); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.wl-stage canvas { display: block; width: 100%; aspect-ratio: 4 / 3; }
+.wl-stage figcaption { padding: 8px 12px; background: var(--head); border-top: 1px solid var(--line);
+  display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; color: var(--text-3); }
+.wl-stage figcaption b { font: 700 13px var(--display); font-stretch: 85%; letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
+/* at a glance: one strip, cells of different widths split by hairlines */
+.wl-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); }
+.wl-facts > div { padding: 16px 20px; display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 4px 12px; }
+.wl-facts > div + div { border-left: 1px solid var(--line); }
+.wl-facts .num { font: 800 32px/1 var(--display); font-stretch: 85%; }
+.wl-facts .big { font: 700 22px/1.1 var(--display); font-stretch: 85%; text-transform: uppercase; letter-spacing: .02em; grid-column: 1 / -1; }
+.wl-facts .wide .label { grid-column: 1 / -1; }
+.wl-facts .txt { grid-column: 1 / -1; color: var(--text-3); font-size: 13px; }
+/* the season, run like a lap: a timing strip of segments, solid where the app has it, dashed where it is coming */
+.wl-legend { display: flex; gap: var(--s4); font-size: 12px; color: var(--text-3); }
+.wl-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.wl-legend i { width: 20px; height: 0; border-top: 3px dashed var(--line-strong); }
+.wl-legend i.on { border-top: 3px solid var(--text-2); }
+.wl-season { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1.1fr repeat(3, 1fr) 1.1fr repeat(3, 1fr); }
+.wl-season li { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 14px 12px 4px 0; border-top: 3px dashed var(--line-strong); }
+.wl-season li.on { border-top: 3px solid var(--text-2); }
+.wl-season li.part { border-top-color: transparent; border-top-style: solid; padding-right: 20px; }
+.wl-season li:nth-child(5) { padding-left: 16px; border-left: 1px solid var(--line); }
+.wl-season b { font: 700 15px var(--display); font-stretch: 85%; letter-spacing: .06em; text-transform: uppercase; }
+.wl-season li:not(.on):not(.part) b { color: var(--text-3); }
+.wl-season span { color: var(--text-3); font-size: 13px; }
+.wl-season .part .label { color: var(--text-2); }
+/* signature: the chequered marker, only for "your run is here" */
+.wl-season li.here { border-top-color: var(--yellow); }
+.wl-season li.here::before { content: ""; position: absolute; top: -9px; left: 0; width: 15px; height: 15px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15'%3E%3Crect width='15' height='15' fill='%23f2f2f4'/%3E%3Cpath d='M0 0h5v5H0zM10 0h5v5h-5zM5 5h5v5H5zM0 10h5v5H0zM10 10h5v5h-5z' fill='%230b0b0d'/%3E%3C/svg%3E"); outline: 1px solid var(--bg); }
+.wl-season .you { color: var(--yellow); font: 600 12px var(--display); font-stretch: 85%; letter-spacing: .08em; text-transform: uppercase; }
+/* a round: three steps joined by arrows, then back to the start */
+.wl-round { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s5); }
+.wl-round li { position: relative; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-content: start; }
+.wl-round li + li::before { content: "→"; position: absolute; left: -18px; top: 2px; color: var(--label); font: 600 16px var(--display); }
+.wl-round .num { grid-row: span 2; display: grid; place-items: center; width: 28px; height: 28px; background: var(--surface-raised); border: 1px solid var(--line-strong); color: var(--text); font: 700 15px var(--display); }
 .wl-round b { font: 700 15px var(--display); font-stretch: 85%; letter-spacing: .06em; text-transform: uppercase; }
 .wl-round span:not(.num) { color: var(--text-3); font-size: 13px; }
-.wl-go { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4) var(--s6); padding: var(--s2) 0 var(--s4); }
-.wl-notes { margin: 0; padding-left: 18px; color: var(--text-3); font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
-.wl-go .btn-primary { height: 48px; min-width: 220px; font-size: 16px; }
+.wl-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4) var(--s6); padding-bottom: var(--s4); }
+.wl-foot ul { margin: 0; padding-left: 18px; color: var(--text-3); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
 
 @media (max-width: 1000px) {
   .cockpit { grid-template-columns: 1fr; }
   .see-wrap { border-right: 0; border-bottom: 1px solid var(--line); }
   .net-wrap { flex: none; height: 520px; }
+  .wl-season { grid-template-columns: 1.1fr repeat(3, 1fr); row-gap: var(--s4); }
+  .wl-season li:nth-child(5) { padding-left: 0; border-left: 0; }
 }
 
 /* ---------------------------------------------------------------- phone */
@@ -456,9 +481,21 @@ footer p { margin: 4px 0; }
   .top { padding: 0 var(--s4); min-height: 52px; }
   .tagline, .top .how, .top .tabs { display: none; }
   .top .how.about { display: inline; margin-left: auto; }
-  .wl-facts, .wl-season, .wl-round { grid-template-columns: minmax(0, 1fr); }
-  .wl-go { flex-direction: column; align-items: stretch; }
-  .wl-go .btn-primary { width: 100%; }
+  .wl-hero { grid-template-columns: minmax(0, 1fr); gap: var(--s4); min-height: 0; }
+  .wl-actions .btn { flex: 1; }
+  .wl-facts { grid-template-columns: 1fr 1fr; }
+  .wl-facts > .wide { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
+  .wl-facts > div { padding: 12px 16px; }
+  .wl-season { grid-template-columns: minmax(0, 1fr); }
+  .wl-season li { border-top: 0; border-left: 3px dashed var(--line-strong); padding: 8px 0 8px 14px; }
+  .wl-season li.on { border-top: 0; border-left: 3px solid var(--text-2); }
+  .wl-season li.part { border-left-color: transparent; padding-top: 16px; }
+  .wl-season li:nth-child(5) { border-left: 3px solid transparent; padding-left: 14px; }
+  .wl-season li.here { border-left-color: var(--yellow); }
+  .wl-season li.here::before { top: 8px; left: -9px; }
+  .wl-round { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+  .wl-round li + li::before { content: "↓"; left: 7px; top: calc(-1 * var(--s4) - 2px); font-size: 13px; }
+  .wl-foot { flex-direction: column; align-items: stretch; }
   .tabs.bottom { display: grid; }
   main { padding: var(--s4) var(--s4) 96px; }
   footer { padding: 0 var(--s4) 88px; }
@@ -478,7 +515,6 @@ footer p { margin: 4px 0; }
   .details-phone { display: flex; }
   .headline { font-size: 16px; }
   .status-text { flex-basis: 100%; }
-  .phases { margin-left: 0; }
   .phases li:not(.now) span { display: none; }
 
   .stage-head { position: static; padding: 10px var(--s3) 0; }
