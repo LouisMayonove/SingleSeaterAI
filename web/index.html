@@ -27,7 +27,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
   <a class="wordmark" href="#welcome" title="About this app">SingleSeater <b>AI</b></a>
   <span class="tagline">Self-taught racing drivers, live in your browser</span>
   <nav class="tabs" aria-label="Sections">
-    <a href="#train" aria-current="page">Train</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a>
+    <a href="#season">Season</a><a href="#train" aria-current="page">Live</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a>
   </nav>
   <span class="grow"></span>
   <a class="how about" href="#welcome">About</a>
@@ -70,9 +70,9 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
         <li class="on" data-phase="2"><b>Damage</b><span id="wlP2">Hitting a wall costs speed and can retire the car</span></li>
         <li class="on" data-phase="3"><b>Practice races</b><span id="wlP3">Part of each team's practice is spent racing the other teams' drivers: contact, dirty air and damage</span></li>
         <li class="part"><span class="label">Race weekends</span><span>A calendar of tracks; points from both races make a championship</span></li>
-        <li><b>Practice</b><span>Each driver is tuned to that weekend's track</span></li>
-        <li><b>Qualifying</b><span>Timed laps alone; the best lap sets the grid</span></li>
-        <li><b>Race 1 and 2</b><span>Race 2 starts from a reversed grid</span></li>
+        <li class="on"><b>Practice</b><span>Each driver is tuned to that weekend's track</span></li>
+        <li class="on"><b>Qualifying</b><span>Timed laps alone; the best lap sets the grid</span></li>
+        <li class="on"><b>Race 1 and 2</b><span>Race 2 starts from a reversed grid</span></li>
       </ol>
     </div>
   </section>
@@ -96,6 +96,191 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
     </ul>
     <a class="btn" href="#train">Go to training</a>
   </section>
+ </div>
+
+ <!-- ============================================================ Season
+      The championship season (tabs/season.js): the hub, the New season setup, a weekend's results. -->
+ <div id="tab-season" data-tab="season" class="tab" hidden>
+  <div class="ss-hub ss-view">
+   <section class="page-head"><div>
+     <span class="label kicker ss-kicker">Season 1</span>
+     <h1 class="ss-title">Pre-season</h1>
+     <p class="ss-sub"></p>
+   </div></section>
+   <section class="next card" aria-labelledby="ssNextTitle">
+     <div class="next-text">
+       <span class="label">Next</span>
+       <h2 id="ssNextTitle" class="ss-next-title"></h2>
+       <p class="ss-next-text"></p>
+     </div>
+     <div class="next-actions ss-next-actions"></div>
+     <ol class="sessions ss-sessions" aria-label="This weekend"></ol>
+     <label class="stop-before ss-stop">Stop before
+       <select aria-label="When the season stops and waits for you"><option value="races">Qualifying and races</option><option value="sessions">Every session</option><option value="nothing">Nothing: run the season</option></select>
+     </label>
+   </section>
+   <section class="ss-cal" aria-labelledby="ssCalTitle">
+     <div class="panel-head cal-head"><h2 id="ssCalTitle">Calendar</h2><span class="label">Winners of race 1 · race 2</span></div>
+     <ol class="calendar card ss-calendar"></ol>
+   </section>
+   <div class="hub-grid">
+     <section class="panel standings-panel ss-standings" aria-labelledby="ssStTitle">
+       <div class="panel-head"><h2 id="ssStTitle">Standings</h2><span class="label ss-after"></span></div>
+       <div class="scroll"><table class="tbl ss-table"></table></div>
+       <p class="panel-foot ss-st-foot" hidden></p>
+       <details class="how"><summary>How to read it</summary>
+         <p>Points per race: 25, 18, 15, 12, 10, 8, 6, 4, 2 and 1 for the top ten; no point for the fastest lap. Ties are split by countback: most wins, then most second places, and so on. Form: the finishing place in each of the last races, latest on the right; R means retired.</p></details>
+     </section>
+     <div class="hub-side">
+       <section class="panel" aria-labelledby="ssPreTitle">
+         <div class="panel-head"><h2 id="ssPreTitle">Pre-season</h2><a class="label" href="#train">Charts ›</a></div>
+         <div class="big-figs">
+           <div><span class="label">Rounds</span><span class="num ss-pre-rounds"></span></div>
+           <div><span class="label">Race readiness</span><span class="num ss-pre-ready"></span></div>
+         </div>
+         <p class="panel-foot ss-pre-text"></p>
+       </section>
+     </div>
+   </div>
+  </div>
+
+  <div class="ss-setup ss-view" hidden>
+   <section class="page-head"><div>
+     <span class="label kicker">New season</span>
+     <h1>Set up the season</h1>
+     <p>Check the drivers can race, choose the calendar and the race format, then freeze the drivers and start.</p>
+   </div></section>
+   <section class="card su-closed" hidden><p>This season has already started. A new one can be set up after its last weekend.</p><a class="btn" href="#season">Back to the season</a></section>
+   <div class="su-body">
+    <section class="panel" aria-labelledby="suRdTitle">
+      <div class="panel-head"><h2 id="suRdTitle"><span class="step-n">1</span>Race readiness</h2><button class="btn btn-sm su-check" data-act="check">Run the check</button></div>
+      <div class="ready-body"><div class="verdict su-verdict"></div><div class="by-track su-by" aria-label="Share of cars that finished, by circuit"></div></div>
+      <details class="how"><summary>How it is measured</summary>
+        <p>All the drivers, as they are now, race each other a few laps from a grid on 3 circuits, with collisions and damage and without exploration noise. Readiness is the share of cars that see the flag. Under 60%, most races end in crashes. It takes a few seconds.</p></details>
+    </section>
+    <section class="panel" aria-labelledby="suCalTitle">
+      <div class="panel-head"><h2 id="suCalTitle"><span class="step-n">2</span>Calendar</h2><span class="num su-count"></span></div>
+      <div class="cal-tools">
+        <div class="seg" role="group" aria-label="Calendar preset"><button data-preset="real" aria-pressed="true">All real circuits</button><button data-preset="random" aria-pressed="false">Random 10</button><button data-preset="clear" aria-pressed="false">Clear</button></div>
+        <span class="note">Tap circuits in the order they are raced. Tap again to remove.</span>
+      </div>
+      <div class="pick-grid su-pick"></div>
+    </section>
+    <section class="panel" aria-labelledby="suFmtTitle">
+      <div class="panel-head"><h2 id="suFmtTitle"><span class="step-n">3</span>Weekend format</h2></div>
+      <div class="fmt">
+        <div><div class="what"><b>Practice</b><small>Training rounds on the weekend's circuit, every car together, starting again from the frozen driver each weekend</small></div>
+          <div class="stepper"><button data-step="practiceRounds:-1" aria-label="Fewer practice rounds">−</button><span class="num su-practice"></span><button data-step="practiceRounds:1" aria-label="More practice rounds">+</button></div></div>
+        <div><div class="what"><b>Qualifying</b><small>Timed laps alone; the best one sets the grid</small></div>
+          <div class="stepper"><button data-step="qualiLaps:-1" aria-label="Fewer qualifying laps">−</button><span class="num su-quali"></span><button data-step="qualiLaps:1" aria-label="More qualifying laps">+</button></div></div>
+        <div><div class="what"><b>Race length</b><small>Both races of a weekend</small></div>
+          <div class="stepper"><button data-step="raceLaps:-1" aria-label="Fewer race laps">−</button><span class="num su-race"></span><button data-step="raceLaps:1" aria-label="More race laps">+</button></div></div>
+        <div><div class="what"><b>Race 2 grid</b><small>Race 1's result, with the top places in reverse order</small></div>
+          <select class="su-reverse" aria-label="Race 2 grid"><option value="8">Top 8 reversed</option><option value="10">All reversed</option><option value="0">Not reversed</option></select></div>
+      </div>
+    </section>
+    <div class="setup-go">
+      <p class="su-eta"></p>
+      <a class="btn" href="#season">Cancel</a>
+      <button class="btn btn-primary su-start" data-act="start"><span>Start the season</span></button>
+    </div>
+   </div>
+   <dialog class="su-confirm" aria-labelledby="suCfTitle">
+     <form method="dialog">
+       <h2 id="suCfTitle">Start the season?</h2>
+       <ul>
+         <li>The drivers are frozen as they are after <b class="su-confirm-round"></b> rounds of pre-season.</li>
+         <li>Each weekend's practice starts again from them, on that weekend's circuit only.</li>
+         <li>Pre-season training cannot be resumed in this season. Export the run first (Run menu, Live tab) to keep a copy you can go on training.</li>
+       </ul>
+       <div class="dialog-actions"><button class="btn" value="cancel">Cancel</button><button class="btn btn-danger" value="ok">Start the season</button></div>
+     </form>
+   </dialog>
+  </div>
+
+  <div class="ss-weekend ss-view" hidden>
+   <section class="wk-head">
+     <div class="page-head"><div>
+       <span class="label kicker sw-kicker"></span>
+       <h1 class="sw-title"></h1>
+       <p class="sw-sub"></p>
+     </div></div>
+     <nav class="wk-nav" aria-label="Weekends"><a class="btn" href="#season">Season</a><a class="btn sw-prev" href="#">‹ Previous</a><a class="btn sw-next" href="#">Next ›</a></nav>
+   </section>
+   <section class="card gain sw-gain" aria-label="What practice gained">
+     <div><span class="label">Practice gained</span><span class="num sw-gain-v"></span></div>
+     <p class="sw-gain-t"></p>
+   </section>
+   <div class="wk-grid">
+     <section class="panel" aria-labelledby="swQTitle">
+       <div class="panel-head"><h2 id="swQTitle">Qualifying</h2></div>
+       <div class="scroll"><table class="tbl sw-quali"></table></div>
+       <details class="how"><summary>How to read it</summary>
+         <p>Each car is timed alone, without exploration noise; its best lap sets its place on the grid. "Vs pre-season" compares it with the frozen driver's lap on this circuit before practice: green is quicker.</p></details>
+     </section>
+     <section class="panel" aria-labelledby="swRTitle">
+       <div class="panel-head"><h2 id="swRTitle">Races</h2>
+         <div class="ctl"><a class="btn btn-sm sw-replay" href="#">Replay</a><div class="seg" role="group" aria-label="Race"><button data-race="race1" aria-pressed="true">Race 1</button><button data-race="race2" aria-pressed="false">Race 2</button></div></div></div>
+       <div class="scroll"><table class="tbl sw-race"></table></div>
+     </section>
+   </div>
+   <section class="panel sw-lc" aria-labelledby="swLcTitle">
+     <div class="panel-head"><h2 id="swLcTitle">Lap chart · <span class="sw-lc-race">Race 1</span></h2><span class="label">Position at the end of each lap</span></div>
+     <div class="panel-body"><svg class="lapchart sw-lapchart" role="img"></svg></div>
+     <details class="how"><summary>How to read it</summary>
+       <p>One line per car, from its grid place to its finishing place. A line crossing another is a change of position; a line that stops with ✕ is a retirement. Hover a line to pick out a car.</p></details>
+   </section>
+  </div>
+ </div>
+
+ <!-- ============================================================ Race replay
+      A season race re-simulated from its spec (tabs/race.js); shown as the Live tab. -->
+ <div id="tab-race" data-tab="race" class="tab" hidden>
+  <section class="card rp-missing" hidden><p class="rp-missing-text"></p><a class="btn" href="#season">Back to the season</a></section>
+  <div class="rp-main">
+   <section class="race-status">
+     <p class="headline rp-head" aria-live="polite"></p>
+     <a class="btn btn-sm rp-weekend" href="#season">Weekend results</a>
+   </section>
+   <section class="live" aria-label="Race replay">
+     <div class="stage-view rp-stage">
+       <div class="stage-head">
+         <div class="stage-title"><span class="disp rp-title"></span><small class="rp-sub"></small></div>
+         <div class="ctl"><div class="seg" role="group" aria-label="Camera"><button data-rcam="fit" aria-pressed="true">Whole track</button><button data-rcam="follow" aria-pressed="false">Follow</button></div></div>
+       </div>
+       <canvas class="rp-canvas" role="img" aria-label="The race: every car on the circuit. Drag to pan, scroll or pinch to zoom; click a car or a row of the timing tower to follow it."></canvas>
+       <div class="transport" role="group" aria-label="Replay">
+         <button class="btn btn-icon rp-play" aria-label="Play"></button>
+         <span class="num tclock rp-clock"></span>
+         <div class="scrub">
+           <div class="ticks rp-ticks" aria-hidden="true"></div>
+           <input type="range" class="rp-scrub" min="0" max="1000" value="0" aria-label="Race time">
+           <div class="laps-axis rp-laps" aria-hidden="true"></div>
+         </div>
+         <div class="seg" role="group" aria-label="Playback speed"><button data-rspeed="1" aria-pressed="false">1×</button><button data-rspeed="2" aria-pressed="false">2×</button><button data-rspeed="4" aria-pressed="true">4×</button><button data-rspeed="8" aria-pressed="false">8×</button></div>
+         <button class="btn rp-skip">Skip to result</button>
+       </div>
+     </div>
+     <div class="tower card">
+       <div class="tower-head"><h2>Race</h2><span class="num rp-lap"></span></div>
+       <table class="standings">
+         <thead><tr><th class="p" scope="col">P</th><th scope="col">Car</th><th class="r" scope="col">Interval</th><th class="r wcol" scope="col">Gap</th><th class="r" scope="col"><span class="wcol">Notes</span></th></tr></thead>
+         <tbody class="rp-board"></tbody>
+       </table>
+       <p class="tower-foot">Interval: seconds to the car ahead; gap: to the leader. <span class="chip fl">FL</span> fastest lap so far. Click a row to follow that car.</p>
+     </div>
+   </section>
+   <div class="race-lower">
+     <section class="panel" aria-labelledby="rpRcTitle">
+       <div class="panel-head"><h2 id="rpRcTitle">Race control</h2><span class="label">Latest first · tap a message to see that moment</span></div>
+       <ul class="rc-list rp-feed"></ul>
+     </section>
+     <section class="panel rp-result" aria-labelledby="rpResTitle" hidden>
+       <div class="panel-head"><h2 id="rpResTitle">Result</h2><a class="btn btn-sm rp-next" href="#season">Back to the season</a></div>
+       <div class="scroll"><table class="tbl rp-result-tbl"></table></div>
+     </section>
+   </div>
+  </div>
  </div>
 
  <!-- ============================================================ Train -->
@@ -359,7 +544,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
 </main>
 
 <nav class="tabs bottom" aria-label="Sections">
-  <a href="#train" aria-current="page">Train</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a>
+  <a href="#season">Season</a><a href="#train" aria-current="page">Live</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a>
 </nav>
 
 <dialog id="settingsDlg" class="st-dlg" aria-labelledby="stTitle">

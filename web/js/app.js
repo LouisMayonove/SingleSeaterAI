@@ -22,6 +22,10 @@ import * as tracksTab from './tabs/tracks.js';
 import * as physicsTab from './tabs/physics.js';
 import * as brainTab from './tabs/brain.js';
 import * as welcomeTab from './tabs/welcome.js';
+import * as seasonTab from './tabs/season.js';
+import * as raceTab from './tabs/race.js';
+import {Season} from './rl/season.js';
+import {SeasonRunner} from './session.js';
 import {initSettings, changedParams, userChanged, fmtParam, byPath, DEFAULTS} from './tabs/settings.js';
 
 const $ = id => document.getElementById(id);
@@ -31,7 +35,9 @@ const ICON = {
   pause: '<rect x="1" y="1" width="3.5" height="10" fill="currentColor"/><rect x="7.5" y="1" width="3.5" height="10" fill="currentColor"/>',
 };
 
-let circuits, trainer, pool = null;
+// The season (rl/season.js) holds everything; `trainer` is the TeamTrainer the Live tab shows: the
+// pre-season's, or the practice under way at a race weekend.
+let circuits, season, trainer, runner = null, pool = null;
 let running = false;
 let settings = null;                                // the training settings dialog (tabs/settings.js)
 const ui = {};
@@ -92,40 +98,67 @@ function newTrainer(choice, params = {}) {
 }
 const newRunText = t => `New run: ${t.teams.length} teams, each with an untrained driver and its own random car setup.`;
 
-// ---------------------------------------------------------------- training loop
-async function trainLoop() {
-  running = true; updateControls();
+// ---------------------------------------------------------------- the season loop
+function setSeason(se) {
+  season = se; trainer = se.practice ?? se.pre;
+  runner = new SeasonRunner(se, null, {
+    save: st => saveRun(st).catch(err => log('Could not save the run in this browser: ' + err.message, 'error')),
+    onError: err => { log('Stopped by an error: ' + err.message, 'error'); console.error(err); },
+    onProgress: (d, n, info) => setProgress(d, n, stepText(info)),
+    onStep: ({kind, info}) => {
+      const was = trainer;
+      trainer = season.practice ?? season.pre;
+      if (kind === 'practice' && !season.practice) log(`Practice at ${trackName(season.weekend.track)} done after ${season.weekend.practice.rounds} rounds. Qualifying is next.`);
+      if (kind === 'qualifying') log(`Qualifying at ${trackName(season.weekend.track)}: pole for ${teamName(season.weekend.race1.grid[0])}.`);
+      if (kind === 'race') {
+        const w = season.weekend, which = w.race2?.result && w.session === 'done' ? 'race2' : 'race1';
+        log(`Race ${which === 'race1' ? 1 : 2} at ${trackName(w.track)} is ready to watch.`);
+        if ((season.ui.stopBefore || 'races') !== 'nothing') location.hash = `#race/${w.index + 1}/${which === 'race1' ? 1 : 2}`;
+      }
+      if (was !== trainer) newShow();
+      refreshStats();
+      tabs.season?.refresh();
+    },
+  });
+}
+function ensurePool() {
   const threads = +ui.threads.value;
   if (!pool) pool = new WorkerPool(threads, circuits); else pool.resize(threads);
-  pool.onRestart = (id, s) => log(`A team's round got no answer from its thread for ${Math.round(s)} s; started again on a fresh thread.`, 'error');
-  log(`Training started on ${pool.size} thread${pool.size > 1 ? 's' : ''}.`);
-  while (running) {
-    const jobs = trainer.jobs(), t0 = performance.now(), round = trainer.round;
-    const ph = trainer.phase(round);
-    const what = `Pre-season phase ${ph.phase}${ph.phase === 2 ? ` (damage ${Math.round(100 * ph.damage)}%)` : ph.phase === 3 ? ` (practice races, damage ${Math.round(100 * ph.damage)}%)` : ''}: practise, learn, then timed run on ${trackName(trainer.trackFor(round))}`;
-    ui.roundNum.textContent = round + 1;                 // rounds are shown counting from 1: this is the one under way
-    setProgress(0, jobs.length, what);
-    let results;
-    try {
-      results = await pool.run(jobs, (d, n) => setProgress(d, n, what));
-    } catch (err) {
-      log('Training stopped by an error: ' + err.message, 'error');
-      console.error(err);
-      running = false;
-      break;
-    }
-    trainer.complete(results, (performance.now() - t0) / 1000);
-    try { await saveRun(trainer.state()); } catch (err) { log('Could not save the run in this browser: ' + err.message, 'error'); }
-    refreshStats();
+  pool.onRestart = (id, s) => log(`A job got no answer from its thread for ${Math.round(s)} s; started again on a fresh thread.`, 'error');
+  runner.pool = pool;
+}
+// "Weekend 2 · Spa · Race 1": the season's label with the circuit
+function seasonLabel(info) {
+  if (!info.weekend) return info.label;
+  const [w, ...rest] = info.label.split(' · ');
+  return [w, trackName(info.weekend.track).replace('-Francorchamps', ''), ...rest].join(' · ');
+}
+// what the progress bar says while a step runs
+function stepText(info) {
+  if (info.stage === 'preseason') {
+    const round = trainer.round, ph = trainer.phase(round);
+    return `Pre-season phase ${ph.phase}${ph.phase === 2 ? ` (damage ${Math.round(100 * ph.damage)}%)` : ph.phase === 3 ? ` (practice races, damage ${Math.round(100 * ph.damage)}%)` : ''}: practise, learn, then timed run on ${trackName(trainer.trackFor(round))}`;
   }
-  log(`Paused after round ${trainer.round}. The run is saved in this browser.`);
-  setProgress(0, 0, '');
-  updateControls();
+  const where = info.weekend ? trackName(info.weekend.track) : '';
+  if (info.session === 'practice') return `${where} practice, round ${info.round + 1} of ${info.rounds}: practise, learn, then timed run`;
+  if (info.session === 'qualifying') return `${where} qualifying: each car alone`;
+  return `${where} ${info.session === 'race1' ? 'race 1' : 'race 2'}: computing the result`;
+}
+async function trainLoop() {
+  running = true; ensurePool(); updateControls();
+  log(`${seasonLabel(season.info())}: started on ${pool.size} thread${pool.size > 1 ? 's' : ''}.`);
+  tabs.season?.refresh();
+  try { await runner.run({stopBefore: season.ui.stopBefore || 'races'}); }
+  finally {
+    running = false;
+    log(`Stopped before ${seasonLabel(season.info())}. Saved in this browser.`);
+    setProgress(0, 0, ''); updateControls(); tabs.season?.refresh();
+  }
 }
 
 // The progress bar: one segment per team, lit when its job for this round is done.
 function setProgress(done, total, text) {
-  ui.progressText.textContent = total ? text : (running ? 'Pausing after this round…' : trainer.round ? 'Paused' : 'Ready to start');
+  ui.progressText.textContent = total ? text : (running ? 'Pausing after this step…' : season.stage !== 'preseason' ? seasonLabel(season.info()) : trainer.round ? 'Paused' : 'Ready to start');
   ui.progressCount.textContent = total ? `${done} / ${total} teams` : '';
   const n = total || trainer.teams.length;
   if (ui.segments.children.length !== n) ui.segments.innerHTML = '<i></i>'.repeat(n);
@@ -141,7 +174,7 @@ function refreshStats() {
   ui.headline.textContent = s.headline;
   ui.trendBadge.querySelector('span').textContent = s.badge[0]; ui.trendBadge.className = 'flag-badge ' + s.badge[1];
   ui.statusRound.textContent = h.length ? `After round ${h.at(-1).round + 1}` : '';
-  ui.exportName.textContent = `singleseater-round${trainer.round}.json.gz`;
+  ui.exportName.textContent = `${exportBase()}.json.gz`;
 
   // teams that have lapped: a light per team, green once it has
   const lapped = trainer.teams.filter(t => t.firstLap).length;
@@ -199,6 +232,9 @@ function fmtDur(sec) {
   return hh ? `${d} days ${hh} h` : `${d} days`;
 }
 
+// the export file's name: the run's place in its season
+const exportBase = () => season.stage === 'preseason' ? `singleseater-s${season.number}-round${season.pre.round}` : `singleseater-s${season.number}-weekend${season.weekends.length}`;
+
 // The pre-season stepper in the status strip: the phase of the next round (runs saved before the
 // phases existed have no phase in their history and read as phase 1).
 function renderPhase() {
@@ -220,7 +256,7 @@ function renderPhase() {
     if (!eta) li.insertAdjacentHTML('beforeend', '<small class="eta"></small>'), eta = li.querySelector('.eta');
     eta.textContent = `in ~${fmtDur(left)}`;
   }
-  ui.pace.hidden = !est;
+  ui.pace.hidden = !est || season.stage !== 'preseason';
   if (est) {
     ui.pace.textContent = `~${est.perRound < 10 ? est.perRound.toFixed(1) : Math.round(est.perRound)} s a round · 1,000 more ~${fmtDur(est.toRound(trainer.round + 1000))}${rough ? ' (rough)' : ''}`;
     ui.pace.title = `From the last ${est.rounds} round${est.rounds > 1 ? 's' : ''} on ${trainer.cfg.poolChoice === 'all' ? 'all tracks' : 'these tracks'}, at ${ui.threads.value} threads. Practice races make phase-3 rounds slower; changing threads or practice settings changes the pace.`;
@@ -249,6 +285,13 @@ function renderGuide() {
     ? '<b>Normal for now:</b> untrained drivers crash or stop within the first corners, and get a little further round by round. In a test run the first lap came at round 31.'
     : '<b>Slower than the test run</b> (first lap at round 31). Narrow, twisty tracks take longer; the distance chart shows whether drivers are still getting further.';
   else if (lapped && lapped < n && trainer.round < 150) text = `<b>${lapped} of ${n} teams have lapped.</b> The others usually follow: in a test run 8 of 10 were lapping by round 64.`;
+  // in a season, say what this tab is showing: practice's timed runs, or the last pre-season one
+  if (season.stage !== 'preseason') {
+    const info = season.info();
+    text = season.stage === 'finished' ? `<b>Season ${season.number} is over.</b> Below: the drivers' last pre-season timed run. <a href="#season">Season ›</a>`
+      : `<b>${esc(seasonLabel(info))}</b>${running ? ' under way' : ' is next'}. ${trainer === season.practice ? 'Practice timed runs replay below.' : 'Below: the drivers\' last pre-season timed run; races replay in this tab.'} <a href="#season">Season ›</a>`;
+  }
+  ui.phases.hidden = season.stage !== 'preseason' || trainer !== season.pre;
   ui.expect.innerHTML = text; ui.expect.hidden = !text;
 }
 
@@ -282,7 +325,9 @@ function renderTables() {
 }
 
 function updateControls() {
-  const label = running ? 'Pause' : (trainer.round ? 'Resume training' : 'Start training');
+  const info = season.info();
+  const label = running ? 'Pause' : info.stage === 'preseason' ? (trainer.round ? 'Resume training' : 'Start training') : (info.button ?? 'Season finished');
+  ui.start.disabled = !running && !info.button;
   ui.start.querySelector('span').textContent = label;
   ui.start.querySelector('svg').innerHTML = running ? ICON.pause : ICON.play;
   ui.start.classList.toggle('running', running);
@@ -297,7 +342,28 @@ function updateControls() {
 // ghosts), without exploration noise: the same test as the timed run.
 const show = {fx: new TrackFx(), race: null, speed: 1, acc: 0, last: 0, doneAt: 0, focus: -1, lbAt: 0, ccAt: 0};
 // what the tab modules can see
-const ctx = {get trainer() { return trainer; }, get circuits() { return circuits; }, show, trackName, getTrack, frameHooks: [], brainPick: -1};
+const ctx = {get trainer() { return trainer; }, get season() { return season; }, get circuits() { return circuits; }, show, trackName, getTrack, frameHooks: [], brainPick: -1,
+  circuitList, defaultPool, fmtDur: s => fmtDur(s), running: () => running,
+  runNext: () => { if (!running) trainLoop(); },
+  pause: () => { runner.pause(); setProgress(0, 0, ''); tabs.season?.refresh(); },
+  save: () => saveRun(season.state()).catch(err => log('Could not save the run in this browser: ' + err.message, 'error')),
+  async checkReadiness() {
+    ensurePool();
+    try { const r = await runner.readiness(); log(`Race readiness at round ${trainer.round}: ${Math.round(100 * r.finishShare)}% of cars finished the test races.`); }
+    catch (err) { log('The readiness check failed: ' + err.message, 'error'); }
+  },
+  async startSeason(calendar, settings) {
+    season.endPreseason(calendar, settings);
+    log(`Season ${season.number} set up: ${calendar.length} weekends, drivers frozen after round ${season.base.round}.`);
+    await ctx.save(); refreshStats(); updateControls();
+  },
+  async nextSeason() {
+    season.nextSeason(); trainer = season.pre;
+    log(`Season ${season.number}: back to pre-season training, from the drivers of the last season.`);
+    await ctx.save(); refreshStats(); updateControls(); newShow();
+  },
+  newRun: () => ui.reset.onclick(),
+};
 
 function newShow() {
   const n = trainer.teams.length, key = trainer.trackFor(Math.max(0, trainer.round - 1)), tr = getTrack(key), cfg = trainer.cfg;
@@ -305,7 +371,7 @@ function newShow() {
   const rc = raceConfig({mode: 'laps', nLaps: cfg.evalLaps, timeLimit: cfg.evalCap, collisions: false, dirtyAir: false, tyreWear: 0, fuelKg: 0,
     pitstops: false, damageScale: ph.damage, stuckTimeout: cfg.env.stuckTimeout});
   const race = new Race(tr, n, 1, rc, {genes: trainer.teams.map(t => t.genes), seed: 1, names: trainer.teams.map(t => teamName(t.id)), timing: true});
-  Object.assign(show, {race, key, round: trainer.round, teams: trainer.teams.map(t => t.id), ppos: trainer.teams.map(t => t.ppo),
+  Object.assign(show, {of: trainer, race, key, round: trainer.round, teams: trainer.teams.map(t => t.id), ppos: trainer.teams.map(t => t.ppo),
     obs: new Float32Array(n * OBS_SIZE), out: new Float32Array(N_ACT * n), repeat: cfg.env.repeat || 1, tick: 0, prev: null, acc: 0, doneAt: 0});
   ui.view.setTrack(tr); show.fx.clear();
   ui.showTitle.textContent = trackName(key);
@@ -339,7 +405,7 @@ function standings() {
 function frame(t) {
   const dt = Math.min(0.1, (t - show.last) / 1000 || 0);
   show.last = t;
-  if (!show.race) newShow();
+  if (!show.race || show.of !== trainer) newShow();
   const r = show.race;
   if (!r.done) {
     show.acc += dt * show.speed;
@@ -497,16 +563,16 @@ async function boot() {
   let state = null;
   try { state = await loadRun(); } catch (err) { log('Saved runs are unavailable in this browser: ' + err.message, 'error'); }
   if (state) {
-    try { trainer = TeamTrainer.fromState(state); log(`Resumed the saved run at round ${trainer.round}.`); }
+    try { setSeason(Season.fromState(state)); log(`Resumed the saved run: ${season.info().label}.`); }
     catch (err) { state = null; log(`The saved run can't be continued, so a new run starts. ${err.message}`, 'error'); }
   }
-  if (!state) { trainer = newTrainer('all'); log(newRunText(trainer)); }
+  if (!state) { setSeason(new Season(newTrainer('all'))); log(newRunText(trainer)); }
   ui.lapChart = new LineChart($('lapChart'), {title: 'Teams that completed a lap', fmt: v => v.toFixed(0), yMin: 0, yMax: trainer.teams.length, yInteger: true, xName: 'Round', height: 200,
     note: `Teams whose driver completed at least one lap in that round's timed run, out of ${trainer.teams.length}. Their lap times are in the track records table.`, series: [{key: 'a', name: 'Teams', color: SERIES.best}],
     empty: 'The first point appears after round 1', label: 'Teams that completed a lap in the timed run, round by round'});
 
   // controls
-  ui.start.onclick = () => { if (running) { running = false; setProgress(0, 0, ''); } else trainLoop(); };
+  ui.start.onclick = () => { if (running) ctx.pause(); else trainLoop(); };
   ui.runBtn.onclick = () => popup(ui.runBtn, ui.runMenu);
   ui.infoBtn.onclick = () => popup(ui.infoBtn, ui.infoPop);
   document.addEventListener('click', e => {
@@ -522,7 +588,7 @@ async function boot() {
   settings = initSettings(ui.settingsDlg, {trainer: () => trainer, running: () => running, applied: async made => {
     const from = made[0].round + 1;
     log(`Settings changed from round ${from.toLocaleString()}: ${made.map(c => { const P = byPath[c.path]; return `${P.label} ${fmtParam(P, c.from)} → ${fmtParam(P, c.to)}`; }).join('; ')}.`);
-    if (!running) try { await saveRun(trainer.state()); } catch (err) { log('Could not save the run in this browser: ' + err.message, 'error'); }
+    if (!running) await ctx.save();
     refreshStats();
   }});
   ui.settingsBtn.onclick = () => { popup(ui.runBtn, ui.runMenu, false); settings.open(); };
@@ -535,31 +601,31 @@ async function boot() {
     const kept = Object.keys(userChanged(trainer)), nc = kept.length;
     ui.nrKeepRow.hidden = !nc; ui.nrKeep.checked = true;
     ui.nrKeepText.textContent = `Keep the ${nc === 1 ? 'setting' : `${nc} settings`} you changed: ${kept.map(p => byPath[p].label.toLowerCase()).join(', ')}`;
-    ui.nrText.textContent = `The current run (round ${trainer.round}) is discarded. Export it first from the Run menu if you want to keep it.`;
+    ui.nrText.textContent = `The current run (${season.stage === 'preseason' ? `round ${season.pre.round}` : `season ${season.number}, ${season.info().label.toLowerCase()}`}) is discarded, with its season. Export it first from the Run menu if you want to keep it.`;
     ui.newRun.showModal();
   };
   ui.newRun.addEventListener('close', async () => {
     if (ui.newRun.returnValue !== 'ok' || running) return;
     const kept = ui.nrKeep.checked && !ui.nrKeepRow.hidden ? userChanged(trainer) : {};
-    trainer = newTrainer(ui.nrTracks.value, {teams: +ui.nrTeams.value, ...kept});
+    setSeason(new Season(newTrainer(ui.nrTracks.value, {teams: +ui.nrTeams.value, ...kept})));
     // the kept settings are this run's own changes from round 1, so they show as changes and carry on again
     trainer.changes = Object.entries(kept).filter(([p, v]) => v !== getParam(DEFAULTS, p)).map(([path, to]) => ({round: 0, path, from: getParam(DEFAULTS, path), to}));
-    await saveRun(trainer.state());
+    await ctx.save();
     session.length = 0; log(newRunText(trainer));
-    refreshStats(); updateControls(); newShow();
+    refreshStats(); updateControls(); newShow(); tabs.season?.refresh();
   });
   ui.threads.addEventListener('change', renderPhase);          // the pace note names the threads
   ui.trackChoice.onchange = async () => {
     trainer.cfg.poolChoice = ui.trackChoice.value;
     trainer.pool = poolFor(ui.trackChoice.value);
     log(`Tracks: ${ui.trackChoice.selectedOptions[0].text}. Practice and timed runs use them from the next round.`);
-    if (!running) await saveRun(trainer.state());
+    if (!running) await ctx.save();
   };
   ui.exportBtn.onclick = async () => {
     popup(ui.runBtn, ui.runMenu, false);
-    const {blob, ext} = await exportRun(trainer.state());
+    const {blob, ext} = await exportRun(season.state());
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `singleseater-round${trainer.round}.${ext}`;
+    a.href = URL.createObjectURL(blob); a.download = `${exportBase()}.${ext}`;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
   ui.importBtn.onclick = () => { popup(ui.runBtn, ui.runMenu, false); ui.importFile.click(); };
@@ -567,10 +633,10 @@ async function boot() {
     const f = ui.importFile.files[0]; ui.importFile.value = '';
     if (!f) return;
     try {
-      trainer = TeamTrainer.fromState(await importRun(f));
-      await saveRun(trainer.state());
-      log(`Imported ${f.name}: round ${trainer.round}.`);
-      refreshStats(); updateControls(); newShow();
+      setSeason(Season.fromState(await importRun(f)));
+      await ctx.save();
+      log(`Imported ${f.name}: ${season.info().label}.`);
+      refreshStats(); updateControls(); newShow(); tabs.season?.refresh();
     } catch (err) { log('Import failed: ' + err.message, 'error'); setDetails(true); }
   };
 
@@ -599,20 +665,23 @@ async function boot() {
   tabs.physics = physicsTab.init($('tab-physics'), ctx);
   driver = brainTab.init($('tab-train'), ctx);
   tabs.welcome = welcomeTab.init($('tab-welcome'), ctx);
+  tabs.season = seasonTab.init($('tab-season'), ctx); tabs.season.wire();
+  tabs.race = raceTab.init($('tab-race'), ctx);
   const route = () => {
     // a first visit opens on the welcome screen; leaving it once makes the Train tab the start page
     let welcomed = false;
     try { welcomed = !!localStorage.getItem('ss.welcomed'); } catch {}
-    let name = location.hash.slice(1) || (welcomed ? 'train' : 'welcome');
+    const [first, ...args] = location.hash.slice(1).split('/');
+    let name = first || (welcomed ? (season.stage === 'preseason' ? 'train' : 'season') : 'welcome');
     if (name === 'brain') { history.replaceState(null, '', '#train'); name = 'train'; wantDriver = true; }    // the old Brain tab
     currentTab = document.getElementById('tab-' + name) ? name : 'train';
     if (currentTab !== 'welcome') try { localStorage.setItem('ss.welcomed', '1'); } catch {}
     for (const sec of document.querySelectorAll('[data-tab]')) sec.hidden = sec.dataset.tab !== currentTab;
     for (const a of document.querySelectorAll('.tabs a')) {
-      if (a.getAttribute('href') === '#' + currentTab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      if (a.getAttribute('href') === '#' + (currentTab === 'race' ? 'train' : currentTab)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     }
     for (const [k, tab] of Object.entries(tabs)) if (k !== currentTab) tab.hide?.();
-    tabs[currentTab]?.show();
+    tabs[currentTab]?.show(args);
     if (currentTab === 'train' && show.cam === 'driver') driver.show(); else driver.hide();
     if (currentTab === 'train') ui.view.resize();
   };

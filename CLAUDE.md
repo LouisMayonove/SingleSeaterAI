@@ -20,7 +20,7 @@ session's folder. Current layout (update it when it changes):
 
 | Folder | Branch | Used for |
 |---|---|---|
-| `SingleSeaterAI` | `ui-theme` | UI work (the frontend session) |
+| `SingleSeaterAI` | `ui-phase` | UI work (the frontend session) |
 | `SingleSeaterAI-experiments` | `experiments` | training, physics, tracks, experiments (the backend session) |
 | `SingleSeaterAI-osm-tracks` | `osm-track-sides` | real-circuit import |
 | `SingleSeaterAI-imitation` | `imitation-check` | a knowledge-only check, never merged |

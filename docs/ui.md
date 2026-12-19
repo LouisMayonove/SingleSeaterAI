@@ -6,7 +6,7 @@ sees, or anything in `mockups/`.
 The target design is in `mockups/`: one static page per tab (`train.html`, `tracks.html`,
 `physics.html`, `brain.html`) sharing `theme.css` and `common.js`, plus `season.html` for the
 championship season (Season hub, New season setup with the race readiness check, a race replay in the
-Live tab, a weekend's results; not built yet). When this file and a mockup
+Live tab, a weekend's results; in the app since December 2026). When this file and a mockup
 disagree, this file wins. When the app (`web/css/app.css`, `web/index.html`) and the mockups
 disagree, the mockups show where the app is heading.
 
@@ -45,6 +45,21 @@ app keeps their form but shows what the engine has today:
   sensor is drawn is where the network thinks it is. Beside it: the car's state (tyres, air, race,
   setup), a minimap, and the outputs as a steering wheel, throttle, brake and reverse; 10 input groups
   and 3 outputs, as in `web/js/brain.js`. Near and All sensors set how far ahead it shows.
+* **Season** (`tabs/season.js`, model `mockups/season.html`; the engine is `rl/season.js` and `session.js`):
+  the first tab, and the start page once a season has begun. The hub has one "Next" card with one main
+  button (set up the season, start practice, run qualifying, start a race, or watch a race that is ready), the
+  weekend's sessions, a "Stop before" setting, the calendar strip, the standings and the pre-season card.
+  `#season/setup` is New season: the race readiness check (warning under 60% of cars finishing), the calendar
+  picker, the weekend format and a confirmation before the drivers are frozen. `#season/w3` is a weekend's
+  results: practice gain, qualifying against the pre-season driver, both races and a lap chart.
+  **Spoilers:** a race that has been computed but not watched or skipped shows as "?" everywhere, and does not
+  count in the standings (`season.markSeen`, `season.standings()`).
+* **Race replay** (`tabs/race.js`, `#race/3/1`; highlighted as the Live tab): the race is re-simulated in the page
+  from its spec, at 1× to 8×, with a timeline whose marks show events (only those already reached until the race
+  is seen), a timing tower with interval, gap and DNF / penalty / fastest-lap tags, a race-control feed that
+  seeks to its moment, and the result once seen.
+* **Live** is the old Train tab (`#train`): pre-season training, or a weekend's practice. During a season its
+  phase stepper is hidden and a line says which session is next.
 * **Tracks:** the map is the canvas renderer (`render.js`) with run-off surfaces, the fastest possible
   speed (`reachableSpeed` in `limits.js`) as a coloured centreline, and a dot that follows the hovered point of either chart.
 
