@@ -88,7 +88,7 @@ running a saved network on them (`PPO`). Agree on that with the backend session 
   Tracks, Physics. The landing page is the wordmark. Live stays the main screen rather than one merged
   Season screen: the championship pages were already complete, and the Live strip links to them.
 * **Start a season** plans the default season (all real circuits, the pre-season to 1,000 rounds after
-  practice races begin, the default weekend format) and starts training. Experts keep the open-ended
+  practice races begin, or straight away for a run already past that, the default weekend format) and starts training. Experts keep the open-ended
   pre-season (Start training) and Plan the season.
 * **Personalities** are measured every round on three circuits (Monza, Silverstone, Monaco), smoothed over
   about ten rounds, and saved with the run (`season.ui.traitAvg`, `traitSince`). Five traits: braking point,

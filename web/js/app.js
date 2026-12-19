@@ -549,7 +549,9 @@ function renderTables() {
     `<tr><td>${esc(trackName(k))}</td><td class="num" style="color:var(--purple)">${fmtLap(r.lap)}</td>${teamCell(r.team)}<td class="num muted">${r.round + 1}</td></tr>`).join('')}</tbody>`
     : '<tbody><tr class="empty-row"><td>No lap completed yet. A lap time is recorded the first time a team\'s driver gets round in its timed run.</td></tr></tbody>';
   const lastRace = trainer.history.findLast(r => r.races);
-  const raceCell = k => { const x = lastRace?.teams[k]?.race; return x ? `<td class="num">${Math.round(100 * x.out)}% out · ${x.atFault.toFixed(1)} m/s</td>` : '<td class="num muted">–</td>'; };
+  // a round with no finished practice race has no statistics (NaN, null once saved to a file)
+  const fin = v => typeof v === 'number' && Number.isFinite(v);
+  const raceCell = k => { const x = lastRace?.teams[k]?.race; return x && fin(x.out) && fin(x.atFault) ? `<td class="num">${Math.round(100 * x.out)}% out · ${x.atFault.toFixed(1)} m/s</td>` : '<td class="num muted">–</td>'; };
   const raceHead = lastRace ? `<th class="num" title="Its practice races in round ${lastRace.round + 1}: share of them it did not finish (stopped, crashed out or retired), then the car contact it caused, in m/s of impact per race">Practice races</th>` : '';
   ui.teams.innerHTML = `<thead><tr><th>Team</th><th class="num" title="Front / rear wing angle of the team's car">Wings F / R</th><th class="num" title="Simulated driving the team has practised">Practice</th>
     <th class="num" title="Random variation on steering / pedal / reverse while practising: it shrinks as the driver gets sure of itself">Exploration</th><th class="num">Last timed run</th><th>First lap</th><th class="num">Records</th>${raceHead}</tr></thead><tbody>${teamRows(trainer).map((r, k) =>
@@ -618,13 +620,13 @@ const ctx = {get trainer() { return trainer; }, get season() { return season; },
   runProgress: m => runProgress(m), fmtWhen: t => fmtWhen(t), openId: () => ids.get(season),
   // Start a season (the landing page, or Start the season for a newcomer): a fresh run unless the open one has
   // not run yet, then a season planned with the defaults (all real circuits, the pre-season to 1,000 rounds after
-  // practice races begin), and training starts.
+  // practice races begin, or now for a run already past that), and training starts.
   async startSeason() {
     if (running) { location.hash = '#train'; return; }
     if (season.stage !== 'preseason' || season.pre.round > 0 || ids.get(season) != null) { const se = new Season(newTrainer('all')); openRun(se, null, newRunText(se.pre)); }
     location.hash = '#train';
     const ps = season.pre.cfg.preseason ?? {};
-    await ctx.launch({}, {calendar: circuitList().map(c => c.key), preseasonRounds: Math.max(season.pre.round, ps.racesFrom ?? 0) + 1000});
+    await ctx.launch({}, {calendar: circuitList().map(c => c.key), preseasonRounds: Math.max(season.pre.round, (ps.racesFrom ?? 0) + 1000)});
   },
   // Continue a saved run from the landing page: open it and carry on where it stopped
   async continueRun(id, name) {

@@ -230,7 +230,7 @@ export function init(root, ctx) {
       $('.su-verdict').innerHTML = `<span class="label">Race readiness at round ${rd.round.toLocaleString()} · cars that finished</span>
         <span class="num ${rd.warn ? 'tx-warn' : 'tx-good'}">${Math.round(100 * rd.finishShare)}<small>%</small></span>` +
         (rd.warn ? `<div class="alert"><b>Most cars crash out of races.</b> Racing is learnt in the pre-season's practice races (phase 3), not in a weekend's practice: plan more of them.</div>`
-          : `<p>Most cars get to the flag. Contact: ${rd.contactPerCar.toFixed(1)} m/s of impact per car per race, ${rd.atFaultPerCar.toFixed(1)} of it the car's own fault.</p>`);
+          : `<p>Most cars get to the flag. Contact: ${(+rd.contactPerCar || 0).toFixed(1)} m/s of impact per car per race, ${(+rd.atFaultPerCar || 0).toFixed(1)} of it the car's own fault.</p>`);
       $('.su-by').innerHTML = rd.byTrack.map(b => `<div><span>${esc(shortName(ctx, b.track))}</span><meter min="0" max="1" low="0.4" high="${se.cfg.readyWarn}" optimum="1" value="${b.finished / n}"></meter><span class="num">${Math.round(100 * b.finished / n)}%</span></div>`).join('');
     }
     // calendar

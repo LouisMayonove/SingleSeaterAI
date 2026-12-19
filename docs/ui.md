@@ -11,7 +11,7 @@ reference: `web/css/app.css` and `web/index.html`. When this file and the app di
 
 * **The season story** (`docs/ux.md`): the app opens on a landing page (Start a season, or Continue a
   saved one); nothing runs before the visitor presses a button. Start a season plans a default season (all
-  real circuits, the pre-season to 1,000 rounds after practice races begin) and starts it. The navigation is
+  real circuits, the pre-season to 1,000 rounds after practice races begin, or now if a run is past that) and starts it. The navigation is
   Live, Championship, then Explore: Teams, Tracks, Physics.
 * **Expert mode** (header switch, remembered in the browser): `body.expert`; anything with the class `x-only`
   shows only then (threads, track choice, Details, key numbers, the phase stepper and pace, training
