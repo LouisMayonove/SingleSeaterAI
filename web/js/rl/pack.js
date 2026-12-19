@@ -15,6 +15,7 @@ import {OBS_SIZE, N_ACT, observe} from '../brain.js';
 import {walls} from '../physics.js';
 import {speedProfile} from '../limits.js';
 import {ENV_DEFAULTS} from './env.js';
+import {DrivenRace} from './rollout.js';
 import {MLP, RunningNorm, greedyAction} from './ppo.js';
 
 export const PACK_DEFAULTS = {
@@ -134,19 +135,12 @@ export class PackEnv {
 export function raceRun(track, drivers, {laps = 2, timeCap = 300, stuckTimeout = 6, repeat = 2, damage = 1} = {}) {
   const n = drivers.length, rc = drivingRace({mode: 'laps', nLaps: laps, timeLimit: timeCap, stewards: false,
     damageScale: damage, stuckTimeout});
-  const names = drivers.map((_, i) => `car${i}`);
-  const race = new Race(track, n, n, rc, {genes: drivers.map(d => d.genes), seed: 1, names});
-  const obs = new Float32Array(n * OBS_SIZE), acts = new Float32Array(n * N_ACT);
-  let done = false;
-  while (!done) {
-    observe(race, obs);
-    for (let i = 0; i < n; i++) greedyAction(drivers[i].ppo, obs, i * OBS_SIZE, acts, i * N_ACT);
-    for (let k = 0; k < repeat && !done; k++) done = race.step(acts);
-  }
-  const stuckOut = new Set(race.events.filter(e => / retires - stuck/.test(e[2])).map(e => e[2].split(' ')[0]));
+  const race = new Race(track, n, n, rc, {genes: drivers.map(d => d.genes), seed: 1});
+  new DrivenRace(race, drivers.map(d => d.ppo), repeat).run();
+  const stuckOut = i => race.dnfReason[i] === 'stuck';
   const key = i => race.finished[i] ? race.finishTime[i] : 1e6 - race.progress[i];
   const order = [...Array(n).keys()].sort((a, b) => key(a) - key(b));
   return drivers.map((_, i) => ({pos: order.indexOf(i) + 1, finished: !!race.finished[i], time: race.finished[i] ? +race.finishTime[i].toFixed(2) : null,
-    dist: +Math.max(0, race.progress[i]).toFixed(0), laps: race.laps[i], retired: !!race.c.dnf[i] && !stuckOut.has(names[i]), stuckOut: stuckOut.has(names[i]),
+    dist: +Math.max(0, race.progress[i]).toFixed(0), laps: race.laps[i], retired: !!race.c.dnf[i] && !stuckOut(i), stuckOut: stuckOut(i),
     contact: +race.contact[i].toFixed(1), atFault: +race.atFault[i].toFixed(1), wall: +race.c.wallImpact[i].toFixed(1)}));
 }

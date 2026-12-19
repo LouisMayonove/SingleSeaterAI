@@ -11,9 +11,8 @@
 
 import {Race} from '../race.js';
 import {drivingRace} from '../config.js';
-import {observe, OBS_SIZE, N_ACT} from '../brain.js';
 import {driverFrom} from './pack.js';
-import {greedyAction} from './ppo.js';
+import {DrivenRace} from './rollout.js';
 
 export const WEEKEND_DEFAULTS = {
   raceLaps: 5,          // laps of each race
@@ -49,11 +48,9 @@ export class RaceRunner {
     const n = spec.grid.length;
     this.spec = spec; this.teams = spec.grid.slice();
     const ds = spec.grid.map(t => spec.drivers[t]);
-    this.drivers = ds.map(driverFrom);
     this.race = new Race(track, n, n, seasonRaceConfig(spec.laps), {genes: ds.map(d => Float32Array.from(d.genes)), seed: spec.seed,
       grid: Array.from({length: n}, (_, i) => i), names: spec.grid.map(String), timing: true});
-    this.obs = new Float32Array(n * OBS_SIZE); this.acts = new Float32Array(n * N_ACT);
-    this.tick = 0;
+    this.drive = new DrivenRace(this.race, ds.map(driverFrom), REPEAT);
     this.pos = new Int32Array(n); this.order().forEach((car, k) => { this.pos[car] = k + 1; });
     this.passT = new Map(); this.pending = new Map(); this.extra = [];
     this.trace = Array.from({length: n}, () => []); this.nextTrace = 0;
@@ -69,15 +66,10 @@ export class RaceRunner {
 
   // one control step (1/20 s); the drivers decide on every second one
   step() {
-    const r = this.race, n = r.n;
-    if (r.done) return true;
-    if (this.tick++ % REPEAT === 0) {
-      observe(r, this.obs);
-      for (let i = 0; i < n; i++) greedyAction(this.drivers[i], this.obs, i * OBS_SIZE, this.acts, i * N_ACT);
-    }
-    r.step(this.acts);
+    if (this.race.done) return true;
+    this.drive.step();
     this.after();
-    return r.done;
+    return this.race.done;
   }
 
   // positions, overtakes, laps and the fastest lap after each step
@@ -174,7 +166,7 @@ export class RaceRunner {
     }).sort((a, b) => a.pos - b.pos);
     const laps = {}, dist = {};
     this.series.forEach((s, i) => { laps[this.teams[i]] = s; dist[this.teams[i]] = this.trace[i]; });
-    return {track: this.spec.track, laps: this.spec.laps, seed: this.spec.seed, duration: +r.t.toFixed(2), steps: this.tick,
+    return {track: this.spec.track, laps: this.spec.laps, seed: this.spec.seed, duration: +r.t.toFixed(2), steps: this.drive.tick,
       order: cars.map(c => c.team), cars, events: this.events(), lapSeries: laps, distance: {hz: TRACE_HZ, byTeam: dist}};
   }
 }
@@ -193,14 +185,7 @@ export function qualify({team, driver, track, laps, base = false}, getTrack) {
   const tr = getTrack(track), d = driverFrom(driver);
   const race = new Race(tr, 1, 1, drivingRace({solo: true, mode: 'laps', nLaps: laps, timeLimit: 0, stewards: false,
     damageScale: 1, stuckTimeout: 6}), {genes: [Float32Array.from(driver.genes)], seed: 1});
-  const obs = new Float32Array(OBS_SIZE), a = new Float32Array(N_ACT), times = [];
-  let seen = 0, tick = 0;
-  while (!race.done) {
-    if (tick++ % REPEAT === 0) { observe(race, obs); greedyAction(d, obs, 0, a, 0); }
-    race.step(a);
-    if (race.laps[0] > seen) { seen = race.laps[0]; times.push(+race.lastLap[0].toFixed(3)); }
-  }
-  if (race.finished[0] && times.length < laps) times.push(+(race.finishTime[0] - times.reduce((s, v) => s + v, 0)).toFixed(3));
+  const times = new DrivenRace(race, [d], REPEAT).run().lapTimes(0, laps);
   return {team, base, best: times.length ? Math.min(...times) : null, laps: times, dist: +Math.max(0, race.progress[0]).toFixed(1),
     stuck: !!race.stuck[0], retired: !!race.c.dnf[0]};
 }

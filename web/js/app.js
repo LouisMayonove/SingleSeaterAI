@@ -16,10 +16,8 @@ import {TrackView, TrackFx} from './render.js';
 import {LineChart} from './chart.js';
 import {Race} from './race.js';
 import {team} from './config.js';
-import {timedRunConfig} from './rl/rollout.js';
-import {greedyAction} from './rl/ppo.js';
+import {timedRunConfig, DrivenRace} from './rl/rollout.js';
 import {esc} from './util.js';
-import {observe, OBS_SIZE, N_ACT} from './brain.js';
 import {SERIES} from './tabs/colors.js';
 import * as tracksTab from './tabs/tracks.js';
 import * as physicsTab from './tabs/physics.js';
@@ -479,8 +477,10 @@ function newShow() {
   const ph = trainer.phase(Math.max(0, trainer.round - 1));          // the timed run had that round's damage
   const rc = timedRunConfig({laps: cfg.evalLaps, timeCap: cfg.evalCap, damage: ph.damage, stuckTimeout: cfg.env.stuckTimeout});
   const race = new Race(tr, n, 1, rc, {genes: trainer.teams.map(t => t.genes), seed: 1, names: trainer.teams.map(t => teamName(t.id)), timing: true});
-  Object.assign(show, {of: trainer, race, key, round: trainer.round, teams: trainer.teams.map(t => t.id), ppos: trainer.teams.map(t => t.ppo),
-    obs: new Float32Array(n * OBS_SIZE), out: new Float32Array(N_ACT * n), repeat: cfg.env.repeat || 1, tick: 0, prev: null, acc: 0, doneAt: 0});
+  // drivers decide every `repeat` control steps, as in training; the driver's view reads ppos, obs and repeat
+  const drive = new DrivenRace(race, trainer.teams.map(t => t.ppo), cfg.env.repeat || 1);
+  Object.assign(show, {of: trainer, race, drive, key, round: trainer.round, teams: trainer.teams.map(t => t.id), ppos: drive.drivers,
+    obs: drive.obs, repeat: drive.repeat, prev: null, acc: 0, doneAt: 0});
   ui.view.setTrack(tr); show.fx.clear();
   ui.showTitle.textContent = trackName(key);
   ui.showSub.textContent = trainer.round === 0 ? 'Untrained drivers, one per team · alone on track, no exploration noise'
@@ -489,13 +489,9 @@ function newShow() {
 }
 
 function stepShow() {
-  const r = show.race, c = r.c, n = r.n;
+  const r = show.race, c = r.c;
   show.prev = {x: Float64Array.from(c.x), y: Float64Array.from(c.y), yaw: Float64Array.from(c.yaw)};
-  if (show.tick++ % show.repeat === 0) {          // drivers decide every `repeat` control steps, as in training
-    observe(r, show.obs);
-    for (let i = 0; i < n; i++) greedyAction(show.ppos[i], show.obs, i * OBS_SIZE, show.out, N_ACT * i);
-  }
-  r.step(show.out);
+  show.drive.step();
   show.fx.step(r);
 }
 

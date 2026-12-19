@@ -42,23 +42,42 @@ export function trainRound(ppo, envs, steps) {
     rewardPerStep: R.reduce((a, b) => a + b, 0) / N, std: st.std, kl: st.kl, clipFrac: st.clipFrac, vLoss: st.vLoss};
 }
 
+// A race driven by networks, without exploration noise: every `repeat` control steps each car's driver
+// (drivers[i]: a PPO, or a driver from driverFrom in pack.js) decides on what it sees, then the race steps.
+// Used by the timed runs, qualifying, practice and season races, and the Train tab's replay. Notes each car's
+// lap times as they come (lapTimes).
+export class DrivenRace {
+  constructor(race, drivers, repeat = 1) {
+    Object.assign(this, {race, drivers, repeat, tick: 0});
+    this.obs = new Float32Array(race.n * OBS_SIZE); this.acts = new Float32Array(race.n * N_ACT);
+    this.times = Array.from({length: race.n}, () => []); this.lapsSeen = new Int32Array(race.n);
+  }
+  // one control step (1/20 s); returns whether the race is over
+  step() {
+    const r = this.race;
+    if (this.tick++ % this.repeat === 0) {
+      observe(r, this.obs);
+      for (let i = 0; i < r.n; i++) greedyAction(this.drivers[i], this.obs, i * OBS_SIZE, this.acts, i * N_ACT);
+    }
+    const done = r.step(this.acts);
+    for (let i = 0; i < r.n; i++) if (r.laps[i] > this.lapsSeen[i]) { this.lapsSeen[i] = r.laps[i]; this.times[i].push(+r.lastLap[i].toFixed(3)); }
+    return done;
+  }
+  run() { while (!this.step()); return this; }
+  // car i's lap times (s), with the last of `laps` laps from its finish time (the race ends at the line)
+  lapTimes(i, laps) {
+    const r = this.race, t = this.times[i].slice();
+    if (r.finished[i] && t.length < laps) t.push(+(r.finishTime[i] - t.reduce((s, v) => s + v, 0)).toFixed(3));
+    return t;
+  }
+}
+
 // The team's driver alone from the real start line, no exploration noise, until it stops making
 // progress or completes `laps` laps (or timeCap seconds). Returns {dist, laps: [lap times, s], stuck, time, wall}.
 // damage: damage scale (0 = indestructible, as in training so far; 1 = a race). dnf in the result: retired
 // with race-ending damage.
-export function evaluate(ppo, track, genes, {laps = 2, timeCap = 300, stuckTimeout = 3, repeat = 1, onStep = null, damage = 0} = {}) {
+export function evaluate(ppo, track, genes, {laps = 2, timeCap = 300, stuckTimeout = 3, repeat = 1, damage = 0} = {}) {
   const race = new Race(track, 1, 1, timedRunConfig({laps, timeCap, damage, stuckTimeout}), {genes: [genes], seed: 1});
-  const obs = new Float32Array(OBS_SIZE), a = new Float32Array(N_ACT), times = [];
-  let lapsSeen = 0, done = false;
-  while (!done) {
-    observe(race, obs);
-    greedyAction(ppo, obs, 0, a, 0);
-    for (let k = 0; k < repeat && !done; k++) {
-      done = race.step(a);
-      if (race.laps[0] > lapsSeen) { lapsSeen = race.laps[0]; times.push(+race.lastLap[0].toFixed(3)); }
-      if (onStep) onStep(race);
-    }
-  }
-  if (race.finished[0] && times.length < laps) times.push(+(race.finishTime[0] - times.reduce((s, v) => s + v, 0)).toFixed(3));
-  return {dist: +Math.max(0, race.progress[0]).toFixed(1), laps: times, stuck: !!race.stuck[0], dnf: !!race.c.dnf[0], time: +race.t.toFixed(2), wall: +race.c.wallImpact[0].toFixed(1)};
+  const dr = new DrivenRace(race, [ppo], repeat).run();
+  return {dist: +Math.max(0, race.progress[0]).toFixed(1), laps: dr.lapTimes(0, laps), stuck: !!race.stuck[0], dnf: !!race.c.dnf[0], time: +race.t.toFixed(2), wall: +race.c.wallImpact[0].toFixed(1)};
 }
