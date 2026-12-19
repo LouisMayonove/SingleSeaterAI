@@ -19,8 +19,10 @@ export const SESSIONS = ['practice', 'qualifying', 'race1', 'race2'];
 export const SESSION_NAMES = {practice: 'Practice', qualifying: 'Qualifying', race1: 'Race 1', race2: 'Race 2'};
 
 // The weekend settings of a season (WEEKEND_DEFAULTS) and its calendar.
+// preseasonRounds: where a planned pre-season ends (round count from 0, as the history counts), after which
+// the season starts on its own with `calendar`; null: the user ends the pre-season.
 export function seasonConfig(over = {}) {
-  return {...WEEKEND_DEFAULTS, calendar: [], ...over};
+  return {...WEEKEND_DEFAULTS, calendar: [], preseasonRounds: null, ...over};
 }
 
 const driversOf = tt => Object.fromEntries(tt.teams.map(t => [t.id, {...driverState(t.ppo), genes: Array.from(t.genes)}]));
@@ -47,8 +49,11 @@ export class Season {
   info() {
     if (this.stage === 'preseason') {
       const est = timeEstimate(this.pre);
-      return {stage: 'preseason', weekend: null, session: null, round: this.pre.round, rounds: null,
-        label: `Pre-season · round ${this.pre.round + 1}`, button: 'Train', stop: false, eta: null, perRound: est ? est.perRound : null};
+      const N = this.cfg.preseasonRounds, planned = this.planned, end = planned && this.pre.round >= N;
+      return {stage: 'preseason', weekend: null, session: null, round: this.pre.round, rounds: planned ? N : null,
+        label: end ? 'Pre-season over · readiness test races' : `Pre-season · round ${this.pre.round + 1}${planned ? `/${N}` : ''}`,
+        button: planned ? 'Launch the season' : 'Train', stop: false,
+        eta: planned && est ? Math.max(0, est.toRound(N)) : null, perRound: est ? est.perRound : null};
     }
     if (this.stage === 'finished') return {stage: 'finished', weekend: null, session: null, label: 'Season finished', button: null, stop: true, eta: null};
     const w = this.weekend, k = !w || w.session === 'done' ? this.weekends.length : this.weekends.length - 1;
@@ -85,7 +90,7 @@ export class Season {
 
   // Start the season: the pre-season's networks become the base drivers, for good. calendar: track keys.
   // Weekend settings may come with it ({raceLaps, ...}).
-  endPreseason(calendar, settings = {}) {
+  endPreseason(calendar = this.cfg.calendar, settings = {}) {
     if (this.stage !== 'preseason') throw new Error('the pre-season is already over');
     if (!calendar?.length) throw new Error('a season needs at least one weekend');
     this.setWeekendParams(settings);
@@ -98,7 +103,7 @@ export class Season {
   setWeekendParams(changes) {
     const made = [];
     for (const [k, v] of Object.entries(changes)) {
-      if (!(k in WEEKEND_DEFAULTS) && k !== 'calendar') throw new Error(`unknown weekend setting ${k}`);
+      if (!(k in WEEKEND_DEFAULTS) && k !== 'calendar' && k !== 'preseasonRounds') throw new Error(`unknown season setting ${k}`);
       const from = this.cfg[k];
       if (JSON.stringify(from) === JSON.stringify(v)) continue;
       this.cfg[k] = Array.isArray(v) ? v.slice() : v;
@@ -108,7 +113,8 @@ export class Season {
     return made;
   }
 
-  // How long a weekend takes, in s: {practice, sessions (qualifying and both races), total}; null before any
+  // How long a weekend takes, in s: {practice (left), sessions (qualifying and both races), total, perRound
+  // (s per practice round)}; null before any
   // training round. Practice rounds are estimated from the current practice once it has run, or else from
   // the pre-season's recent rounds (see below).
   weekendEta() {
@@ -122,14 +128,45 @@ export class Season {
       : est.perRound * (inPhase3 ? 1 : 1 + RACE_ROUND_COST * pre.raceShare) * (this.cfg.practiceCars > 5 ? 1.7 : 1);
     const left = this.practice ? this.cfg.practiceRounds - this.practice.round : this.cfg.practiceRounds;
     const practice = perRound * left, sessions = 3 + 2 * 0.3 * this.cfg.raceLaps;    // qualifying, then two races: measured about 0.3 s a lap
-    return {practice: Math.round(practice), sessions: Math.round(sessions), total: Math.round(practice + sessions)};
+    return {practice: Math.round(practice), sessions: Math.round(sessions), total: Math.round(practice + sessions), perRound: +perRound.toFixed(2)};
+  }
+
+  // Plan the whole season ahead, to run it with one button: the pre-season ends at round preseasonRounds
+  // (counting from 0; it trains until then), the readiness test races run, and the season starts on its own
+  // with `calendar` and the weekend settings. Can be changed until the pre-season ends; preseasonRounds
+  // null takes the plan back (the user ends the pre-season). Settings of the pre-season itself (its phases)
+  // are the training settings (TeamTrainer.setParams on season.pre).
+  plan({calendar, preseasonRounds, ...settings} = {}) {
+    if (this.stage !== 'preseason') throw new Error('the pre-season is already over');
+    if (calendar !== undefined) this.setWeekendParams({calendar});
+    if (preseasonRounds !== undefined) this.setWeekendParams({preseasonRounds: preseasonRounds === null ? null : Math.max(this.pre.round, Math.round(preseasonRounds))});
+    this.setWeekendParams(settings);
+    return this.cfg;
+  }
+  get planned() { return this.stage === 'preseason' && this.cfg.preseasonRounds != null && this.cfg.calendar.length > 0; }
+
+  // The time left to the end of the season, in s: {preseason, weekends, total}; null before any round or
+  // without a planned pre-season end (preseason null then). Weekends from weekendEta, the ones to come.
+  seasonEta() {
+    const est = timeEstimate(this.pre), we = this.weekendEta();
+    if (!est || !we) return null;
+    const pre = this.stage === 'preseason' ? (this.cfg.preseasonRounds != null ? est.toRound(this.cfg.preseasonRounds) : null) : 0;
+    const done = this.weekends.filter(w => w.session === 'done').length, cur = this.stage === 'season' && this.weekend && this.weekend.session !== 'done';
+    const full = we.perRound * this.cfg.practiceRounds + we.sessions;                      // a weekend to come
+    const now = !cur ? 0 : this.weekend.session === 'practice' ? we.total : we.sessions;  // the one under way
+    const weekends = this.stage === 'finished' ? 0 : Math.max(0, this.cfg.calendar.length - done - (cur ? 1 : 0)) * full + now;
+    return {preseason: pre === null ? null : Math.round(pre), weekends: Math.round(weekends), total: pre === null ? null : Math.round(pre + weekends)};
   }
 
   // ------------------------------------------------------------------ steps
   // The jobs of the next step: {kind: 'round' | 'practice' | 'qualifying' | 'race', jobs} or null when the
   // season is over.
   next() {
-    if (this.stage === 'preseason') return {kind: 'round', jobs: this.pre.jobs()};
+    if (this.stage === 'preseason') {
+      // a planned pre-season over: readiness test races, then the season (complete() starts it)
+      if (this.planned && this.pre.round >= this.cfg.preseasonRounds) return {kind: 'readiness', jobs: this.readinessJobs()};
+      return {kind: 'round', jobs: this.pre.jobs()};
+    }
     if (this.stage !== 'season') return null;
     if (!this.weekend || this.weekend.session === 'done') this.startWeekend();
     const w = this.weekend;
@@ -143,7 +180,10 @@ export class Season {
   }
 
   complete(results, seconds = 0) {
-    if (this.stage === 'preseason') { this.pre.complete(results, seconds); return; }
+    if (this.stage === 'preseason') {
+      if (results[0]?.kind === 'race') { this.readinessResult(results); this.endPreseason(); return; }
+      this.pre.complete(results, seconds); return;
+    }
     const w = this.weekend;
     if (w.session === 'practice') {
       this.practice.complete(results, seconds);

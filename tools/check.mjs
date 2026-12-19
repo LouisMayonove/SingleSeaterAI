@@ -248,5 +248,25 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
     `readiness ${ready.finishShare}; race 1 order ${r1.order.join(',')}, race 2 grid ${w.race2.grid.join(',')}; ${r1.events.length} events`);
 }
 
+// 18. a season planned ahead runs from one button: the pre-season trains to its planned end, the readiness
+// test races run, and the season starts and runs to the end on its own
+{
+  const {TeamTrainer, teamsConfig, runTeamJob} = await load('rl/teams.js');
+  const W = await load('rl/weekend.js'), {Season} = await load('rl/season.js');
+  const run = j => j.kind === 'race' ? {kind: 'race', ...W.runRace(j.spec, T.getTrack)} : j.kind === 'qualify' ? {kind: 'qualify', ...W.qualify(j, T.getTrack)} : runTeamJob(j, T.getTrack);
+  const trip = o => JSON.parse(JSON.stringify(o, (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v));
+  const tt = new TeamTrainer(teamsConfig({teams: 3, envs: 4, steps: 32, seed: 5, evalCap: 20, env: {...teamsConfig().env, episodeTime: 4}}), ['gen:1001']);
+  let se = new Season(tt);
+  se.plan({calendar: ['gen:1001', 'gen:1002'], preseasonRounds: 2, practiceRounds: 1, qualiLaps: 1, raceLaps: 1, readyTracks: ['gen:1001'], readyLaps: 1});
+  const kinds = [];
+  for (let k = 0; k < 30 && se.stage !== 'finished'; k++) {
+    const nx = se.next(); kinds.push(nx.kind); se.complete(nx.jobs.map(j => run(trip(j))), 1);
+    if (k === 0) { const eta = se.seasonEta(); kinds.push(eta && eta.total > 0 ? 'eta' : 'noeta'); se = Season.fromState(trip(se.state())); }
+  }
+  const want = 'round eta round readiness practice qualifying race race practice qualifying race race';
+  check('season planned ahead: pre-season to its planned end, readiness, then every weekend, from one button',
+    kinds.join(' ') === want && se.readiness && se.base.round === 2 && se.stage === 'finished', kinds.join(' '));
+}
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
 process.exit(failed ? 1 : 0);
