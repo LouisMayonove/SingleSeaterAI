@@ -20,7 +20,7 @@ import {MLP, RunningNorm} from './ppo.js';
 export const PACK_DEFAULTS = {
   cars: 5,               // learner + rivals in one race (at most 1 + the rivals given)
   gridShare: 0.5,        // share of episodes from a standing start on the grid; the rest scattered
-  spread: 150,           // m; scattered starts: rivals within this distance ahead of or behind the learner
+  spread: 150,           // m; scattered starts: rivals within this distance ahead of or behind the learner (half a lap or more: anywhere)
   minGap: 14,            // m between two scattered cars
   contactCost: 1,        // reward lost per m/s of car contact
   contactFaultOnly: false, // count only contact the stewards' rule blames on the learner
@@ -84,10 +84,10 @@ export class PackEnv {
   // every car on the move: the learner at the race's start point, the rivals within `spread` m of it
   scatter() {
     const r = this.race, c = r.c, tr = this.track, rng = this.rng, n = this.n, cfg = this.cfg;
-    const vmax = tr.vmax ??= speedProfile(tr), at = [0];
+    const vmax = tr.vmax ??= speedProfile(tr), at = [0], sp = Math.min(cfg.spread, tr.length / 2);   // at most half a lap: anywhere on it
     for (let i = 1; i < n; i++) {
       let o = 0;
-      for (let tries = 0; tries < 50; tries++) { o = rng.uniform(-cfg.spread, cfg.spread); if (at.every(a => Math.abs(a - o) >= cfg.minGap)) break; }
+      for (let tries = 0; tries < 50; tries++) { o = rng.uniform(-sp, sp); if (at.every(a => Math.abs(a - o) >= cfg.minGap)) break; }
       at.push(o);
     }
     for (let i = 0; i < n; i++) {
