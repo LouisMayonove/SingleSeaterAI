@@ -92,16 +92,30 @@ function smoothCircular(a, half) {
 }
 const perimeter = pts => pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + Math.hypot(q[0] - p[0], q[1] - p[1]); }, 0);
 
-// distance to the nearest point that is far away along the track (detects near self-intersections)
+// Distance to the nearest point that is far away along the track (detects near self-intersections).
+// A pair is measured exactly (hypot) only when its squared distance, with a margin for rounding, could
+// beat what either point has so far; the result is the same to the last bit, several times faster.
 function clearance(pts, farDist = FAR_SEPARATION) {
   const n = pts.length, out = new Float64Array(n).fill(Infinity), far = Math.round(farDist / SPACING);
   for (let i = 0; i < n; i++) for (let j = i + far; j < n; j++) {
     if (n - (j - i) < far) continue;
-    const d = Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]);
+    const dx = pts[i][0] - pts[j][0], dy = pts[i][1] - pts[j][1], m = Math.max(out[i], out[j]);
+    if (dx * dx + dy * dy > m * m * 1.000001) continue;
+    const d = Math.hypot(dx, dy);
     if (d < out[i]) out[i] = d;
     if (d < out[j]) out[j] = d;
   }
   return out;
+}
+// min(clearance(pts)) >= min, without the whole array: stops at the first pair that is too close.
+function clearAtLeast(pts, min, farDist = FAR_SEPARATION) {
+  const n = pts.length, far = Math.round(farDist / SPACING), m2 = min * min * 1.000001;
+  for (let i = 0; i < n; i++) for (let j = i + far; j < n; j++) {
+    if (n - (j - i) < far) continue;
+    const dx = pts[i][0] - pts[j][0], dy = pts[i][1] - pts[j][1];
+    if (dx * dx + dy * dy <= m2 && Math.hypot(dx, dy) < min) return false;
+  }
+  return true;
 }
 
 // Run-off surface per point and side: grass on the inside of corners, gravel or tarmac on the
@@ -266,7 +280,7 @@ export class Track {
         let done = false;
         for (let t = 0; t < 6 && !done; t++) {
           const next = insertFeature(pts, make(rng, rng.random() < 0.5 ? 1 : -1), rng);
-          if (next && Math.min(...clearance(next)) >= MIN_CLEARANCE) { pts = next; done = true; }
+          if (next && clearAtLeast(next, MIN_CLEARANCE)) { pts = next; done = true; }
         }
         if (!done) { placedAll = false; break; }
       }
