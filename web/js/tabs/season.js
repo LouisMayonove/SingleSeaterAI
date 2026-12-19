@@ -12,6 +12,8 @@ import {team} from '../config.js';
 import {esc} from '../util.js';
 import {fmtLap} from '../rl/report.js';
 import {SESSIONS, SESSION_NAMES} from '../rl/season.js';
+import {PHASES} from '../rl/teams.js';
+import {WEEKEND_PARAMS} from '../rl/params.js';
 
 export const code = t => team(t).name.slice(0, 3).toUpperCase();
 export const carCell = (t, long = false) => `<span class="code"><i style="background:${team(t).color}"></i>${code(t)}${long ? `<small>${esc(team(t).name)}</small>` : ''}</span>`;
@@ -180,7 +182,9 @@ export function init(root, ctx) {
   // ------------------------------------------------------------------ setup: plan the season
   // Drafts until Launch: `pre` the pre-season (end round, phase starts, race share; rounds stored from 0 and
   // shown from 1 like everywhere else), `fmt` the weekend settings, `picked` the calendar.
-  const PRACTICE = [25, 50, 100, 150, 200, 300, 400], STEP = {qualiLaps: [1, 5], raceLaps: [2, 20]};
+  // practice: presets; laps: the limits of the weekend settings (params.js)
+  const PRACTICE = [25, 50, 100, 150, 200, 300, 400];
+  const STEP = Object.fromEntries(['qualiLaps', 'raceLaps'].map(k => { const P = WEEKEND_PARAMS.find(q => q.path === k); return [k, [P.min, P.max]]; }));
   let fmt = null, pre = null;
   const fmtRound = r => (r + 1).toLocaleString();
   const draftEta = () => ctx.season.eta({preseason: pre, fmt, calendar: picked});
@@ -195,11 +199,12 @@ export function init(root, ctx) {
     pre.end = Math.max(pre.end, p.round);
 
     // the pre-season: where it is, a bar of its phases to the planned end, and the drafted settings
-    const ph = p.phase(), names = ['', 'getting round', 'damage', 'practice races'];
-    $('.su-pre-now').innerHTML = `Now: <b>round ${p.round.toLocaleString()}</b>, phase ${ph.phase} (${names[ph.phase]}).` + (se.planned ? ` Planned to end after round ${se.cfg.preseasonRounds.toLocaleString()}.` : '');
+    const ph = p.phase();
+    $('.su-pre-now').innerHTML = `Now: <b>round ${p.round.toLocaleString()}</b>, phase ${ph.phase} (${PHASES[ph.phase - 1].name.toLowerCase()}).` + (se.planned ? ` Planned to end after round ${se.cfg.preseasonRounds.toLocaleString()}.` : '');
     const span = Math.max(pre.end, p.round, 1), seg = (a, b, cls, label) => b > a ? `<i class="${cls}" style="width:${(100 * (b - a) / span).toFixed(2)}%" title="${label}"><span>${label}</span></i>` : '';
-    const d2 = Math.min(pre.damageFrom, span), d3 = Math.min(Math.max(pre.racesFrom, d2), span);
-    $('.su-phase-bar').innerHTML = seg(0, d2, 'p1', 'P1') + seg(d2, d3, 'p2', 'P2') + seg(d3, span, 'p3', 'P3') +
+    // the drafted start rounds, each phase no earlier than the one before it
+    const starts = [0, pre.damageFrom, pre.racesFrom].reduce((a, r) => [...a, Math.min(Math.max(r, a.at(-1) ?? 0), span)], []);
+    $('.su-phase-bar').innerHTML = PHASES.map((P, k) => seg(starts[k], starts[k + 1] ?? span, `p${P.n}`, P.short)).join('') +
       `<b class="now" style="left:${(100 * Math.min(p.round, span) / span).toFixed(2)}%"></b>`;
     const box = (cls, v) => { const el = $(cls); if (el !== document.activeElement) el.value = v; };
     box('.su-end', pre.end); box('.su-share', Math.round(100 * pre.raceShare));
