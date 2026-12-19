@@ -113,24 +113,6 @@ export class Season {
     return made;
   }
 
-  // How long a weekend takes, in s: {practice (left), sessions (qualifying and both races), total, perRound
-  // (s per practice round)}; null before any
-  // training round. Practice rounds are estimated from the current practice once it has run, or else from
-  // the pre-season's recent rounds (see below).
-  weekendEta() {
-    const own = this.practice && this.practice.history.length ? this.practice : null, est = timeEstimate(own ?? this.pre);
-    if (!est) return null;
-    // Before practice has run, from the pre-season's pace: measured 19 December, practice with 4 rivals per car
-    // ran about as fast per round as the pre-season's phase 3, and with all 9 rivals 1.7 times as slow
-    // (before phase 3, rounds are about 1.6 times as fast as phase-3 ones: RACE_ROUND_COST at a quarter).
-    const pre = {...this.pre.cfg.preseason}, inPhase3 = this.pre.round >= pre.racesFrom;
-    const perRound = own ? est.perRound
-      : est.perRound * (inPhase3 ? 1 : 1 + RACE_ROUND_COST * pre.raceShare) * (this.cfg.practiceCars > 5 ? 1.7 : 1);
-    const left = this.practice ? this.cfg.practiceRounds - this.practice.round : this.cfg.practiceRounds;
-    const practice = perRound * left, sessions = 3 + 2 * 0.3 * this.cfg.raceLaps;    // qualifying, then two races: measured about 0.3 s a lap
-    return {practice: Math.round(practice), sessions: Math.round(sessions), total: Math.round(practice + sessions), perRound: +perRound.toFixed(2)};
-  }
-
   // Plan the whole season ahead, to run it with one button: the pre-season ends at round preseasonRounds
   // (counting from 0; it trains until then), the readiness test races run, and the season starts on its own
   // with `calendar` and the weekend settings. Can be changed until the pre-season ends; preseasonRounds
@@ -145,17 +127,34 @@ export class Season {
   }
   get planned() { return this.stage === 'preseason' && this.cfg.preseasonRounds != null && this.cfg.calendar.length > 0; }
 
-  // The time left to the end of the season, in s: {preseason, weekends, total}; null before any round or
-  // without a planned pre-season end (preseason null then). Weekends from weekendEta, the ones to come.
-  seasonEta() {
-    const est = timeEstimate(this.pre), we = this.weekendEta();
-    if (!est || !we) return null;
-    const pre = this.stage === 'preseason' ? (this.cfg.preseasonRounds != null ? est.toRound(this.cfg.preseasonRounds) : null) : 0;
-    const done = this.weekends.filter(w => w.session === 'done').length, cur = this.stage === 'season' && this.weekend && this.weekend.session !== 'done';
-    const full = we.perRound * this.cfg.practiceRounds + we.sessions;                      // a weekend to come
-    const now = !cur ? 0 : this.weekend.session === 'practice' ? we.total : we.sessions;  // the one under way
-    const weekends = this.stage === 'finished' ? 0 : Math.max(0, this.cfg.calendar.length - done - (cur ? 1 : 0)) * full + now;
-    return {preseason: pre === null ? null : Math.round(pre), weekends: Math.round(weekends), total: pre === null ? null : Math.round(pre + weekends)};
+  // How long the season takes from here, in s, with its own settings or with a draft of them (the Plan form:
+  // {preseason: {end, damageFrom, racesFrom, raceShare}, fmt: weekend settings, calendar}). Returns
+  // {perRound (s per practice round), practice (s of practice left in the weekend under way, or in the next),
+  // sessions (qualifying and both races), weekend (practice + sessions), preseason (s to its planned end; 0
+  // once over, null if not planned), weekends (every weekend still to run), total (null if not planned)}, or
+  // null before any training round.
+  // Practice pace: once practice has run, its own. Before, the pre-season's: measured 19 December, practice
+  // with 4 rivals per car ran about as fast per round as the pre-season's phase 3, and with all 9 rivals 1.7
+  // times as slow (before phase 3, rounds are about 1.6 times as fast as phase-3 ones: RACE_ROUND_COST at a quarter).
+  eta({preseason: draftPre = {}, fmt = {}, calendar} = {}) {
+    const p = this.pre, cfg = {...this.cfg, ...fmt}, pre = {...p.cfg.preseason, ...draftPre};
+    const preEst = timeEstimate({history: p.history, round: p.round, cfg: {...p.cfg, preseason: pre}});
+    if (!preEst) return null;
+    const own = this.practice?.history.length ? timeEstimate(this.practice) : null;
+    const perRound = own ? own.perRound
+      : preEst.perRound * (p.round >= pre.racesFrom ? 1 : 1 + RACE_ROUND_COST * pre.raceShare) * (cfg.practiceCars > 5 ? 1.7 : 1);
+    // rounded as shown: a weekend to come from the shown per-round and session times
+    const r = Math.round, per = +perRound.toFixed(2), sessionsS = 3 + 2 * 0.3 * cfg.raceLaps;   // qualifying, two races: about 0.3 s a lap
+    const practiceS = perRound * (cfg.practiceRounds - (this.practice ? this.practice.round : 0));
+    const practice = r(practiceS), sessions = r(sessionsS), weekend = r(practiceS + sessionsS), full = per * cfg.practiceRounds + sessions;
+    const end = draftPre.end ?? cfg.preseasonRounds;
+    const preseason = this.stage !== 'preseason' ? 0 : end != null ? preEst.toRound(end) : null;
+    const cur = this.stage === 'season' && this.weekend && this.weekend.session !== 'done';
+    const now = !cur ? 0 : this.weekend.session === 'practice' ? weekend : sessions;   // the one under way
+    const done = this.weekends.filter(w => w.session === 'done').length;
+    const weekends = this.stage === 'finished' ? 0 : Math.max(0, (calendar ?? cfg.calendar).length - done - (cur ? 1 : 0)) * full + now;
+    return {perRound: per, practice, sessions, weekend,
+      preseason: preseason === null ? null : r(preseason), weekends: r(weekends), total: preseason === null ? null : r(preseason + weekends)};
   }
 
   // ------------------------------------------------------------------ steps

@@ -12,7 +12,6 @@ import {team} from '../config.js';
 import {esc} from '../util.js';
 import {fmtLap} from '../rl/report.js';
 import {SESSIONS, SESSION_NAMES} from '../rl/season.js';
-import {timeEstimate} from '../rl/teams.js';
 
 export const code = t => team(t).name.slice(0, 3).toUpperCase();
 export const carCell = (t, long = false) => `<span class="code"><i style="background:${team(t).color}"></i>${code(t)}${long ? `<small>${esc(team(t).name)}</small>` : ''}</span>`;
@@ -84,7 +83,7 @@ export function init(root, ctx) {
 
     // the one thing to do next
     let title, text, actions = '';
-    const se_eta = se.seasonEta(), left = se_eta?.total != null ? ` About ${ctx.fmtDur(se_eta.total)} to the end of the season.` : '';
+    const se_eta = se.eta(), left = se_eta?.total != null ? ` About ${ctx.fmtDur(se_eta.total)} to the end of the season.` : '';
     const auto = (se.ui.stopBefore || 'races') === 'nothing';
     const watch = un ? `<a class="btn${running ? '' : ' btn-primary'}" href="#race/${un.k + 1}/${raceNo(un.which)}">${running ? '' : '<span>'}Watch ${shortName(ctx, se.weekends[un.k].track)} race ${raceNo(un.which)}${running ? '' : '</span>'}</a>` : '';
     if (running) {
@@ -118,7 +117,7 @@ export function init(root, ctx) {
       const s = info.session, wc = w && w.session !== 'done' ? w.cfg : se.cfg;
       title = s === 'practice' ? (info.round ? `Practice · round ${info.round} of ${info.rounds}` : 'Practice is next')
         : s === 'qualifying' ? 'Qualifying is next' : `Race ${s === 'race1' ? 1 : 2} is next`;
-      const eta = se.weekendEta();
+      const eta = se.eta();
       text = s === 'practice' ? `${info.rounds} training rounds on ${shortName(ctx, info.weekend.track)}, every car together, starting from the frozen drivers${eta ? `: about ${ctx.fmtDur(eta.practice)}` : ''}.`
         : s === 'qualifying' ? `Each car alone, best of ${plural(wc.qualiLaps, 'lap')}; it sets the grid. Takes a few seconds.`
         : `${plural(wc.raceLaps, 'lap')}. Computing takes a few seconds, then it replays here.`;
@@ -182,17 +181,7 @@ export function init(root, ctx) {
   const PRACTICE = [25, 50, 100, 150, 200, 300, 400], STEP = {qualiLaps: [1, 5], raceLaps: [2, 20]};
   let fmt = null, pre = null;
   const fmtRound = r => (r + 1).toLocaleString();
-  function draftEta() {
-    const se = ctx.season, p = se.pre;
-    // the pre-season's pace with the drafted phase 3 (timeEstimate reads only history, round and cfg)
-    const est = timeEstimate({history: p.history, round: p.round, cfg: {...p.cfg, preseason: {...p.cfg.preseason, racesFrom: pre.racesFrom, raceShare: pre.raceShare}}});
-    const we = se.weekendEta();
-    if (!est || !we) return null;
-    const traffic = fmt.practiceCars === se.cfg.practiceCars ? 1 : fmt.practiceCars < se.cfg.practiceCars ? 1 / 1.7 : 1.7;
-    const weekend = we.perRound * traffic * fmt.practiceRounds + 3 + 2 * 0.3 * fmt.raceLaps;
-    const preS = est.toRound(pre.end), weekends = weekend * picked.length;
-    return {pre: preS, weekend, weekends, total: preS + weekends};
-  }
+  const draftEta = () => ctx.season.eta({preseason: pre, fmt, calendar: picked});
   function renderSetup() {
     const se = ctx.season, open = se.stage === 'preseason', rd = se.readiness, running = ctx.running(), p = se.pre;
     $('.su-closed').hidden = open; $('.su-body').hidden = !open;
@@ -252,7 +241,7 @@ export function init(root, ctx) {
     $('.su-spread').value = fmt.practiceSpread >= 1000 ? 'any' : '150';
     // the time it all takes, and the one button
     const eta = draftEta();
-    $('.su-eta').textContent = eta ? `About ${ctx.fmtDur(eta.total)} in all at this computer's pace: pre-season ${ctx.fmtDur(Math.max(1, eta.pre))}, ${plural(picked.length, 'weekend')} ${ctx.fmtDur(eta.weekends)}.`
+    $('.su-eta').textContent = eta ? `About ${ctx.fmtDur(eta.total)} in all at this computer's pace: pre-season ${ctx.fmtDur(Math.max(1, eta.preseason))}, ${plural(picked.length, 'weekend')} ${ctx.fmtDur(eta.weekends)}.`
       : 'The time it takes shows once training has run a few rounds.';
     $('.su-start span').textContent = se.planned ? 'Update the plan' : 'Launch the season';
     $('.su-start').disabled = !picked.length;
@@ -360,7 +349,7 @@ export function init(root, ctx) {
         else if (act === 'start') {
           const eta = draftEta(), now = pre.end <= se.pre.round, n = picked.length;
           $('.su-confirm-list').innerHTML = [
-            now ? 'The pre-season ends now.' : `The pre-season trains on to round ${pre.end.toLocaleString()}${eta ? `, about ${ctx.fmtDur(Math.max(1, eta.pre))}` : ''}.`,
+            now ? 'The pre-season ends now.' : `The pre-season trains on to round ${pre.end.toLocaleString()}${eta ? `, about ${ctx.fmtDur(Math.max(1, eta.preseason))}` : ''}.`,
             'Then the race readiness check runs, and the drivers are frozen as they are: each weekend\'s practice starts again from them.',
             `Then ${n === 1 ? 'the weekend runs' : `${n} weekends run one after the other`}${eta ? `, about ${ctx.fmtDur(eta.weekends)}` : ''}. Races are computed as it goes and stay hidden until you watch or skip them.`,
             'You can pause at any time, and change the plan until the pre-season ends. Export the run first (Run menu, Live tab) to keep a copy you can train on.',

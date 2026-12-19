@@ -261,7 +261,7 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   const kinds = [];
   for (let k = 0; k < 30 && se.stage !== 'finished'; k++) {
     const nx = se.next(); kinds.push(nx.kind); se.complete(nx.jobs.map(j => run(trip(j))), 1);
-    if (k === 0) { const eta = se.seasonEta(); kinds.push(eta && eta.total > 0 ? 'eta' : 'noeta'); se = Season.fromState(trip(se.state())); }
+    if (k === 0) { const eta = se.eta(); kinds.push(eta && eta.total > 0 ? 'eta' : 'noeta'); se = Season.fromState(trip(se.state())); }
   }
   const want = 'round eta round readiness practice qualifying race race practice qualifying race race';
   check('season planned ahead: pre-season to its planned end, readiness, then every weekend, from one button',
