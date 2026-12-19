@@ -84,6 +84,11 @@ export class Race {
     this.dnfPrev = new Uint8Array(nCars);
     this.incidentT = new Map();
     this.events = [];
+    // the same happenings as records, for screens to word and link: {t, lap, type, car, other?, detail?, reason?};
+    // types here: contact (detail: impact m/s), penalty (detail: seconds, reason 'collision'), retire (reason
+    // 'damage' or 'stuck'), finish. Season races add overtake and fastestLap (rl/weekend.js).
+    this.feed = [];
+    this.dnfReason = Array(nCars).fill(null); this.dnfLap = new Int32Array(nCars);
     this.done = false;
     if (timing) {
       const nb = Math.floor((cfg.mode === 'laps' ? this.total : cfg.timeLimit * 95) / 25) + 8;
@@ -95,6 +100,13 @@ export class Race {
   running(i) { return !(this.finished[i] || this.stopped[i] || this.c.dnf[i]); }
   group(i) { return Math.floor(i / this.K); }
   log(text, g) { this.events.push([this.t, g, text]); if (this.events.length > 300) this.events.splice(0, 100); }
+  note(type, car, other = null, detail = null, reason = null) {
+    const e = {t: +this.t.toFixed(2), lap: this.laps[car] + 1, type, car};
+    if (other !== null) e.other = other;
+    if (detail !== null) e.detail = detail;
+    if (reason !== null) e.reason = reason;
+    this.feed.push(e);
+  }
   lapsToPit(i) {
     if (this.stint[i] >= 2) return 99;
     const nxt = this.pitLap[i][Math.min(this.stint[i], 1)];
@@ -131,7 +143,7 @@ export class Race {
     let anyRunning = false;
     for (let i = 0; i < this.n; i++) {
       const g = this.group(i);
-      if (c.dnf[i] && !this.dnfPrev[i]) { this.log(`${this.names[i]} OUT - race-ending damage`, g); this.dnfPrev[i] = 1; }
+      if (c.dnf[i] && !this.dnfPrev[i]) { this.log(`${this.names[i]} OUT - race-ending damage`, g); this.dnfPrev[i] = 1; this.dnfReason[i] = 'damage'; this.dnfLap[i] = this.laps[i] + 1; this.note('retire', i, null, null, 'damage'); }
       const onTrack = c.active[i] && !this.finished[i];
       // laps
       const lapsNow = Math.max(Math.floor(this.progress[i] / L), 0);
@@ -148,6 +160,7 @@ export class Race {
           this.finishTime[i] = t - (this.progress[i] - this.total) / Math.max(c.speed(i), 1);
           this.finished[i] = 1; c.active[i] = 0;
           this.groupFirstFinish[g] = Math.min(this.groupFirstFinish[g], t);
+          if (this.K > 1) this.note('finish', i);
         }
         if (this.running(i) && t > this.groupFirstFinish[g] + GRACE) { this.stopped[i] = 1; c.active[i] = 0; }
       } else if (t >= cfg.timeLimit && this.running(i)) { this.stopped[i] = 1; c.active[i] = 0; }
@@ -169,7 +182,7 @@ export class Race {
       if (c.active[i] && !this.inPit[i] && t - this.bestProgressT[i] > timeout) {
         c.active[i] = 0;
         if (this.K === 1) { this.stopped[i] = 1; this.stuck[i] = 1; }
-        else { c.dnf[i] = 1; this.dnfPrev[i] = 1; this.log(`${this.names[i]} retires - stuck`, g); }
+        else { c.dnf[i] = 1; this.dnfPrev[i] = 1; this.dnfReason[i] = 'stuck'; this.dnfLap[i] = this.laps[i] + 1; this.note('retire', i, null, null, 'stuck'); this.log(`${this.names[i]} retires - stuck`, g); }
       }
       if (this.timing && c.active[i]) {
         const b = Math.min(Math.floor(Math.max(this.progress[i], 0) / 25), this.firstCross[g].length - 1);
@@ -215,10 +228,11 @@ export class Race {
       if (this.t - (this.incidentT.get(key) ?? -1e9) < 3) continue;
       this.incidentT.set(key, this.t);
       const g = this.group(i);
-      if (fault < 0) { if (sev >= 5) this.log(`Contact ${this.names[i]} / ${this.names[j]} - racing incident`, g); continue; }
+      if (fault < 0) { if (sev >= 5) { this.log(`Contact ${this.names[i]} / ${this.names[j]} - racing incident`, g); this.note('contact', i, j, +sev.toFixed(1)); } continue; }
       const victim = fault === i ? j : i, victimSig = fault === i ? sigJ : sigI, pen = victimSig ? 10 : 5;
       this.penalty[fault] += pen; this.nPenalties[fault]++;
       this.log(`${pen}s penalty ${this.names[fault]} - caused a collision with ${this.names[victim]}`, g);
+      this.note('penalty', fault, victim, pen, 'collision');
     }
   }
 
