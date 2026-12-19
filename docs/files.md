@@ -18,7 +18,7 @@ step: what is in `web/` is exactly what the browser runs.
 
 | File | Purpose |
 |---|---|
-| `index.html` | The page: header, the welcome screen, the Train, Tracks and Physics tabs with all their fixed text, the phone tab bar and the new-run dialog |
+| `index.html` | The page: header (with the Expert mode switch), the landing page, the Live, Championship, Teams, Tracks and Physics tabs with all their fixed text, the phone tab bar and the new-run dialog |
 | `css/app.css` | All the styles: the theme of `docs/ui.md` (its tokens and shared components), then each tab's layout and the phone layout |
 | `tracks/circuits.json` | The ten real circuits imported from OpenStreetMap (ODbL): centrelines every 4 m, widths, barriers and run-off surfaces, start lines, where each came from, attribution. Written by `tools/fetch-tracks.mjs` |
 | `tracks/tum-widths.json` | Track widths for eight circuits combining OpenStreetMap and the TUM racetrack database, with flags where they disagree; LGPL-3.0 (`tracks/LICENSE-TUM-widths.md`, `tracks/licences/`), kept apart from `circuits.json` for that reason. Written by `tools/fetch-tracks.mjs` |
@@ -68,7 +68,10 @@ step: what is in `web/` is exactly what the browser runs.
 | `carview.js` | The setup lab's side view of the car: forces on the wings and drag to scale, and animated airflow |
 | `season.js` | Season tab: the hub (next step, standings, calendar), planning the season, a weekend's results; also the result tables the race replay uses |
 | `race.js` | Race replay (`#race/<weekend>/<race>`, shown as the Live tab): re-simulates a race from its spec at 1x to 8x, with timing tower and race control; marks the race as seen |
-| `welcome.js` | Welcome screen shown on a first visit: what the app is, how the season is organised, the visitor's run on a track |
+| `welcome.js` | The landing page the app opens on: what the app is, Start a season, the visitor's saved seasons with Continue, how the season is organised |
+| `teams.js` | Teams tab: every team's discovered personality (traits and how far it stands from the field) and all the teams' networks deciding in the same situation |
+| `probe.js` | Discovered personalities: puts every team's driver in the same hand-placed situations on three circuits, reads its decisions and turns them into traits, smoothed over rounds |
+| `brainpanel.js` | The brain panel beside the live track: the followed (or leading) car's network firing, its decision in plain words and its team's traits; the cell drawing is shared with the Teams tab |
 | `brain.js` | The driver's view, a camera mode of the Train tab (also used by the experiment viewer): a team's driver live, what it sees, its network firing, its decision and every input |
 | `settings.js` | The Train tab's Training settings dialog (Run menu): every setting of `rl/params.js` with its explanation, marks for values that differ from the default, the run's record of changes; applied from the next round |
 | `colors.js` | Chart colours from the theme, the orange-grey-blue scale for activations and the speed-limit scale for maps |

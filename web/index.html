@@ -23,14 +23,13 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
 </svg>
 
 <header class="top">
-  <a class="wordmark" href="#welcome" title="About this app">SingleSeater <b>AI</b></a>
-  <span class="tagline">Self-taught racing drivers, live in your browser</span>
+  <a class="wordmark" href="#welcome" title="Home: start a season or carry on with a saved one">SingleSeater <b>AI</b></a>
   <nav class="tabs" aria-label="Sections">
-    <a href="#season">Season</a><a href="#train" aria-current="page">Live</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a>
+    <a href="#train" aria-current="page">Live</a><a href="#season">Championship</a><span class="nav-sep label" aria-hidden="true">Explore</span><a href="#teams">Teams</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a>
   </nav>
   <span class="grow"></span>
-  <a class="how about" href="#welcome">About</a>
-  <a class="how" id="howLink" href="#train">How training works</a>
+  <a class="how x-only" id="howLink" href="#train">How training works</a>
+  <label class="xp-toggle" title="Show the training controls, settings, charts and diagnostics"><input type="checkbox" id="expertToggle" role="switch"><span>Expert mode</span></label>
 </header>
 
 <main>
@@ -43,9 +42,11 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <h1 id="wlTitle">Ten AI teams teach themselves to race</h1>
       <p>Each team's driver is a small neural network. It starts knowing nothing, crashes at the first corner, and learns to drive a single-seater by trial and error, in a physics simulation running in this browser.</p>
       <div class="wl-actions">
-        <a class="btn btn-primary" id="wlGo" href="#train"><span>Go to training</span></a>
-        <a class="btn" href="#tracks">See the circuits</a>
+        <button class="btn btn-primary" id="wlStart"><span>Start a season</span></button>
+        <a class="btn" id="wlGo" href="#train" hidden>Back to the live view</a>
+        <a class="btn" href="#wlSeason" id="wlHowBtn">How it works</a>
       </div>
+      <p class="wl-note">Nothing runs until you press start. The drivers train on this computer's processor; nothing is uploaded.</p>
     </div>
     <figure class="wl-stage">
       <canvas id="wlCanvas" aria-hidden="true"></canvas>
@@ -53,10 +54,15 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
     </figure>
   </section>
 
-  <section class="wl-facts card" aria-label="At a glance">
-    <div><span class="num">10</span><span class="label">Teams</span><span class="txt">Each with its own driver and car setup, learning on its own</span></div>
-    <div><span class="num">10</span><span class="label">Real circuits</span><span class="txt">From open map data, plus generated tracks</span></div>
-    <div class="wide"><span class="label">Scored on</span><span class="big">Distance, then lap time</span><span class="txt">How far a driver gets from the start line; once it gets round, how fast</span></div>
+  <section class="panel wl-runs" id="wlRuns" aria-labelledby="wlRunsTitle" hidden>
+    <div class="panel-head"><h2 id="wlRunsTitle">Your seasons</h2><span class="label">Saved in this browser</span></div>
+    <ul class="runs wl-runlist"></ul>
+  </section>
+
+  <section class="wl-story" aria-label="What you will see">
+    <div class="card"><span class="num">1</span><b>Crash</b><p>Pre-season testing. Ten drivers that know nothing leave the track at the first corner. Every crash teaches them a little.</p></div>
+    <div class="card"><span class="num">2</span><b>Learn</b><p>Round after round, each team's network finds what works. Watch its brain fire beside the track, and a character emerge: early braker, hard on the throttle…</p></div>
+    <div class="card"><span class="num">3</span><b>Race</b><p>Once they can race, the season begins: qualifying, two races every weekend, ten real circuits and a championship.</p></div>
   </section>
 
   <section class="panel" aria-labelledby="wlSeason">
@@ -93,7 +99,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <li>The run is saved here after every round, so you can pause, close the page and carry on later. Nothing is uploaded</li>
       <li>Expect crashes at first: laps come after many rounds</li>
     </ul>
-    <a class="btn" href="#train">Go to training</a>
+    <a class="btn" href="#welcome" onclick="scrollTo(0, 0)">Back to the top</a>
   </section>
  </div>
 
@@ -114,7 +120,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
      </div>
      <div class="next-actions ss-next-actions"></div>
      <ol class="sessions ss-sessions" aria-label="This weekend"></ol>
-     <label class="stop-before ss-stop">Stop before
+     <label class="stop-before ss-stop x-only">Stop before
        <select aria-label="When the season stops and waits for you"><option value="races">Qualifying and races</option><option value="sessions">Every session</option><option value="nothing">Nothing: run the season</option></select>
      </label>
    </section>
@@ -313,21 +319,21 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <div class="progress-text"><span class="disp" id="progressText">Paused</span><span class="num" id="progressCount"></span></div>
       <div class="segments" id="segments" role="progressbar" aria-label="Teams done this round" aria-valuemin="0" aria-valuenow="0"></div>
     </div>
-    <div class="settings">
+    <div class="settings x-only">
       <select id="threads" aria-label="Threads used for training" title="How many of this computer's cores train at once"></select>
       <select id="trackChoice" aria-label="Tracks" title="The tracks the teams practise on and are timed on"></select>
     </div>
     <div class="bar-end">
-      <button class="btn" id="detailsBtn" aria-pressed="false" aria-controls="details">Details</button>
-      <button class="btn" id="runBtn" aria-expanded="false" aria-controls="runMenu" aria-haspopup="menu">Run ▾</button>
+      <button class="btn x-only" id="detailsBtn" aria-pressed="false" aria-controls="details">Details</button>
+      <button class="btn" id="runBtn" aria-expanded="false" aria-controls="runMenu" aria-haspopup="menu">Runs ▾</button>
     </div>
     <div class="menu" id="runMenu" role="menu" hidden>
       <button role="menuitem" id="runsBtn">Saved runs…<small id="runsSub">Open, rename or delete a run</small></button>
-      <hr>
-      <button role="menuitem" id="settingsBtn">Training settings…<small id="settingsSub">Learning, practice, phases</small></button>
-      <hr>
-      <button role="menuitem" id="exportBtn">Export run<small id="exportName">Saves the run to a file</small></button>
-      <button role="menuitem" id="importBtn">Import run…<small>Open a run exported earlier, as a new saved run</small></button>
+      <hr class="x-only">
+      <button role="menuitem" id="settingsBtn" class="x-only">Training settings…<small id="settingsSub">Learning, practice, phases</small></button>
+      <hr class="x-only">
+      <button role="menuitem" id="exportBtn" class="x-only">Export run<small id="exportName">Saves the run to a file</small></button>
+      <button role="menuitem" id="importBtn" class="x-only">Import run…<small>Open a run exported earlier, as a new saved run</small></button>
       <input id="importFile" type="file" accept=".gz,.json,application/json,application/gzip" hidden>
       <hr>
       <button role="menuitem" id="reset">New run…<small>This run stays in Saved runs</small></button>
@@ -340,12 +346,17 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <div class="status-tags">
         <span class="flag-badge" id="trendBadge"><svg width="14" height="14" aria-hidden="true"><use href="#flag" fill="currentColor"/></svg><span></span></span>
         <span class="label" id="statusRound"></span>
-        <ol class="phases" id="phases" aria-label="Pre-season phase">
+        <ol class="story" id="story" aria-label="Where the season is">
+          <li data-step="pre"><b>Pre-season testing</b><span></span></li>
+          <li data-step="season"><b>Race weekends</b><span></span></li>
+          <li data-step="champion"><b>Champion</b><span></span></li>
+        </ol>
+        <ol class="phases x-only" id="phases" aria-label="Pre-season phase">
           <li data-phase="1" title="Phase 1: each team practises alone, with no damage, until it can get round the tracks"><b>P1</b><span>Getting round</span></li>
           <li data-phase="2" title="Phase 2: car damage rises from none to full over the first rounds of the phase, so contact with the wall costs speed and can retire the car"><b>P2</b><span>Damage</span></li>
           <li data-phase="3" title="Phase 3: practice races. Part of each team's practice is spent racing the other teams' drivers, with contact, dirty air and damage"><b>P3</b><span>Practice races</span></li>
         </ol>
-        <span class="pace" id="pace" hidden></span>
+        <span class="pace x-only" id="pace" hidden></span>
       </div>
       <p class="headline" id="headline" aria-live="polite"></p>
       <p class="expect" id="expect" hidden></p>
@@ -371,6 +382,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
           <span class="disp" id="showTitle">Live</span>
           <small id="showSub"></small>
           <span class="num clock" id="clock"></span>
+          <span class="stage-count" id="stageCount"></span>
         </div>
         <div class="ctl">
           <div class="seg" role="group" aria-label="Camera"><button data-cam="fit" aria-pressed="true">Whole track</button><button data-cam="follow" aria-pressed="false">Follow</button><button data-cam="driver" aria-pressed="false" title="What the car senses and how its network decides, live">Driver's view</button></div>
@@ -378,6 +390,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
           <button class="btn" id="nextShow" title="Run the timed run again from the start">Restart</button>
         </div>
       </div>
+      <div class="milestone" id="milestone" role="status" hidden><span class="label ms-kind"></span><b class="ms-text"></b><a class="btn btn-sm ms-link" hidden></a></div>
       <div class="stage-empty" id="stageEmpty" hidden><b id="seTitle"></b><p id="seText"></p></div>
       <div class="driver" id="driverView" hidden>
         <div class="driver-bar"><span class="label brain-title"></span><span class="label brain-net"></span><div class="seg" role="group" aria-label="How far ahead to show"><button data-range="110" aria-pressed="false">Near</button><button data-range="300" aria-pressed="true">All sensors</button></div></div>
@@ -419,6 +432,19 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       </div>
     </div>
 
+    <div class="live-side">
+    <aside class="brain-panel card" id="brainPanel" aria-label="The driver's brain">
+      <div class="bp-head"><span class="bp-sw"></span><div><span class="label bp-who">Leading car</span><b class="disp bp-name"></b></div><span class="grow"></span>
+        <button class="btn btn-sm bp-full" title="What the car senses, drawn on the track, and its network in detail">Driver's view</button></div>
+      <div class="bp-traits"></div>
+      <canvas class="bp-net" role="img" aria-label="The driver's network right now: what it senses on the left, its two layers of neurons, its decision on the right. Blue is positive, orange negative."></canvas>
+      <div class="bp-outs">
+        <span class="label">Steer</span><i class="bp-bar bp-steer"><b></b></i><span class="bp-ends"><small>Left</small><small>Right</small></span>
+        <span class="label">Pedal</span><i class="bp-bar bp-pedal"><b></b></i><span class="bp-ends"><small>Brake</small><small>Throttle</small></span>
+      </div>
+      <p class="bp-say"></p>
+      <a class="bp-compare" href="#teams">Compare every team in the same situations ›</a>
+    </aside>
     <div class="tower card collapsed">
       <div class="tower-head"><h2>Timed run</h2><span class="num" id="towerClock"></span></div>
       <table class="standings">
@@ -428,18 +454,21 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <button class="btn show-all" id="showAll">Show all teams</button>
       <p class="tower-foot" id="towerFoot">Click a row to follow that car</p>
     </div>
+    </div>
   </section>
+
+  <section class="strip card" id="seasonStrip" aria-label="The season" hidden></section>
 
   <!-- A few numbers, one chart. Everything else is in Details. -->
   <section class="numbers" aria-label="Key numbers and progress">
-    <div class="kpis card" id="kpis"></div>
+    <div class="kpis card x-only" id="kpis"></div>
     <div id="distChart"></div>
   </section>
 
-  <button class="btn details-phone" id="detailsPhone" aria-controls="details">Details</button>
+  <button class="btn details-phone x-only" id="detailsPhone" aria-controls="details">Details</button>
 
   <!-- The expert layer -->
-  <section class="details" id="details" aria-label="Details" hidden>
+  <section class="details x-only" id="details" aria-label="Details" hidden>
     <div class="details-row">
       <div class="rc panel">
         <div class="panel-head">
@@ -480,6 +509,35 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
         <div><h3><span class="num">3</span>Timed run</h3><p>Then every team's driver is timed without any noise, alone from the start line of the round's track, for up to <span data-cfg="laps">2</span> <span data-cfg="lapsWord">laps</span>. Its score is the distance it covers before it stops; once it gets round, its lap time. The best lap of every track is kept as the track record. Each round times on the next track of the rotation.</p></div>
       </div>
     </section>
+  </section>
+ </div>
+
+ <!-- ============================================================ Teams
+      Discovered personalities and the teams compared in the same situations (tabs/teams.js, tabs/probe.js). -->
+ <div id="tab-teams" data-tab="teams" class="tab" hidden>
+  <section class="page-head">
+    <div>
+      <span class="label kicker">Explore</span>
+      <h1>Teams</h1>
+      <p>Nobody wrote these personalities. Every team's driver is put in exactly the same situations, and its character is read from what its network decides there, compared with the other teams. They change as the drivers learn.</p>
+    </div>
+    <span class="label tm-meta"></span>
+  </section>
+  <div class="tm-grid"></div>
+  <section class="panel tm-compare" aria-labelledby="tmCmpTitle">
+    <div class="panel-head"><h2 id="tmCmpTitle">Same situation, every team</h2>
+      <div class="ctl"><div class="seg tm-sits" role="group" aria-label="Situation"></div><select class="tm-tracks" aria-label="Circuit of the situation"></select></div></div>
+    <div class="tm-cmp-body">
+      <figure class="tm-sit"><canvas class="tm-sit-cv" role="img" aria-label="The car placed in the situation, on the circuit"></canvas><figcaption class="tm-say"></figcaption></figure>
+      <div class="tm-rows"></div>
+    </div>
+    <details class="how"><summary>How to read it</summary>
+      <p>Each row is one team's network deciding on the same inputs: what it senses on the left, its two layers of neurons, its three outputs on the right (blue positive, orange negative). Networks that drive alike can still fire very differently inside: there is more than one way to be fast.</p></details>
+  </section>
+  <section class="panel" aria-labelledby="tmDefTitle">
+    <div class="panel-head"><h2 id="tmDefTitle">The traits</h2><span class="label">Bars: how far each team stands from the field</span></div>
+    <details class="how cols" open><summary>What each trait measures</summary><dl class="tm-defs"></dl>
+      <p>The situations are on three circuits and averaged. A team gets the one or two traits where it differs most from the others; a driver that has not completed a lap yet is still learning to drive.</p></details>
   </section>
  </div>
 
@@ -564,7 +622,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
 </main>
 
 <nav class="tabs bottom" aria-label="Sections">
-  <a href="#season">Season</a><a href="#train" aria-current="page">Live</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a>
+  <a href="#train" aria-current="page">Live</a><a href="#season">Season</a><a href="#teams">Teams</a><a href="#tracks">Tracks</a><a href="#physics">Physics</a>
 </nav>
 
 <dialog id="settingsDlg" class="st-dlg" aria-labelledby="stTitle">
@@ -584,8 +642,8 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
   <form method="dialog">
     <h2 id="nrTitle">Start a new run?</h2>
     <p id="nrText"></p>
-    <label><span class="label">Tracks</span><select id="nrTracks"></select></label>
-    <label><span class="label">Teams</span><select id="nrTeams"></select></label>
+    <label class="x-only"><span class="label">Tracks</span><select id="nrTracks"></select></label>
+    <label class="x-only"><span class="label">Teams</span><select id="nrTeams"></select></label>
     <label class="check nr-keep" id="nrKeepRow"><input type="checkbox" id="nrKeep" checked><span id="nrKeepText">Keep this run's changed settings</span></label>
     <div class="dialog-actions"><button class="btn" value="cancel">Cancel</button><button class="btn btn-primary" value="ok"><span>Start</span></button></div>
   </form>
@@ -610,7 +668,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
 
 <footer>
   <p><span id="attribution"></span>. Generated tracks, physics and drivers: SingleSeater AI.</p>
-  <p>Training runs entirely in this browser and is saved here after every round (Run menu, Saved runs); nothing is uploaded.</p>
+  <p>Training runs entirely in this browser and is saved here after every round (Runs menu, Saved runs); nothing is uploaded.</p>
 </footer>
 </body>
 </html>

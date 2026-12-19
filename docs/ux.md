@@ -1,6 +1,7 @@
 # UX plan: the app as a season story
 
-Proposal (December 2026), not built yet. Once agreed, the decisions move into `docs/ui.md`.
+Agreed and built in December 2026 (branch `ui-phase`); the rules that follow from it are in `docs/ui.md`.
+What differs from the first proposal is noted under [As built](#as-built).
 
 ## Who it is for
 
@@ -80,3 +81,18 @@ running a saved network on them (`PPO`). Agree on that with the backend session 
 * How long a season should take (depends on how fast training gets competent drivers): keep the
   layout the same for short and long runs.
 * How many teams by default (now ten).
+
+## As built
+
+* **Navigation:** Live, Championship (the old Season hub, weekends and race replays), then Explore: Teams,
+  Tracks, Physics. The landing page is the wordmark. Live stays the main screen rather than one merged
+  Season screen: the championship pages were already complete, and the Live strip links to them.
+* **Start a season** plans the default season (all real circuits, the pre-season to 1,000 rounds after
+  practice races begin, the default weekend format) and starts training. Experts keep the open-ended
+  pre-season (Start training) and Plan the season.
+* **Personalities** are measured every round on three circuits (Monza, Silverstone, Monaco), smoothed over
+  about ten rounds, and saved with the run (`season.ui.traitAvg`, `traitSince`). Five traits: braking point,
+  exit throttle, corner commitment, wall margin, turn-in. Situations with a rival car are not in yet.
+* **Compare teams** is the Teams page's "Same situation, every team": six situations, each team's network
+  drawn cell by cell with its decision.
+* **Expert mode** hides rather than removes: nothing an expert used is gone.

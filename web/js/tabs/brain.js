@@ -35,13 +35,13 @@ const nice = l => l.replace(/^preview(\d+)_x$/, 'line $1 m ahead, forward').repl
 
 // The driver's network on one observation: inputs (normalised as the network sees them), hidden
 // layers (tanh) and the three outputs (steering, pedal, reverse request; clipped to -1..1 when applied).
-function activations(ppo, raw) {
+export function activations(ppo, raw) {
   const x = ppo.norm.apply(raw, new Float64Array(raw.length), 0, 0), net = ppo.pi;
   net.forward(x);
   return net.acts.map((a, l) => l === net.acts.length - 1 ? a.map(v => Math.max(-1, Math.min(1, v))) : Float64Array.from(a));
 }
 
-function fitCanvas(cv) {
+export function fitCanvas(cv) {
   const dpr = window.devicePixelRatio || 1, w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   return dpr;

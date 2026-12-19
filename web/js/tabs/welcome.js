@@ -12,8 +12,28 @@ const color = t => team(t).color, name = t => team(t).name;
 
 export function init(root, ctx) {
   const $ = sel => root.querySelector(sel);
-  $('#wlGo').addEventListener('click', () => scrollTo(0, 0));     // the Train tab opens at its top
+  $('#wlGo').addEventListener('click', () => scrollTo(0, 0));     // the Live tab opens at its top
+  $('#wlStart').addEventListener('click', () => { scrollTo(0, 0); ctx.startSeason(); });
+  $('.wl-runlist').addEventListener('click', e => {
+    const b = e.target.closest('[data-id]');
+    if (b) { b.disabled = true; scrollTo(0, 0); ctx.continueRun(b.dataset.id, b.dataset.name); }
+  });
   let view = null;
+
+  // The visitor's saved seasons, latest first, each with Continue (the one open now: back to the live view)
+  async function runs() {
+    let list = [];
+    try { list = await ctx.listRuns(); } catch {}
+    $('#wlRuns').hidden = !list.length;
+    $('#wlStart span').textContent = list.length ? 'Start a new season' : 'Start a season';
+    const open = ctx.openId(), busy = ctx.running();
+    $('.wl-runlist').innerHTML = list.slice(0, 8).map(m => `<li>
+      <div class="rn-name"><b>${esc(m.name)}</b>${m.id === open ? '<span class="rn-open">Open now</span>' : ''}</div>
+      <small>${esc(ctx.runProgress(m))}${m.teams ? ` · ${m.teams} teams` : ''} · saved ${esc(ctx.fmtWhen(m.updated))}</small>
+      <div class="rn-acts">${m.id === open && busy ? '<a class="btn btn-sm" href="#train">Watch</a>'
+        : `<button type="button" class="btn btn-sm" data-id="${esc(m.id)}" data-name="${esc(m.name)}"${busy ? ' disabled title="Pause the season under way first"' : ''}>${m.stage === 'finished' ? 'Open' : 'Continue'}</button>`}</div>
+    </li>`).join('') + (list.length > 8 ? `<li><small>And ${list.length - 8} more: Live › Runs › Saved runs</small></li>` : '');
+  }
 
   function picture(t) {
     view ??= new TrackView($('#wlCanvas'));
@@ -53,7 +73,9 @@ export function init(root, ctx) {
       }
       if (pre) $('#wlP2').textContent = `From round ${(pre.damageFrom + 1).toLocaleString()}, damage rises over ${pre.rampRounds} rounds: hitting a wall costs speed and can retire the car`;
       if (pre?.racesFrom != null) $('#wlP3').textContent = `From round ${(pre.racesFrom + 1).toLocaleString()}, ${Math.round(100 * pre.raceShare)}% of each team's practice cars race ${pre.cars - 1} of the other teams' drivers: contact, dirty air and damage`;
-      $('#wlGo span').textContent = t.round ? 'Back to training' : 'Go to training';
+      const busy = ctx.running();
+      $('#wlStart').hidden = busy; $('#wlGo').hidden = !busy;
+      runs();
       requestAnimationFrame(() => picture(t));        // after the tab is visible, so the canvas has its size
     },
   };

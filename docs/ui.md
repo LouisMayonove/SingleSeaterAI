@@ -9,6 +9,20 @@ reference: `web/css/app.css` and `web/index.html`. When this file and the app di
 
 ### What the app shows
 
+* **The season story** (`docs/ux.md`): the app opens on a landing page (Start a season, or Continue a
+  saved one); nothing runs before the visitor presses a button. Start a season plans a default season (all
+  real circuits, the pre-season to 1,000 rounds after practice races begin) and starts it. The navigation is
+  Live, Championship, then Explore: Teams, Tracks, Physics.
+* **Expert mode** (header switch, remembered in the browser): `body.expert`; anything with the class `x-only`
+  shows only then (threads, track choice, Details, key numbers, the phase stepper and pace, training
+  settings, export and import, Stop before). Without it, the start button plans and starts a season.
+* **Live:** the track and the brain panel (`tabs/brainpanel.js`) side by side, the timing tower under the
+  brain; the story stepper (Pre-season testing, Race weekends, Champion) in the status strip; a strip under
+  the view with the pre-season's plan or the championship's top five; milestones (first lap, every team
+  lapping, track records, the season's moments) as one banner at a time on the track; the count of cars
+  driving, finished and crashed or stopped under the clock.
+* **Teams:** personalities discovered from the networks (`tabs/probe.js`), never written by hand; a team that
+  has not lapped is "still learning to drive".
 * **Train:** rounds instead of generations; no stages, pass streak, autopilot or target line. The
   progress bar has one segment per team (no rev lights). The status lights are the teams that have
   completed a lap. The timing tower shows distance or gap and best lap, not tyres (the timed run has
