@@ -11,6 +11,21 @@ const el = (tag, attrs = {}, parent = null) => {
   return e;
 };
 
+// Trailing moving average over the last k rows, per key (missing values are skipped, and stay missing).
+export function smooth(rows, keys, k) {
+  if (k <= 1) return rows;
+  const sum = keys.map(() => 0), n = keys.map(() => 0);
+  return rows.map((r, i) => {
+    const o = {...r}, old = rows[i - k];
+    keys.forEach((key, j) => {
+      if (r[key] != null) { sum[j] += r[key]; n[j]++; }
+      if (old?.[key] != null) { sum[j] -= old[key]; n[j]--; }
+      o[key] = r[key] == null ? null : sum[j] / n[j];
+    });
+    return o;
+  });
+}
+
 export function niceTicks(lo, hi, count = 4) {
   if (!(hi > lo)) hi = lo + 1;
   const step0 = (hi - lo) / count, mag = 10 ** Math.floor(Math.log10(step0));
@@ -87,7 +102,9 @@ export class LineChart {
     svg.setAttribute('width', W);
     svg.replaceChildren();
     const keys = this.cols().map(c => c[0]);
-    const rows = this.rows.filter(r => keys.some(k => r[k] != null));
+    const raw = this.rows.filter(r => keys.some(k => r[k] != null));
+    // long runs: average over the last max(1, epochs/100) rows so the lines stay readable
+    const win = Math.max(1, Math.floor(raw.length / 100)), rows = smooth(raw, keys, win);
     if (!rows.length) {
       el('text', {x: W / 2, y: H / 2, 'text-anchor': 'middle', class: 'empty'}, svg).textContent = this.empty;
       return;
@@ -175,7 +192,8 @@ export class LineChart {
       });
       const lines = this.series.filter(s => r[s.key] != null).map(s => `<div><i style="--c:${s.color}"></i>${s.name}<span>${this.fmt(r[s.key])}</span></div>`);
       if (this.area && r[this.area.lo] != null) lines.push(`<div><i class="band" style="--c:${this.area.color}"></i>${this.area.name}<span>${this.fmt(r[this.area.lo])} – ${this.fmt(r[this.area.hi])}</span></div>`);
-      this.tip.innerHTML = `<b>${this.xName} ${this.xFmt(r.x)}</b>` + (r.note ? `<span class="muted">${r.note}</span>` : '') + lines.join('');
+      this.tip.innerHTML = `<b>${this.xName} ${this.xFmt(r.x)}</b>` + (r.note ? `<span class="muted">${r.note}</span>` : '')
+        + (win > 1 ? `<span class="muted">Average of the last ${win}</span>` : '') + lines.join('');
       this.tip.style.display = 'block';
       const left = X(r.x) + 14, tw = this.tip.offsetWidth;
       this.tip.style.left = Math.max(0, left + tw > W ? X(r.x) - tw - 14 : left) + 'px';
