@@ -98,5 +98,8 @@ running a saved network on them (`PPO`). Agree on that with the backend session 
 * **Expert mode** hides rather than removes: nothing an expert used is gone.
 * **Phase 3** is shown as a mix of races, practice sessions (cars spread on track as in a real weekend) and
   time trials, and the Live viewer gains Practice and Race views from then on.
+* **Fewer panels** (second pass): the controls became one deck in three groups, the viewer takes the whole
+  width with the rankings on the track and a playback bar (pause, back, forward, a timeline), and any circuit
+  can be chosen to watch. The brain panel moved under the track, as a network to explore by hovering.
 * **Milestones** were first banners on the track; they got in the way of watching, so they became the Moments
   feed beside it, where each one can be replayed.

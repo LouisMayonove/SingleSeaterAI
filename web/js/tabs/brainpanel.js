@@ -1,10 +1,11 @@
-// The brain panel of the Live tab, beside the track (docs/ux.md): the followed car's network as it drives (or
-// the leader's), every neuron a cell coloured by its value, then what it decides, in plain words, and the
+// The brain panel of the Live tab, under the track (docs/ux.md): the followed car's network as it drives (or
+// the leader's), neurons and links to explore by hand (tabs/netview.js), then what it decides, in plain words, and the
 // personality discovered for its team (tabs/probe.js). The full driver's view (tabs/brain.js) is one click away.
 import {activations, fitCanvas} from './brain.js';
 import {diverging} from './colors.js';
 import {team} from '../config.js';
 import {esc} from '../util.js';
+import {NetView} from './netview.js';
 
 const FONT = '600 11px "Bahnschrift", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
 const NAMES = ['Senses', 'Thinking', 'Thinking', 'Decision'];
@@ -60,6 +61,7 @@ export function init(root, ctx) {
   const cv = q('.bp-net'), name = q('.bp-name'), sw = q('.bp-sw'), traits = q('.bp-traits'), say = q('.bp-say');
   const steer = q('.bp-steer'), pedal = q('.bp-pedal'), who = q('.bp-who');
   let last = 0, shownTeam = -1, wordsKey = '';
+  const net = new NetView(cv, q('.bp-tip'));
   q('.bp-full').onclick = () => ctx.driverView();
 
   function update() {
@@ -68,7 +70,7 @@ export function init(root, ctx) {
     const i = s.focus >= 0 ? s.focus : ctx.leader(), id = s.teams[i];
     const o = s.obs.subarray(i * s.obs.length / s.race.n, (i + 1) * s.obs.length / s.race.n);
     const acts = activations(s.ppos[i], o), out = acts.at(-1);
-    drawLayers(cv, acts, {rows: 12});
+    net.draw(s.ppos[i], acts);
     if (id !== shownTeam) { shownTeam = id; name.textContent = team(id).name; sw.style.background = team(id).color; wordsKey = ''; }
     who.textContent = s.focus >= 0 ? 'Followed car' : 'Leading car · click a car to switch';
     const w = ctx.traits()?.words[id] ?? [], k = w.join('|');

@@ -32,6 +32,7 @@ import * as raceTab from './tabs/race.js';
 import * as teamsTab from './tabs/teams.js';
 import * as brainPanel from './tabs/brainpanel.js';
 import {probeTracks, measure, smooth, fieldTraits} from './tabs/probe.js';
+import {Tape} from './tabs/tape.js';
 import {Season} from './rl/season.js';
 import {SeasonRunner} from './session.js';
 import {initSettings, changedParams, userChanged, fmtParam, byPath, DEFAULTS} from './tabs/settings.js';
@@ -592,7 +593,7 @@ function updateControls() {
 // ---------------------------------------------------------------- live run
 // Every team's current driver, alone on the latest round's track from the start line (cars are
 // ghosts), without exploration noise: the same test as the timed run.
-const show = {fx: new TrackFx(), race: null, speed: 1, acc: 0, last: 0, doneAt: 0, focus: -1, lbAt: 0, ccAt: 0};
+const show = {fx: new TrackFx(), race: null, speed: 1, acc: 0, last: 0, doneAt: 0, focus: -1, lbAt: 0, ccAt: 0, paused: false, pick: '', seeking: false};
 // what the tab modules can see
 const ctx = {get trainer() { return trainer; }, get season() { return season; }, get circuits() { return circuits; }, show, trackName, shortTrackName, getTrack, frameHooks: [], brainPick: -1,
   circuitList, defaultPool, fmtDur: s => fmtDur(s), running: () => running,
@@ -688,7 +689,8 @@ function newShow(rep = null) {
   const kind = rep || !phase3() ? 'trial' : show.kind ?? 'trial';
   ui.kindSeg.hidden = !phase3();
   document.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === kind));
-  const s = rep ?? {round: trainer.round, key: trainer.trackFor(r), damage: trainer.phase(r).damage, laps: cfg.evalLaps, cap: cfg.evalCap,   // the timed run had that round's damage
+  if (show.pickFor !== trainer) fillTrackPick();
+  const s = rep ?? {round: trainer.round, key: show.pick || trainer.trackFor(r), damage: trainer.phase(r).damage, laps: cfg.evalLaps, cap: cfg.evalCap,   // the timed run had that round's damage
     stuck: cfg.env.stuckTimeout, repeat: cfg.env.repeat || 1, teams: trainer.teams.map(t => t.id), genes: trainer.teams.map(t => t.genes)};
   const tr = getTrack(s.key), n = s.teams.length;
   let race;
@@ -702,15 +704,18 @@ function newShow(rep = null) {
   const drive = new DrivenRace(race, rep ? rep.drivers.map(driverFrom) : trainer.teams.map(t => t.ppo), s.repeat);
   Object.assign(show, {of: trainer, replay: !!rep, shown: kind, flying: new Uint8Array(n), race, drive, key: s.key, round: s.round, teams: s.teams, ppos: drive.drivers,
     obs: drive.obs, repeat: drive.repeat, prev: null, acc: 0, doneAt: 0});
+  show.tape = new Tape(show, stepShow);
+  show.paused = false;
   ui.view.setTrack(tr); show.fx.clear();
+  ui.trackPick.disabled = !!rep;
   ui.showTitle.textContent = (rep ? 'Replay · ' : '') + trackName(s.key);
   const dmg = s.damage ? ` · damage ${Math.round(100 * s.damage)}%` : '';
   ui.showSub.textContent = kind === 'practice' ? `Practice session · round ${s.round}'s drivers all on track together, ${Math.round(PRACTICE_TIME / 60 * 10) / 10} min, flying laps${dmg}`
     : kind === 'race' ? `Race · round ${s.round}'s drivers, ${s.laps} laps from a grid in the order of their latest timed run, contact on${dmg}`
     : s.round === 0 ? 'Untrained drivers, one per team · alone on track, no exploration noise'
+    : show.pick && !rep && show.pick !== trainer.trackFor(r) ? `Round ${s.round}'s drivers timed here, as in a timed run · ${s.laps} laps from the start line, alone, no noise${dmg}`
     : `Round ${s.round}'s timed run · ${s.laps} laps from the start line, alone, no noise${dmg}${rep ? ' · then back to the latest' : ''}`;
   ui.towerHead.textContent = {trial: 'Timed run', practice: 'Practice', race: 'Race'}[kind];
-  ui.nextShow.textContent = rep ? 'Back to latest' : 'Restart';
   ui.towerFoot.textContent = `Click a car or a row to follow it. Drag and scroll the map to look around. A car with no progress for ${s.stuck} s is stopped: the distance it reached is its score.`;
 }
 
@@ -721,6 +726,38 @@ function stepShow() {
   // practice: a car's first time over the line starts its flying lap (it began the session behind it)
   if (show.shown === 'practice') for (let i = 0; i < r.n; i++) if (!show.flying[i] && r.progress[i] >= 0) { show.flying[i] = 1; r.lapStart[i] = r.t; }
   show.fx.step(r);
+  show.tape?.mark();
+}
+
+// The circuit picker: the round's track (the rotation the training follows), or any circuit or track of the run
+function fillTrackPick() {
+  show.pickFor = trainer;
+  const sel = ui.trackPick, keep = show.pick;
+  sel.innerHTML = '';
+  sel.add(new Option("This round's track", ''));
+  const grp = (label, keys) => { if (!keys.length) return; const g = document.createElement('optgroup'); g.label = label; for (const k of keys) g.append(new Option(trackName(k), k)); sel.append(g); };
+  grp('Circuits', circuitList().map(c => c.key));
+  grp('Generated tracks', (trainer.pool ?? []).filter(k => !k.startsWith('real:')));
+  show.pick = [...sel.options].some(o => o.value === keep) ? keep : '';
+  sel.value = show.pick;
+}
+
+// Playback (tabs/tape.js): pause, go back or forward, jump anywhere in what has been shown so far
+function seekShow(t) {
+  if (!show.tape) return;
+  if (show.tape.seek(t)) show.fx.clear();
+  Object.assign(show, {prev: null, acc: 0, doneAt: 0, lbAt: 0});
+  syncPlay();
+}
+function setPaused(on) { show.paused = on; syncPlay(); }
+function syncPlay() {
+  const p = ui.pbPlay, r = show.race;
+  p.querySelector('svg').innerHTML = show.paused ? ICON.play : ICON.pause;
+  p.classList.toggle('paused', show.paused);
+  p.title = show.paused ? 'Play (Space)' : 'Pause (Space)'; p.setAttribute('aria-label', show.paused ? 'Play' : 'Pause');
+  if (!r || !show.tape) return;
+  if (!show.seeking) { ui.pbSeek.max = Math.max(1, show.tape.maxT).toFixed(2); ui.pbSeek.value = r.t.toFixed(2); }
+  ui.clock.textContent = `${fmtLap(r.t, 1)} / ${fmtLap(show.tape.maxT, 1)}${r.done ? ' · end' : ''}`;
 }
 
 function standings() {
@@ -741,12 +778,13 @@ function frame(t) {
   show.last = t;
   if (!show.race || show.of !== trainer) newShow();
   const r = show.race;
-  if (!r.done) {
+  if (show.paused) show.acc = 0;
+  else if (!r.done) {
     show.acc += dt * show.speed;
     let steps = 0;
     while (show.acc >= STEP && !r.done && steps++ < 400) { stepShow(); show.acc -= STEP; }
   } else if (!show.doneAt) show.doneAt = t;
-  else if (t - show.doneAt > 4000) newShow();
+  else if (t - show.doneAt > 4000 && !show.seeking) newShow();
 
   const c = show.race.c, a = show.race.done ? 1 : Math.min(1, show.acc / STEP), p = show.prev;
   show.fx.now = show.race.t - (1 - a) * STEP;          // the moment drawn, between the last two steps
@@ -769,6 +807,7 @@ function frame(t) {
   if (currentTab === 'train') {
     if (show.cam !== 'driver') ui.view.draw(cars, {focus, note: show.key.startsWith('real:') ? 'Circuit layout © OpenStreetMap contributors' : ''});
     if (t - show.lbAt > 250) { show.lbAt = t; drawBoard(order); }
+    syncPlay();
     if (ui.view.mode === 'follow' && t - show.ccAt > 150) { show.ccAt = t; drawCard(focus, rank[focus]); }
   }
   for (const h of ctx.frameHooks) h(t);
@@ -781,7 +820,12 @@ const stateOf = (r, i) => r.c.dnf[i] ? 'Retired' : r.finished[i] ? 'Finished' : 
 function drawBoard(order) {
   const r = show.race, c = r.c;
   const clock = `${fmtLap(r.t, 1)}${r.done ? ' · done' : ''}`;
-  ui.clock.textContent = clock; ui.towerClock.textContent = clock;
+  ui.towerClock.textContent = clock;
+  const newer = !show.replay && show.round < trainer.round;
+  ui.nextShow.hidden = !show.replay && !newer;
+  ui.nextShow.textContent = show.replay ? 'Back to latest' : `Round ${trainer.round} is ready ›`;
+  const tw = document.querySelector('.stage-body .tower'), over = tw && getComputedStyle(tw).position === 'absolute' && show.cam !== 'driver';
+  ui.view.insetLeft = over ? tw.offsetWidth + 12 : 0;
   const best = Math.min(...order.map(i => r.bestLap[i]));
   const ref = order.find(i => !r.finished[i] && !r.stopped[i] && !c.dnf[i]);
   const going = order.filter(i => !r.finished[i] && !r.stopped[i] && !c.dnf[i]).length, fin = order.filter(i => r.finished[i]).length, off = r.n - going - fin;
@@ -822,7 +866,7 @@ function setCamera(mode, focus = show.focus, keep = false) {
   show.focus = mode === 'fit' ? -1 : focus;
   document.querySelectorAll('[data-cam]').forEach(x => x.setAttribute('aria-pressed', x.dataset.cam === mode));
   ui.carCard.hidden = mode !== 'follow';
-  $('race').hidden = drv; ui.driverView.hidden = !drv; ui.driverView.parentElement.classList.toggle('driving', drv); ui.live.classList.toggle('driving', drv); document.querySelector('.stage-foot .zoom').hidden = drv;
+  $('race').hidden = drv; ui.driverView.hidden = !drv; ui.driverView.closest('.stage-view').classList.toggle('driving', drv); ui.live.classList.toggle('driving', drv); document.querySelector('.stage-foot .zoom').hidden = drv;
   if (drv && currentTab === 'train') driver?.show(); else driver?.hide();
   if (mode === 'follow') { const order = standings(); const f = show.focus >= 0 ? show.focus : order[0]; drawCard(f, order.indexOf(f)); }
   const who = show.race?.names[show.focus];
@@ -855,7 +899,8 @@ async function boot() {
     'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'exportName', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'towerClock',
     'towerFoot', 'showTitle', 'showSub', 'carCard', 'ccPos', 'ccTeam', 'ccName', 'ccState', 'ccSpeed', 'ccBrain', 'details', 'detailsBtn', 'detailsPhone', 'runBtn', 'runMenu',
     'infoBtn', 'infoPop', 'runsBtn', 'runsSub', 'runsDlg', 'runsList', 'runDel', 'rdText', 'newRun', 'nrTracks', 'nrText', 'phases', 'stageEmpty', 'seTitle', 'seText', 'expect', 'driverView', 'settingsBtn', 'settingsSub', 'settingsDlg', 'nrTeams', 'nrKeep', 'nrKeepRow', 'nrKeepText', 'pace',
-    'story', 'seasonStrip', 'moments', 'stageCount', 'expertToggle', 'nextShow', 'kindSeg', 'towerHead']) ui[id] = $(id);
+    'story', 'seasonStrip', 'moments', 'stageCount', 'expertToggle', 'nextShow', 'kindSeg', 'towerHead', 'trackPick', 'pbStart', 'pbBack', 'pbPlay', 'pbFwd', 'pbSeek',
+    'settingsTop']) ui[id] = $(id);
   ui.live = document.querySelector('#tab-train .live');
   circuits = await loadCircuits('tracks/');
   $('attribution').textContent = circuits.attribution;
@@ -993,14 +1038,35 @@ async function boot() {
   $('zoomIn').onclick = () => zoomBy(1.5);
   $('zoomOut').onclick = () => zoomBy(1 / 1.5);
   ui.nextShow.onclick = () => newShow();
+  ui.trackPick.onchange = () => { show.pick = ui.trackPick.value; newShow(); };
+  ui.pbPlay.onclick = () => setPaused(!show.paused);
+  ui.pbStart.onclick = () => seekShow(0);
+  ui.pbBack.onclick = () => seekShow(show.race.t - 10);
+  ui.pbFwd.onclick = () => {             // within what has been shown, a jump; past it, simulated on the spot
+    const r = show.race, to = r.t + 10;
+    seekShow(Math.min(to, show.tape.maxT));
+    for (let k = 0; r.t < to - 1e-9 && !r.done && k < 400; k++) stepShow();
+    show.prev = null; syncPlay();
+  };
+  ui.pbSeek.oninput = () => { show.seeking = true; seekShow(+ui.pbSeek.value); };
+  ui.pbSeek.onchange = () => { show.seeking = false; syncPlay(); };
+  ui.settingsTop.onclick = () => settings.open();
+  document.addEventListener('keydown', e => {
+    if (currentTab !== 'train' || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, dialog, [contenteditable]')) return;
+    const k = e.key;
+    if (k === ' ' && !e.target.closest('button')) { e.preventDefault(); setPaused(!show.paused); }
+    else if (k === 'ArrowLeft') { e.preventDefault(); seekShow(show.race.t - 5); }
+    else if (k === 'ArrowRight') { e.preventDefault(); seekShow(Math.min(show.tape.maxT, show.race.t + 5)); }
+    else if (k === 'Home') { e.preventDefault(); seekShow(0); }
+  });
   for (const b of document.querySelectorAll('[data-kind]')) b.onclick = () => setKind(b.dataset.kind);
   renderMoments();
   ui.moments.onclick = e => { const el = e.target.closest('[data-mom]'); const m = el && moments[+el.dataset.mom]; if (m?.snap || m?.view) watchMoment(m); };
   ui.board.onclick = e => { const tr = e.target.closest('tr'); if (tr) setCamera(show.cam === 'driver' ? 'driver' : 'follow', +tr.dataset.i); };
   ui.ccBrain.onclick = () => setCamera('driver');
   $('showAll').onclick = () => {
-    const t = document.querySelector('.tower'); t.classList.toggle('collapsed');
-    $('showAll').textContent = t.classList.contains('collapsed') ? 'Show all teams' : 'Show top 5';
+    const t = document.querySelector('.tower'), c = t.classList.toggle('collapsed');
+    $('showAll').textContent = c ? 'All' : 'Top 5'; $('showAll').setAttribute('aria-label', c ? 'Show all teams' : 'Show the top 5');
   };
   ui.detailsBtn.onclick = ui.detailsPhone.onclick = () => setDetails(ui.details.hidden);
   let detailsOn = false;

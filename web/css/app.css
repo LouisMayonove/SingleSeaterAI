@@ -228,18 +228,19 @@ details.how p + p { margin-top: 6px; }
 /* ---------------------------------------------------------------- Train: the live run and the timing tower */
 .live { display: flex; flex-wrap: wrap; gap: var(--s4); }
 .stage-view { flex: 999 1 640px; min-width: 0; position: relative; overflow: hidden; background: var(--stage); border: 1px solid var(--line); border-radius: var(--radius); }
-.stage-head { position: absolute; top: var(--s3); left: 14px; right: 14px; z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s2); pointer-events: none; }
-.stage-head > * { pointer-events: auto; }
-.stage-title { display: flex; flex-direction: column; gap: 3px; padding: 6px 10px; margin: -6px -10px; background: rgba(15,16,18,.72); border-radius: var(--radius); max-width: 100%; }
+.stage-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2) var(--s4); padding: 10px 14px; background: var(--head); border-bottom: 1px solid var(--line); }
+.stage-title { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 320px; }
 .stage-title .disp { font-size: 22px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; line-height: 1; }
 .stage-title small { font-size: 12px; color: var(--text-3); }
 .stage-title .clock { font-size: 15px; color: var(--text-2); }
-.stage-head .ctl { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: flex-start; }
+.stage-head .ctl { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.stage-head .ctl select { height: 34px; max-width: 220px; }
+.stage-body { position: relative; }
 .stage-head .ctl .btn { height: 34px; background: rgba(11,11,13,.85); }
-canvas#race { display: block; width: 100%; height: min(64vh, 600px); min-height: 380px; touch-action: none; }
+canvas#race { display: block; width: 100%; height: clamp(360px, calc(100vh - 420px), 680px); touch-action: none; }
 canvas#race { cursor: grab; }
 canvas#race.grabbing { cursor: grabbing; }
-.stage-foot { position: absolute; left: 14px; right: 14px; bottom: 30px; display: flex; align-items: flex-end; gap: var(--s3); pointer-events: none; }
+.stage-foot { position: absolute; left: 14px; right: 14px; bottom: 26px; display: flex; align-items: flex-end; gap: var(--s3); pointer-events: none; }
 .stage-foot > * { pointer-events: auto; }
 .stage-foot .grow { flex: 1; pointer-events: none; }
 .zoom { display: flex; align-items: center; gap: 2px; padding: 2px; background: rgba(11,11,13,.85); border: 1px solid var(--line-strong); border-radius: var(--radius); }
@@ -256,8 +257,18 @@ canvas#race.grabbing { cursor: grabbing; }
 .car-card .cc-brain { display: flex; align-items: center; padding: 0 14px; border-left: 1px solid var(--line); font: 600 13px var(--display); font-stretch: 85%; letter-spacing: .08em; text-transform: uppercase; color: var(--text); background: rgba(232,32,42,.16); }
 .car-card .cc-brain:hover { background: var(--red); }
 
-.tower { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
-.tower-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: 10px 12px; background: var(--head); border-bottom: 2px solid var(--red); }
+/* the timing tower, over the track at the top left */
+.tower { position: absolute; top: 12px; left: 12px; z-index: 2; width: 300px; max-height: calc(100% - 90px); display: flex; flex-direction: column; overflow: auto;
+  background: rgba(11,11,13,.86); border: 1px solid var(--line-strong); border-radius: var(--radius); }
+.stage-view.driving .tower { display: none; }
+.tower .standings td { height: 28px; }
+.tower .standings th { padding: 6px 6px 4px; }
+.tower .standings .code, .tower .standings .p { font-size: 14px; }
+.tower .standings .gap, .tower .standings .lap { font-size: 13.5px; }
+.tower.collapsed tbody tr:nth-child(n+6) { display: none; }
+.tw-all { margin-left: auto; height: 24px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 3px; background: transparent; color: var(--text-2); font: 600 11px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+.tw-all:hover { color: var(--text); background: var(--line); }
+.tower-head { display: flex; align-items: center; gap: var(--s2); padding: 7px 10px; background: var(--head); border-bottom: 2px solid var(--red); }
 .tower-head .num { font-size: 16px; }
 table.standings { width: 100%; border-collapse: collapse; font-size: 14px; }
 .standings th { font: 600 11px var(--display); font-stretch: 85%; letter-spacing: .1em; text-transform: uppercase; color: var(--label); text-align: left; padding: 8px 6px 6px; }
@@ -275,8 +286,8 @@ table.standings { width: 100%; border-collapse: collapse; font-size: 14px; }
 .standings tr.focus td { background: #1f1f25; }
 .standings tr.focus td:first-child { box-shadow: inset 3px 0 0 var(--red); }
 .standings tr.out, .standings tr.out .code { color: var(--label); }
-.tower-foot { margin-top: auto; padding: 10px 12px; font-size: 12px; color: var(--label); }
-.show-all { display: none; }
+.tower-foot { display: none; }
+.tower-head h2 { font-size: 14px; }
 
 /* ---------------------------------------------------------------- Train: numbers and the progress chart */
 .numbers { display: flex; flex-wrap: wrap; gap: var(--s4); }
@@ -513,7 +524,7 @@ dialog.st-dlg[open] { display: flex; }
 .pick button i { width: 5px; align-self: stretch; }
 .pick button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
 /* the driver's view: a camera mode of the Train tab's stage, below the stage head */
-.driver { display: flex; flex-direction: column; height: max(min(86vh, 800px), 560px); padding-top: 84px; }
+.driver { display: flex; flex-direction: column; height: max(min(86vh, 800px), 560px); }
 .driver[hidden] { display: none; }
 .driver .brain-title { display: none; }    /* the stage title and the driver's badge already say it */
 .driver-bar { justify-content: flex-end; }
@@ -708,22 +719,24 @@ details.how.cols dd { margin: 0; color: var(--text-3); max-width: 72ch; }
   .status-text { flex-basis: 100%; }
   .phases li:not(.now) span { display: none; }
 
-  .stage-head { position: relative; top: 0; left: 0; right: 0; z-index: 1; padding: 10px var(--s3) 0; }
+  .stage-head { padding: 10px var(--s3); }
+  .stage-head .ctl select { flex: 1; max-width: none; }
+  .tower { position: static; width: auto; max-height: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+  .playbar input[type=range] { order: 9; flex-basis: 100%; }
+  .live-under { grid-template-columns: minmax(0, 1fr); }
+  .bp-net { height: 300px; }
+  .deck-group + .deck-group { border-left: 0; border-top: 1px solid var(--line); padding-left: 0; padding-top: var(--s3); }
   .driver { padding-top: var(--s3); }
   .hud-state { width: 132px; padding: 6px 8px; gap: 6px; top: 70px; }
   .hud-map { width: 96px; height: 74px; }
   .outs .steer svg { width: 64px; height: 55px; }
   .outs .pedals { flex-basis: 100%; }
   .out-tag { display: none; }
-  .stage-title { background: none; margin: 0; padding: 0; }
   canvas#race { height: 300px; min-height: 0; }
   .stage-foot { position: static; flex-wrap: wrap; padding: 6px var(--s3) 10px; }
   .zoom button { width: 44px; height: 44px; }
   .car-card { order: -1; flex-basis: 100%; }
   .car-card .cc-brain { margin-left: auto; }
-  .tower.collapsed tbody tr:nth-child(n+6) { display: none; }
-  .show-all { display: flex; margin: 6px 12px 12px; }
-  .tower-foot { display: none; }
   .kpi-main .big .num { font-size: 38px; }
   .details-row > * { flex-basis: 100%; }
   .rc li .g { flex-basis: 58px; }
@@ -983,11 +996,11 @@ body:not(.expert) .x-only { display: none !important; }
 .story li.done b { color: var(--green); }
 
 /* the live view: the track and the brain side by side, the timing tower under the brain */
-#tab-train .live { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr); align-items: start; }
-#tab-train .live.driving { grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); }
+#tab-train .live { display: flex; flex-direction: column; gap: var(--s4); }
 #tab-train .live.driving .brain-panel { display: none; }
-.live-side { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
-.live-side .tower { flex: none; }
+.live-under { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: var(--s4); align-items: start; }
+.live.driving .live-under { grid-template-columns: minmax(0, 1fr); }
+.live-under .moments .feed { max-height: 440px; }
 .brain-panel { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
 .bp-head { display: flex; align-items: center; gap: 10px; }
 .bp-head .grow { flex: 1; }
@@ -997,7 +1010,17 @@ body:not(.expert) .x-only { display: none !important; }
 .bp-traits, .tm-traits { display: flex; flex-wrap: wrap; gap: 6px; min-height: 24px; }
 .trait { padding: 3px 9px; border-radius: 12px; background: var(--surface-raised); border: 1px solid var(--line-strong); font: 600 12.5px var(--display); font-stretch: 85%; letter-spacing: .05em; text-transform: uppercase; color: var(--text); }
 .trait.muted { color: var(--text-3); border-style: dashed; }
-.bp-net { display: block; width: 100%; height: 170px; }
+.bp-wrap { position: relative; }
+.bp-net { display: block; width: 100%; height: 340px; cursor: crosshair; }
+.bp-title { font-size: 13px; color: var(--label); letter-spacing: .1em; text-transform: uppercase; margin-right: 4px; }
+.bp-tip { position: absolute; z-index: 3; display: none; width: 270px; pointer-events: none; }
+.bp-tip p { margin: 4px 0 0; font-size: 12px; color: var(--text-2); line-height: 1.35; }
+.bp-tip p.muted { color: var(--label); }
+.bp-tip ul { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; }
+.bp-tip li { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
+.bp-tip li span:first-child { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bp-tip .pos { color: #7cb7ff; font-variant-numeric: tabular-nums; }
+.bp-tip .neg { color: #ff9b5a; font-variant-numeric: tabular-nums; }
 .bp-outs { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; }
 .bp-ends { grid-column: 2; display: flex; justify-content: space-between; margin-bottom: 4px; }
 .bp-ends small { font-size: 11px; color: var(--label); }
@@ -1081,3 +1104,39 @@ body:not(.expert) .x-only { display: none !important; }
 }
 
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+
+/* ---------------------------------------------------------------- Live: the control deck (docs/ux.md) */
+.deck { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--s3) 0; padding: 10px var(--s3); }
+.deck-group { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 0 var(--s4); }
+.deck-group:first-child { padding-left: 0; }
+.deck-group:last-child { padding-right: 0; }
+.deck-group + .deck-group { border-left: 1px solid var(--line); }
+.deck-label { font: 600 11px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--label); }
+.deck-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) 18px; }
+.deck-train { flex: 1 1 380px; }
+.deck-season { flex: 3 1 420px; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; }
+.deck-season .status-text { flex: none; }
+.deck-season .headline { font-size: 15px; }
+.deck-season .lapped { gap: 10px; }
+.deck-run { flex: 0 0 auto; }
+.deck-run .menu { right: 0; }
+
+/* ---------------------------------------------------------------- Live: the playback bar under the track */
+.playbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; background: var(--head); border-top: 1px solid var(--line); }
+.pb { height: 32px; min-width: 38px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: rgba(11,11,13,.85); color: var(--text); font: 600 13px var(--display); letter-spacing: .04em; }
+.pb:hover { background: var(--line); }
+.pb-play { min-width: 44px; background: var(--text); color: var(--bg); border-color: var(--text); }
+.pb-play:hover { background: #fff; }
+.pb-play.paused { background: var(--red); border-color: var(--red); color: #fff; }
+.playbar input[type=range] { flex: 1 1 200px; min-width: 120px; accent-color: var(--red); }
+.pb-clock { min-width: 120px; text-align: right; font-size: 14px; color: var(--text-2); }
+.playbar #nextShow[hidden] { display: none; }
+@media (max-width: 1000px) {
+  .live-under { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .pb { height: 40px; }
+  .deck { padding: var(--s3); }
+  .deck-group { padding: 0; flex-basis: 100%; }
+}

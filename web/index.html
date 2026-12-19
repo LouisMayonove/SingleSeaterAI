@@ -311,40 +311,28 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
 
  <!-- ============================================================ Train -->
  <div id="tab-train" data-tab="train" class="tab">
-  <!-- Instrument bar: the session controls. Run management lives in the Run menu. -->
-  <section class="bar card" aria-label="Training controls">
-    <button class="btn btn-primary" id="start">
+  <!-- The controls, grouped by purpose: training, the season, the run. -->
+  <section class="deck card" aria-label="Training, season and run">
+    <div class="deck-group deck-train" role="group" aria-labelledby="dkTrain">
+      <span class="deck-label" id="dkTrain">Training</span>
+      <div class="deck-row">
+        <button class="btn btn-primary" id="start">
       <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg><span>Start training</span>
     </button>
-    <div class="round"><span class="label">Round</span><span class="num" id="roundNum">0</span></div>
-    <div class="progress">
-      <div class="progress-text"><span class="disp" id="progressText">Paused</span><span class="num" id="progressCount"></span></div>
-      <div class="segments" id="segments" role="progressbar" aria-label="Teams done this round" aria-valuemin="0" aria-valuenow="0"></div>
-    </div>
-    <div class="settings x-only">
+        <div class="round"><span class="label">Round</span><span class="num" id="roundNum">0</span></div>
+        <div class="progress">
+          <div class="progress-text"><span class="disp" id="progressText">Paused</span><span class="num" id="progressCount"></span></div>
+          <div class="segments" id="segments" role="progressbar" aria-label="Teams done this round" aria-valuemin="0" aria-valuenow="0"></div>
+        </div>
+      </div>
+      <div class="settings x-only">
       <select id="threads" aria-label="Threads used for training" title="How many of this computer's cores train at once"></select>
       <select id="trackChoice" aria-label="Tracks" title="The tracks the teams practise on and are timed on"></select>
     </div>
-    <div class="bar-end">
-      <button class="btn x-only" id="detailsBtn" aria-pressed="false" aria-controls="details">Details</button>
-      <button class="btn" id="runBtn" aria-expanded="false" aria-controls="runMenu" aria-haspopup="menu">Runs ▾</button>
     </div>
-    <div class="menu" id="runMenu" role="menu" hidden>
-      <button role="menuitem" id="runsBtn">Saved runs…<small id="runsSub">Open, rename or delete a run</small></button>
-      <hr class="x-only">
-      <button role="menuitem" id="settingsBtn" class="x-only">Training settings…<small id="settingsSub">Learning, practice, phases</small></button>
-      <hr class="x-only">
-      <button role="menuitem" id="exportBtn" class="x-only">Export run<small id="exportName">Saves the run to a file</small></button>
-      <button role="menuitem" id="importBtn" class="x-only">Import run…<small>Open a run exported earlier, as a new saved run</small></button>
-      <input id="importFile" type="file" accept=".gz,.json,application/json,application/gzip" hidden>
-      <hr>
-      <button role="menuitem" id="reset">New run…<small>This run stays in Saved runs</small></button>
-    </div>
-  </section>
-
-  <!-- Status: one sentence; the method behind the i. -->
-  <section class="status" aria-label="Training status">
-    <div class="status-text">
+    <div class="deck-group deck-season status" role="group" aria-labelledby="dkSeason">
+      <span class="deck-label" id="dkSeason">Season</span>
+      <div class="status-text">
       <div class="status-tags">
         <span class="flag-badge" id="trendBadge"><svg width="14" height="14" aria-hidden="true"><use href="#flag" fill="currentColor"/></svg><span></span></span>
         <span class="label" id="statusRound"></span>
@@ -362,37 +350,56 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       </div>
       <p class="headline" id="headline" aria-live="polite"></p>
       <p class="expect" id="expect" hidden></p>
-    </div>
-    <div class="lapped">
+      </div>
+      <div class="lapped">
       <span class="label">Teams that have lapped</span>
       <span class="lights" id="lights" aria-hidden="true"></span>
       <span class="num" id="lappedNum"></span>
       <button class="info" id="infoBtn" aria-label="How a round works" aria-expanded="false" aria-controls="infoPop">i</button>
     </div>
-    <div class="popover" id="infoPop" role="note" hidden>
+      <div class="popover" id="infoPop" role="note" hidden>
       <b>How a round works</b>
       <p>Each team's driver practises on random tracks and learns from it, then is timed alone from the start line, without exploration noise.</p>
       <p>A light turns green once a team has completed a lap in a timed run. The badge compares how far the teams got in the last 10 rounds with the 10 before.</p>
     </div>
+    </div>
+    <div class="deck-group deck-run" role="group" aria-labelledby="dkRun">
+      <span class="deck-label" id="dkRun">Run</span>
+      <div class="deck-row">
+        <button class="btn" id="runBtn" aria-expanded="false" aria-controls="runMenu" aria-haspopup="menu">Runs ▾</button>
+        <button class="btn x-only" id="settingsTop" title="Learning, practice, phases">Settings</button>
+        <button class="btn x-only" id="detailsBtn" aria-pressed="false" aria-controls="details">Details</button>
+      </div>
+      <div class="menu" id="runMenu" role="menu" hidden>
+      <button role="menuitem" id="runsBtn">Saved runs…<small id="runsSub">Open, rename or delete a run</small></button>
+      <hr class="x-only">
+      <button role="menuitem" id="settingsBtn" class="x-only">Training settings…<small id="settingsSub">Learning, practice, phases</small></button>
+      <hr class="x-only">
+      <button role="menuitem" id="exportBtn" class="x-only">Export run<small id="exportName">Saves the run to a file</small></button>
+      <button role="menuitem" id="importBtn" class="x-only">Import run…<small>Open a run exported earlier, as a new saved run</small></button>
+      <input id="importFile" type="file" accept=".gz,.json,application/json,application/gzip" hidden>
+      <hr>
+      <button role="menuitem" id="reset">New run…<small>This run stays in Saved runs</small></button>
+    </div>
+    </div>
   </section>
 
-  <!-- The live timed run is the hero. -->
-  <section class="live" aria-label="Live timed run">
+  <!-- The viewer: the whole width, only what controls the view on it; the timing tower over the track. -->
+  <section class="live" aria-label="Live">
     <div class="stage-view">
       <div class="stage-head">
         <div class="stage-title">
           <span class="disp" id="showTitle">Live</span>
           <small id="showSub"></small>
-          <span class="num clock" id="clock"></span>
           <span class="stage-count" id="stageCount"></span>
         </div>
         <div class="ctl">
           <div class="seg" id="kindSeg" role="group" aria-label="What to watch" hidden><button data-kind="trial" aria-pressed="true" title="Each team's driver alone, from the start line: the timed run">Time trial</button><button data-kind="practice" aria-pressed="false" title="Every team's driver on track at once, spread round the lap, setting flying laps">Practice</button><button data-kind="race" aria-pressed="false" title="Every team's driver racing from a grid, with contact">Race</button></div>
+          <select id="trackPick" aria-label="Circuit to watch" title="The circuit the drivers are shown on"></select>
           <div class="seg" role="group" aria-label="Camera"><button data-cam="fit" aria-pressed="true">Whole track</button><button data-cam="follow" aria-pressed="false">Follow</button><button data-cam="driver" aria-pressed="false" title="What the car senses and how its network decides, live">Driver's view</button></div>
-          <div class="seg" role="group" aria-label="Playback speed"><button data-speed="1" aria-pressed="true">1×</button><button data-speed="2" aria-pressed="false">2×</button><button data-speed="4" aria-pressed="false">4×</button><button data-speed="8" aria-pressed="false">8×</button></div>
-          <button class="btn" id="nextShow" title="Run the timed run again from the start">Restart</button>
         </div>
       </div>
+      <div class="stage-body">
       <div class="stage-empty" id="stageEmpty" hidden><b id="seTitle"></b><p id="seText"></p></div>
       <div class="driver" id="driverView" hidden>
         <div class="driver-bar"><span class="label brain-title"></span><span class="label brain-net"></span><div class="seg" role="group" aria-label="How far ahead to show"><button data-range="110" aria-pressed="false">Near</button><button data-range="300" aria-pressed="true">All sensors</button></div></div>
@@ -418,7 +425,15 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
           </div>
         </div>
       </div>
-      <canvas id="race" role="img" aria-label="The latest timed run: every team's driver on the track. Drag to pan, scroll or pinch to zoom. Click a car or a row of the timing tower to follow it."></canvas>
+      <canvas id="race" role="img" aria-label="The drivers on the track. Drag to pan, scroll or pinch to zoom. Click a car or a row of the timing tower to follow it."></canvas>
+      <div class="tower collapsed">
+        <div class="tower-head"><h2 id="towerHead">Timed run</h2><span class="num" id="towerClock"></span><button class="tw-all" id="showAll" aria-label="Show all teams">All</button></div>
+        <table class="standings">
+          <thead><tr><th class="p" scope="col">P</th><th scope="col">Team</th><th class="r" scope="col">Dist. / gap</th><th class="r" scope="col">Best lap</th></tr></thead>
+          <tbody id="board"></tbody>
+        </table>
+        <p class="tower-foot" id="towerFoot">Click a row to follow that car</p>
+      </div>
       <div class="stage-foot">
         <div class="car-card" id="carCard" hidden>
           <span class="pos num" id="ccPos"></span>
@@ -432,14 +447,25 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
           <button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button>
         </div>
       </div>
+      </div>
+      <div class="playbar" role="group" aria-label="Playback">
+        <button class="pb" id="pbStart" title="Back to the start (Home)" aria-label="Back to the start"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2h2v10H2zM13 2v10L5 7z" fill="currentColor"/></svg></button>
+        <button class="pb" id="pbBack" title="Back 10 s (←)" aria-label="Back 10 seconds">−10 s</button>
+        <button class="pb pb-play" id="pbPlay" title="Pause (Space)" aria-label="Pause"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"></svg></button>
+        <button class="pb" id="pbFwd" title="Forward 10 s (→)" aria-label="Forward 10 seconds">+10 s</button>
+        <div class="seg" role="group" aria-label="Playback speed"><button data-speed="1" aria-pressed="true">1×</button><button data-speed="2" aria-pressed="false">2×</button><button data-speed="4" aria-pressed="false">4×</button><button data-speed="8" aria-pressed="false">8×</button></div>
+        <input type="range" id="pbSeek" min="0" max="1" step="0.05" value="0" aria-label="Time in the run">
+        <span class="num pb-clock" id="clock"></span>
+        <button class="btn btn-sm" id="nextShow" hidden>Latest round</button>
+      </div>
     </div>
 
-    <div class="live-side">
+    <div class="live-under">
     <aside class="brain-panel card" id="brainPanel" aria-label="The driver's brain">
-      <div class="bp-head"><span class="bp-sw"></span><div><span class="label bp-who">Leading car</span><b class="disp bp-name"></b></div><span class="grow"></span>
+      <div class="bp-head"><h2 class="bp-title">Brain</h2><span class="bp-sw"></span><div><span class="label bp-who">Leading car</span><b class="disp bp-name"></b></div><span class="grow"></span>
         <button class="btn btn-sm bp-full" title="What the car senses, drawn on the track, and its network in detail">Driver's view</button></div>
       <div class="bp-traits"></div>
-      <canvas class="bp-net" role="img" aria-label="The driver's network right now: what it senses on the left, its two layers of neurons, its decision on the right. Blue is positive, orange negative."></canvas>
+      <div class="bp-wrap"><canvas class="bp-net" role="img" aria-label="The driver's network right now: what it senses on the left, its two layers of neurons, its decision on the right. Blue is positive, orange negative. Hover a neuron to see what feeds it; click to keep it selected."></canvas><div class="tip bp-tip"></div></div>
       <div class="bp-outs">
         <span class="label">Steer</span><i class="bp-bar bp-steer"><b></b></i><span class="bp-ends"><small>Left</small><small>Right</small></span>
         <span class="label">Pedal</span><i class="bp-bar bp-pedal"><b></b></i><span class="bp-ends"><small>Brake</small><small>Throttle</small></span>
@@ -451,15 +477,6 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <div class="panel-head"><h2 id="momTitle">Moments</h2><span class="label">Click one to watch it</span></div>
       <ul class="feed mom-list" id="moments" aria-live="polite"></ul>
     </section>
-    <div class="tower card collapsed">
-      <div class="tower-head"><h2 id="towerHead">Timed run</h2><span class="num" id="towerClock"></span></div>
-      <table class="standings">
-        <thead><tr><th class="p" scope="col">P</th><th scope="col">Team</th><th class="r" scope="col">Dist. / gap</th><th class="r" scope="col">Best lap</th></tr></thead>
-        <tbody id="board"></tbody>
-      </table>
-      <button class="btn show-all" id="showAll">Show all teams</button>
-      <p class="tower-foot" id="towerFoot">Click a row to follow that car</p>
-    </div>
     </div>
   </section>
 

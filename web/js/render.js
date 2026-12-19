@@ -135,6 +135,7 @@ export class TrackView {
     this.mode = 'fit';
     this.zoom = 3;                  // pixels per metre in follow mode (CSS pixels)
     this.cam = null;
+    this.insetLeft = 0;             // CSS px on the left covered by an overlay (the Live tab's timing tower): the whole track fits beside it
     this.view = null;               // fit mode, zoomed or panned by hand: {k: zoom over the fitted scale, cx, cy (m)}
     this.aerial = null;             // {origin: [lat, lon] of x = y = 0, alpha: opacity of the track drawn over it}
     this.lineColors = null;         // a colour per point to draw the centreline in (the speed limit on the Tracks tab), or null
@@ -208,7 +209,7 @@ export class TrackView {
   // the scale (canvas pixels a metre) that fits the whole circuit, before any hand zoom
   fitScale() {
     const b = this.bounds;
-    return Math.min(this.canvas.width / (b.x1 - b.x0), this.canvas.height / (b.y1 - b.y0)) * 0.94;
+    return Math.min((this.canvas.width - this.insetLeft * this.dpr) / (b.x1 - b.x0), this.canvas.height / (b.y1 - b.y0)) * 0.94;
   }
 
   // cars: [{x, y, yaw, color, label, ghost, out}]; focus: index into cars (follow mode)
@@ -232,7 +233,8 @@ export class TrackView {
     }
     const drv = this.mode === 'driver' && cars[focus];
     if (drv) { s = this.zoom * dpr; cx = cars[focus].x; cy = cars[focus].y; }
-    const ox = W / 2 - cx * s, oy = H / 2 + cy * s;
+    const shift = this.mode === 'fit' ? this.insetLeft * dpr / 2 : 0;   // the whole track clear of an overlay on the left
+    const ox = W / 2 + shift - cx * s, oy = H / 2 + cy * s;
     this.xf = {s, ox, oy};
     if (this.aerial && !drv) this.drawAerial(s, ox, oy);
     if (drv) {   // the car at (W/2, anchor·H), its heading up: rotate the world by 90° − heading about the car
@@ -400,7 +402,7 @@ export class TrackView {
     if (!this.xf) return;
     const {s, ox, oy} = this.xf, k0 = this.view?.k ?? 1, k = Math.min(400, Math.max(0.5, k0 * f)), s1 = s * k / k0;
     const wx = (px - ox) / s, wy = (oy - py) / s, W = this.canvas.width, H = this.canvas.height;
-    this.view = {k, cx: (W / 2 - (px - wx * s1)) / s1, cy: (py + wy * s1 - H / 2) / s1};
+    this.view = {k, cx: (W / 2 + this.insetLeft * this.dpr / 2 - (px - wx * s1)) / s1, cy: (py + wy * s1 - H / 2) / s1};
     this.redraw();
   }
 

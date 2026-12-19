@@ -71,7 +71,9 @@ step: what is in `web/` is exactly what the browser runs.
 | `welcome.js` | The landing page the app opens on: what the app is, Start a season, the visitor's saved seasons with Continue, how the season is organised |
 | `teams.js` | Teams tab: every team's discovered personality (traits and how far it stands from the field) and all the teams' networks deciding in the same situation |
 | `probe.js` | Discovered personalities: puts every team's driver in the same hand-placed situations on three circuits, reads its decisions and turns them into traits, smoothed over rounds |
-| `brainpanel.js` | The brain panel beside the live track: the followed (or leading) car's network firing, its decision in plain words and its team's traits; the cell drawing is shared with the Teams tab |
+| `brainpanel.js` | The brain panel under the live track: the followed (or leading) car's network firing, its decision in plain words and its team's traits; the cell drawing is shared with the Teams tab |
+| `netview.js` | The network as neurons and links to explore: hover a neuron for its strongest incoming pulls, an input for what it measures; click to keep it selected |
+| `tape.js` | The Live viewer's recorder: a copy of the race every 5 s, so playback can pause, go back and jump anywhere (the simulation is deterministic) |
 | `brain.js` | The driver's view, a camera mode of the Train tab (also used by the experiment viewer): a team's driver live, what it sees, its network firing, its decision and every input |
 | `settings.js` | The Train tab's Training settings dialog (Run menu): every setting of `rl/params.js` with its explanation, marks for values that differ from the default, the run's record of changes; applied from the next round |
 | `colors.js` | Chart colours from the theme, the orange-grey-blue scale for activations and the speed-limit scale for maps |

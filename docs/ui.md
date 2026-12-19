@@ -16,9 +16,15 @@ reference: `web/css/app.css` and `web/index.html`. When this file and the app di
 * **Expert mode** (header switch, remembered in the browser): `body.expert`; anything with the class `x-only`
   shows only then (threads, track choice, Details, key numbers, the phase stepper and pace, training
   settings, export and import, Stop before). Without it, the start button plans and starts a season.
-* **Live:** the track and the brain panel (`tabs/brainpanel.js`) side by side, the timing tower under the
-  brain; the story stepper (Pre-season testing, Race weekends, Champion) in the status strip; a strip under
-  the view with the pre-season's plan or the championship's top five; a Moments feed beside the track (first
+* **Live:** one control deck on top, in three groups by purpose (Training: start, round, progress; Season: the
+  story stepper, the status line, teams lapped; Run: the Runs menu, Settings and Details in Expert mode). Then
+  the viewer, the whole width, with only what controls the view on it: what to watch, the circuit, the camera
+  above; the timing tower over the track (the whole-track view fits beside it, `TrackView.insetLeft`), zoom;
+  a playback bar under it (to the start, back and forward 10 s, pause, speed, a timeline to drag; Space, ← →
+  and Home too), recorded by `tabs/tape.js` (a copy of the race every 5 s, a jump replays from the nearest
+  copy). Under the viewer the brain panel (`tabs/brainpanel.js`, the network drawn by `tabs/netview.js`:
+  hover a neuron for what feeds it, an input for what it measures, click to keep it) beside the Moments
+  feed; a strip with the pre-season's plan or the championship's top five; a Moments feed (first
   lap, every team lapping, track records, the season's moments), never on top of it: Watch replays a training
   moment's own timed run (the drivers of that round, kept in memory) following its team, and a season
   moment opens its race replay or page; the count of cars

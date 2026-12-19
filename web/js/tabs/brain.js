@@ -10,7 +10,7 @@ import {TrackView} from '../render.js';
 import {diverging} from './colors.js';
 
 const FONT = '"Bahnschrift", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
-const GROUPS = [
+export const GROUPS = [
   {g: 'motion', name: 'Motion', color: '#e9e9ee', test: l => /^(speed|lateral_speed|yaw_rate|steer_angle|reverse_gear)/.test(l),
     say: 'Speed, sliding and turning, the steering angle, and whether the car is in reverse gear.'},
   {g: 'where', name: 'Where the car is', color: '#7dd3fc', test: l => /^(track_offset|edge_|room_|surface|heading_)/.test(l),
@@ -27,9 +27,9 @@ const GROUPS = [
   {g: 'setup', name: 'Car setup', color: '#64748b', test: l => /^setup_/.test(l), say: 'This team\'s wing angles, brake bias, suspension balance and camber. They stay the same all race.'},
   {g: 'corners', name: 'Corners ahead', color: '#f5c518', test: l => /^corner/.test(l), say: 'How tight the tightest corner is in each of four stretches ahead.'},
 ];
-const groupOf = OBS_LABELS.map(l => GROUPS.find(G => G.test(l)) ?? GROUPS[0]);
-const OUTS = ['Steer', 'Pedal', 'Reverse'];
-const nice = l => l.replace(/^preview(\d+)_x$/, 'line $1 m ahead, forward').replace(/^preview(\d+)_y$/, 'line $1 m ahead, sideways')
+export const groupOf = OBS_LABELS.map(l => GROUPS.find(G => G.test(l)) ?? GROUPS[0]);
+export const OUTS = ['Steer', 'Pedal', 'Reverse'];
+export const nice = l => l.replace(/^preview(\d+)_x$/, 'line $1 m ahead, forward').replace(/^preview(\d+)_y$/, 'line $1 m ahead, sideways')
   .replace(/^ahead(\d+)_(\w+)_(left|right)$/, '$2 $3, $1 m ahead').replace(/^room_/, 'wall ').replace(/^opp(\d)_(\w+)$/, (_, k, f) => `rival ${+k + 1} ${({x: 'ahead', y: 'beside', vx: 'closing', vy: 'sideways speed', present: 'present'})[f]}`)
   .replace(/^corner(\d+)_(\d+)$/, 'tightest corner $1–$2 m ahead').replace(/^setup_/, 'setup: ').replace(/_/g, ' ');
 
