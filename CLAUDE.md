@@ -22,7 +22,6 @@ session's folder. Current layout (update it when it changes):
 |---|---|---|
 | `SingleSeaterAI` | `ui-phase` | UI work (the frontend session) |
 | `SingleSeaterAI-experiments` | `experiments` | training, physics, tracks, experiments (the backend session) |
-| `SingleSeaterAI-osm-tracks` | `osm-track-sides` | real-circuit import |
 | `SingleSeaterAI-imitation` | `imitation-check` | a knowledge-only check, never merged |
 | `SingleSeaterAI-simplify` | `simplify` | simplifying the code: dead code, shared helpers, removals |
 
