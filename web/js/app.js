@@ -11,7 +11,7 @@ import {applyParams, getParam} from './rl/params.js';
 import {status as runStatus, tiles as runTiles, teamRows, records, timeline, diagnostics, fmtLap, fmtKm, teamName, median} from './rl/report.js';
 import {loadCircuits, getTrack, defaultPool, circuitList, trackName, shortTrackName} from './tracks.js';
 import {WorkerPool} from './pool.js';
-import {saveRun, loadRun, exportRun, importRun} from './store.js';
+import {saveRun, loadRun, listRuns, deleteRun, renameRun, exportRun, importRun} from './store.js';
 import {TrackView, TrackFx} from './render.js';
 import {LineChart} from './chart.js';
 import {Race} from './race.js';
@@ -91,11 +91,115 @@ function newTrainer(choice, params = {}) {
 }
 const newRunText = t => `New run: ${t.teams.length} teams, each with an untrained driver and its own random car setup.`;
 
+// ---------------------------------------------------------------- saved runs
+// The app opens on a fresh run; each run gets its own saved entry (store.js) once a step has run, so fresh
+// runs left unused don't fill the list. ids: season → its saved id (null until saved). Saves go one after
+// the other, so a run's first save has its id before the next one.
+const ids = new WeakMap();
+let saving = Promise.resolve(), savedCount = 0;
+function persist(se, st, force = false) {
+  const started = se.stage !== 'preseason' || se.pre.round > 0;
+  if (!force && !started && ids.get(se) == null) return saving;
+  saving = saving.then(async () => {
+    const was = ids.get(se) ?? null, id = await saveRun(st, was);
+    ids.set(se, id);
+    if (was == null) countRuns();
+  }).catch(err => log('Could not save the run in this browser: ' + err.message, 'error'));
+  return saving;
+}
+async function countRuns() {
+  try { savedCount = (await listRuns()).length; } catch { savedCount = 0; }
+  if (ui.runsSub) ui.runsSub.textContent = savedCount ? `${savedCount} in this browser: open, rename, delete` : 'None yet: a run is saved once it has run a step';
+  return savedCount;
+}
+// what the list says about a run's progress
+function runProgress(m) {
+  if (m.kind && m.kind !== 'season') return `Training, round ${m.round.toLocaleString()}`;
+  if (m.stage === 'finished') return `Season finished · ${m.of} weekend${m.of === 1 ? '' : 's'}`;
+  if (m.stage === 'season') return `Weekend ${Math.min(m.weekends + 1, m.of)} of ${m.of}`;
+  return `Pre-season, round ${m.round.toLocaleString()}`;
+}
+const fmtWhen = t => new Date(t).toLocaleString(undefined, {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+
+// switch the app to another run (loaded, imported or new): its id, the tabs, the show
+function openRun(se, id, text) {
+  setSeason(se); ids.set(se, id);
+  session.length = 0; log(text);
+  refreshStats(); updateControls(); newShow(); tabs.season?.refresh();
+}
+
+// The Saved runs dialog: each run's name, progress and last save, with Open, Rename and Delete.
+let runsList = [];
+async function openRuns() {
+  await saving;
+  try { runsList = await listRuns(); } catch (err) { log('Saved runs are unavailable in this browser: ' + err.message, 'error'); return; }
+  savedCount = runsList.length; countRuns();
+  paintRuns();
+  if (!ui.runsDlg.open) ui.runsDlg.showModal();
+}
+function paintRuns(editing = null) {
+  const cur = ids.get(season);
+  ui.runsList.innerHTML = runsList.length ? runsList.map(m => {
+    const open = m.id === cur;
+    return `<li data-id="${esc(m.id)}">
+      <div class="rn-name">${editing === m.id ? `<input value="${esc(m.name)}" maxlength="80" aria-label="Name of the run">` : `<b>${esc(m.name)}</b>`}${open ? '<span class="rn-open">Open now</span>' : ''}</div>
+      <small>${esc(runProgress(m))}${m.teams ? ` · ${m.teams} teams` : ''} · saved ${esc(fmtWhen(m.updated))}</small>
+      <div class="rn-acts">${open ? '' : `<button type="button" class="btn btn-sm" data-rn="open"${running ? ' disabled title="Pause to open another run"' : ''}>Open</button>`}<button type="button" class="btn btn-sm" data-rn="rename">Rename</button><button type="button" class="btn btn-sm" data-rn="delete"${open && running ? ' disabled title="Pause to delete the open run"' : ''}>Delete</button></div>
+    </li>`;
+  }).join('') : '<li><span class="empty">No saved runs yet. A run is saved here once it has run a step.</span></li>';
+  const input = ui.runsList.querySelector('input');
+  if (input) {
+    input.focus(); input.select();
+    const done = async ok => {
+      if (input.dataset.done) return; input.dataset.done = 1;
+      const id = input.closest('li').dataset.id, name = input.value.trim();
+      if (ok && name) { await renameRun(id, name); runsList.find(m => m.id === id).name = name.slice(0, 80); }
+      paintRuns();
+    };
+    input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } };
+    input.onblur = () => done(true);
+  }
+}
+let deleting = null;
+function wireRuns() {
+  ui.runsList.onclick = async e => {
+    const b = e.target.closest('[data-rn]'); if (!b) return;
+    const id = b.closest('li').dataset.id, m = runsList.find(r => r.id === id);
+    if (b.dataset.rn === 'rename') paintRuns(id);
+    else if (b.dataset.rn === 'delete') {
+      deleting = id;
+      ui.rdText.textContent = `“${m.name}” (${runProgress(m).toLowerCase()}) is deleted from this browser. This can't be undone; export it first (Run menu) to keep a copy.` +
+        (id === ids.get(season) ? ' It is the run open now: a new run starts.' : '');
+      ui.runDel.showModal();
+    } else if (b.dataset.rn === 'open' && !running) {
+      b.disabled = true; b.textContent = 'Opening…';
+      try {
+        const st = await loadRun(id);
+        if (!st) throw new Error('it is no longer saved');
+        const se = Season.fromState(st);
+        openRun(se, id, `Opened “${m.name}”: ${se.info().label}.`);
+        ui.runsDlg.close();
+        location.hash = se.stage === 'preseason' ? '#train' : '#season';
+      } catch (err) { log(`Could not open “${m.name}”: ${err.message}`, 'error'); paintRuns(); }
+    }
+  };
+  ui.runDel.addEventListener('close', async () => {
+    const id = deleting; deleting = null;
+    if (ui.runDel.returnValue !== 'ok' || !id) return;
+    const m = runsList.find(r => r.id === id);
+    await saving;
+    try { await deleteRun(id); } catch (err) { log('Could not delete the run: ' + err.message, 'error'); return; }
+    log(`Deleted the saved run “${m?.name ?? id}”.`);
+    if (id === ids.get(season)) { const se = new Season(newTrainer('all')); openRun(se, null, newRunText(se.pre)); }
+    openRuns();
+  });
+}
+
 // ---------------------------------------------------------------- the season loop
 function setSeason(se) {
   season = se; trainer = se.practice ?? se.pre;
   runner = new SeasonRunner(se, null, {
-    save: st => saveRun(st).catch(err => log('Could not save the run in this browser: ' + err.message, 'error')),
+    save: st => persist(se, st),
     onError: err => { log('Stopped by an error: ' + err.message, 'error'); console.error(err); },
     onProgress: (d, n, info) => setProgress(d, n, stepText(info)),
     onStep: ({kind, info}) => {
@@ -341,7 +445,9 @@ const ctx = {get trainer() { return trainer; }, get season() { return season; },
   circuitList, defaultPool, fmtDur: s => fmtDur(s), running: () => running,
   runNext: () => { if (!running) trainLoop(); },
   pause: () => { runner.pause(); setProgress(0, 0, ''); tabs.season?.refresh(); },
-  save: () => saveRun(season.state()).catch(err => log('Could not save the run in this browser: ' + err.message, 'error')),
+  save: () => persist(season, season.state()),
+  openRuns: () => openRuns(),
+  savedCount: () => savedCount,
   async checkReadiness() {
     ensurePool();
     try { const r = await runner.readiness(); log(`Race readiness at round ${trainer.round}: ${Math.round(100 * r.finishShare)}% of cars finished the test races.`); }
@@ -516,7 +622,7 @@ async function boot() {
   for (const id of ['log', 'progressText', 'progressCount', 'segments', 'roundNum', 'headline', 'trendBadge', 'statusRound', 'lights', 'lappedNum', 'kpis', 'records', 'teams',
     'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'exportName', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'towerClock',
     'towerFoot', 'showTitle', 'showSub', 'carCard', 'ccPos', 'ccTeam', 'ccName', 'ccState', 'ccSpeed', 'ccBrain', 'details', 'detailsBtn', 'detailsPhone', 'runBtn', 'runMenu',
-    'infoBtn', 'infoPop', 'newRun', 'nrTracks', 'nrText', 'phases', 'stageEmpty', 'seTitle', 'seText', 'expect', 'driverView', 'settingsBtn', 'settingsSub', 'settingsDlg', 'nrTeams', 'nrKeep', 'nrKeepRow', 'nrKeepText', 'pace']) ui[id] = $(id);
+    'infoBtn', 'infoPop', 'runsBtn', 'runsSub', 'runsDlg', 'runsList', 'runDel', 'rdText', 'newRun', 'nrTracks', 'nrText', 'phases', 'stageEmpty', 'seTitle', 'seText', 'expect', 'driverView', 'settingsBtn', 'settingsSub', 'settingsDlg', 'nrTeams', 'nrKeep', 'nrKeepRow', 'nrKeepText', 'pace']) ui[id] = $(id);
   circuits = await loadCircuits('tracks/');
   $('attribution').textContent = circuits.attribution;
 
@@ -557,13 +663,9 @@ async function boot() {
     setTimeout(() => { ui.copyNote.hidden = true; }, 8000);
   };
 
-  let state = null;
-  try { state = await loadRun(); } catch (err) { log('Saved runs are unavailable in this browser: ' + err.message, 'error'); }
-  if (state) {
-    try { setSeason(Season.fromState(state)); log(`Resumed the saved run: ${season.info().label}.`); }
-    catch (err) { state = null; log(`The saved run can't be continued, so a new run starts. ${err.message}`, 'error'); }
-  }
-  if (!state) { setSeason(new Season(newTrainer('all'))); log(newRunText(trainer)); }
+  // a fresh run every time; saved runs are opened from the Run menu
+  setSeason(new Season(newTrainer('all'))); ids.set(season, null); log(newRunText(trainer));
+  countRuns().then(n => { if (n) log(`${n} saved run${n === 1 ? '' : 's'} in this browser: Run menu › Saved runs to carry one on.`); tabs.season?.refresh(); });
   ui.lapChart = new LineChart($('lapChart'), {title: 'Teams that completed a lap', fmt: v => v.toFixed(0), yMin: 0, yMax: trainer.teams.length, yInteger: true, xName: 'Round', height: 200,
     note: `Teams whose driver completed at least one lap in that round's timed run, out of ${trainer.teams.length}. Their lap times are in the track records table.`, series: [{key: 'a', name: 'Teams', color: SERIES.best}],
     empty: 'The first point appears after round 1', label: 'Teams that completed a lap in the timed run, round by round'});
@@ -600,18 +702,17 @@ async function boot() {
     const kept = Object.keys(userChanged(season.pre)), nc = kept.length;
     ui.nrKeepRow.hidden = !nc; ui.nrKeep.checked = true;
     ui.nrKeepText.textContent = `Keep the ${nc === 1 ? 'setting' : `${nc} settings`} you changed: ${kept.map(p => byPath[p].label.toLowerCase()).join(', ')}`;
-    ui.nrText.textContent = `The current run (${season.stage === 'preseason' ? `round ${season.pre.round}` : `season ${season.number}, ${season.info().label.toLowerCase()}`}) is discarded, with its season. Export it first from the Run menu if you want to keep it.`;
+    ui.nrText.textContent = ids.get(season) != null ? `This run (${runProgress({kind: 'season', stage: season.stage, round: season.pre.round, weekends: season.weekends.filter(w => w.session === 'done').length, of: season.cfg.calendar.length}).toLowerCase()}) stays in Saved runs, where you can open it again.`
+      : 'This run has not run a step yet, so it is not saved; nothing is lost.';
     ui.newRun.showModal();
   };
   ui.newRun.addEventListener('close', async () => {
     if (ui.newRun.returnValue !== 'ok' || running) return;
     const kept = ui.nrKeep.checked && !ui.nrKeepRow.hidden ? userChanged(season.pre) : {};
-    setSeason(new Season(newTrainer(ui.nrTracks.value, {teams: +ui.nrTeams.value, ...kept})));
+    const se = new Season(newTrainer(ui.nrTracks.value, {teams: +ui.nrTeams.value, ...kept}));
     // the kept settings are this run's own changes from round 1, so they show as changes and carry on again
-    trainer.changes = Object.entries(kept).filter(([p, v]) => v !== getParam(DEFAULTS, p)).map(([path, to]) => ({round: 0, path, from: getParam(DEFAULTS, path), to}));
-    await ctx.save();
-    session.length = 0; log(newRunText(trainer));
-    refreshStats(); updateControls(); newShow(); tabs.season?.refresh();
+    se.pre.changes = Object.entries(kept).filter(([p, v]) => v !== getParam(DEFAULTS, p)).map(([path, to]) => ({round: 0, path, from: getParam(DEFAULTS, path), to}));
+    openRun(se, null, newRunText(se.pre));
   });
   ui.threads.addEventListener('change', renderPhase);          // the pace note names the threads
   ui.trackChoice.onchange = async () => {
@@ -627,15 +728,17 @@ async function boot() {
     a.href = URL.createObjectURL(blob); a.download = `${exportBase()}.${ext}`;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
+  wireRuns();
+  ui.runsBtn.onclick = () => { popup(ui.runBtn, ui.runMenu, false); openRuns(); };
   ui.importBtn.onclick = () => { popup(ui.runBtn, ui.runMenu, false); ui.importFile.click(); };
   ui.importFile.onchange = async () => {
     const f = ui.importFile.files[0]; ui.importFile.value = '';
     if (!f) return;
     try {
-      setSeason(Season.fromState(await importRun(f)));
-      await ctx.save();
-      log(`Imported ${f.name}: ${season.info().label}.`);
-      refreshStats(); updateControls(); newShow(); tabs.season?.refresh();
+      const se = Season.fromState(await importRun(f));
+      openRun(se, null, `Imported ${f.name}: ${se.info().label}. Saved as a new run.`);
+      await persist(se, se.state(), true);
+      if (ids.get(se)) await renameRun(ids.get(se), f.name.replace(/\.(json|gz)$/g, '').replace(/\.json$/, ''));
     } catch (err) { log('Import failed: ' + err.message, 'error'); setDetails(true); }
   };
 

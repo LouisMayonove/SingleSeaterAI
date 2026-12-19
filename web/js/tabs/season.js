@@ -5,7 +5,7 @@
 // Design: docs/ui.md. A race the user has not watched or skipped stays hidden
 // everywhere (season.standings() counts only races seen; the form shows "?").
 //
-// ctx (from app.js): season, running(), runNext(), pause(), checkReadiness(), launch(preChanges, plan), openSettings(),
+// ctx (from app.js): season, running(), runNext(), pause(), checkReadiness(), launch(preChanges, plan), openSettings(), openRuns(), savedCount(),
 // nextSeason(), newRun(), save(), trackName, getTrack, circuitList, defaultPool, fmtDur.
 
 import {team} from '../config.js';
@@ -107,7 +107,9 @@ export function init(root, ctx) {
       title = `Pre-season training · round ${se.pre.round.toLocaleString()}`;
       text = rd && rd.round === se.pre.round ? `Race readiness: ${Math.round(100 * rd.finishShare)}% of cars finished the test races${rd.warn ? ', too few for a season yet' : ''}.`
         : 'Plan how long the pre-season trains, the calendar and the race format, then launch it all with one button.';
-      actions = `<a class="btn btn-primary" href="#season/setup"><span>Plan the season</span></a><a class="btn" href="#train">${se.pre.round ? 'Continue training' : 'Start training'}</a>`;
+      const saved = !se.pre.round && ctx.savedCount();
+      if (saved) text += ` Or carry on with one of your ${saved} saved run${saved === 1 ? '' : 's'}.`;
+      actions = `<a class="btn btn-primary" href="#season/setup"><span>Plan the season</span></a><a class="btn" href="#train">${se.pre.round ? 'Continue training' : 'Start training'}</a>${saved ? '<button class="btn" data-act="runs">Saved runs…</button>' : ''}`;
     } else if (se.stage === 'finished') {
       const champ = se.standings({seenOnly: false})[0];
       title = `Season ${se.number} champion: ${team(champ.team).name}`;
@@ -357,6 +359,7 @@ export function init(root, ctx) {
           $('.su-confirm').showModal(); return;
         }
         else if (act === 'settings') { ctx.openSettings(); return; }
+        else if (act === 'runs') { ctx.openRuns(); return; }
         this.refresh?.();
       });
       $('.ss-stop select').onchange = async e => { ctx.season.ui.stopBefore = e.target.value; await ctx.save(); };

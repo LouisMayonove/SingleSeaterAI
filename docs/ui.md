@@ -37,6 +37,10 @@ reference: `web/css/app.css` and `web/index.html`. When this file and the app di
   sensor is drawn is where the network thinks it is. Beside it: the car's state (tyres, air, race,
   setup), a minimap, and the outputs as a steering wheel, throttle, brake and reverse; 10 input groups
   and 3 outputs, as in `web/js/brain.js`. Near and All sensors set how far ahead it shows.
+* **Saved runs** (Run menu, and the Season hub on a fresh run): the app opens on a fresh run every time.
+  A run gets its own saved entry (`store.js`) after its first step and is saved to it after each step;
+  New run and Import make new entries, so nothing is overwritten. The dialog lists each run's name,
+  progress and last save, with Open, Rename and Delete (confirmed; deleting the open run starts a new one).
 * **Season** (`tabs/season.js`; the engine is `rl/season.js` and `session.js`):
   the first tab, and the start page once a season has begun. The hub has one "Next" card with one main
   button (set up the season, start practice, run qualifying, start a race, or watch a race that is ready), the
