@@ -237,8 +237,9 @@ export class Race {
   }
 
   // Finishing position within each group, points, time and status. As in F1, a car is classified
-  // (and can score points) only if it covered at least 90% of the leader's distance: running at the
-  // end is not enough, and a car that retired near the end can still be classified.
+  // (and can score points) only if it covered at least 90% of the race distance (laps races; of the
+  // leader's distance in time races): running at the end is not enough, a car that retired near the end
+  // can still be classified, and a race that nobody gets near the end of gives no points.
   classification() {
     const cfg = this.cfg, n = this.n, out = [];
     for (let i = 0; i < n; i++) {
@@ -251,7 +252,7 @@ export class Race {
         finished: !!this.finished[i], progress: this.progress[i]});
     }
     for (let g0 = 0; g0 < n; g0 += this.K) {
-      const group = out.slice(g0, g0 + this.K), lead = Math.max(...group.map(r => r.progress));
+      const group = out.slice(g0, g0 + this.K), lead = cfg.mode === 'laps' ? this.total : Math.max(...group.map(r => r.progress));
       let scored = 0;
       group.sort((a, b) => a.cls - b.cls || a.key - b.key).forEach((r, k) => {
         r.position = k + 1;

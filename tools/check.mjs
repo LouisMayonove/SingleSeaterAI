@@ -96,10 +96,12 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
 // 7. F1 classification rule
 {
   const race = new Race(T.getTrack('gen:1000'), 4, 4, raceConfig({nLaps: 1}), {seed: 1});
-  race.progress.set([1000, 950, 300, 899]); race.c.dnf.set([0, 1, 0, 0]);
+  const D = race.total; race.progress.set([D, 0.95 * D, 0.3 * D, 0.899 * D]); race.c.dnf.set([0, 1, 0, 0]);
   const cls = race.classification().sort((a, b) => a.position - b.position);
   const summary = cls.map(r => `${r.i}:${r.classified ? 'C' : '-'}${r.points}`).join(' ');
-  check('classification: 90% of the leader\'s distance, retired cars can be classified', summary === '0:C25 3:-0 2:-0 1:C18', summary);
+  race.progress.set([0.5 * D, 0.48 * D, 0.3 * D, 0.2 * D]); race.c.dnf.fill(1);
+  const none = race.classification().every(r => !r.classified && r.points === 0);
+  check('classification: 90% of the race distance, retired cars can be classified, no points when nobody gets near the end', summary === '0:C25 3:-0 2:-0 1:C18' && none, summary);
 }
 
 // 13. PPO: network gradients match finite differences; GAE on a known case
