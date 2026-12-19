@@ -271,7 +271,7 @@ the median wall impact of those runs:
 
 ## Corner starts chosen by speed drop (18 December 2026, `experiments` branch)
 
-New option `cornerDrop` (km/h): a corner is also hard if its apex is at least that much slower than the
+Option `cornerDrop` (km/h; removed from the code since, it is in the git history): a corner is also hard if its apex is at least that much slower than the
 speed the car reaches before braking for it (`reachableSpeed` in `limits.js`: the speed limit, capped
 by what the car can gain accelerating out of the corner before; the speed limit alone puts 360 km/h on
 every straight). This catches the Bus Stop (334 → 60 km/h) and the `gen:1008` chicane (340 → 75),
