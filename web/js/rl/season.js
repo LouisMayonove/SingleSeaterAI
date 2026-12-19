@@ -18,10 +18,9 @@ import {Rng} from '../rng.js';
 export const SESSIONS = ['practice', 'qualifying', 'race1', 'race2'];
 export const SESSION_NAMES = {practice: 'Practice', qualifying: 'Qualifying', race1: 'Race 1', race2: 'Race 2'};
 
-// The weekend settings of a season: WEEKEND_DEFAULTS plus practiceRaceShare (share of practice cars racing
-// each other; more than in the pre-season, since every car is on track together).
+// The weekend settings of a season (WEEKEND_DEFAULTS) and its calendar.
 export function seasonConfig(over = {}) {
-  return {...WEEKEND_DEFAULTS, practiceRaceShare: 0.5, calendar: [], ...over};
+  return {...WEEKEND_DEFAULTS, calendar: [], ...over};
 }
 
 const driversOf = tt => Object.fromEntries(tt.teams.map(t => [t.id, {...driverState(t.ppo), genes: Array.from(t.genes)}]));
@@ -99,7 +98,7 @@ export class Season {
   setWeekendParams(changes) {
     const made = [];
     for (const [k, v] of Object.entries(changes)) {
-      if (!(k in WEEKEND_DEFAULTS) && k !== 'practiceRaceShare' && k !== 'calendar') throw new Error(`unknown weekend setting ${k}`);
+      if (!(k in WEEKEND_DEFAULTS) && k !== 'calendar') throw new Error(`unknown weekend setting ${k}`);
       const from = this.cfg[k];
       if (JSON.stringify(from) === JSON.stringify(v)) continue;
       this.cfg[k] = Array.isArray(v) ? v.slice() : v;
@@ -110,14 +109,17 @@ export class Season {
   }
 
   // How long a weekend takes, in s: {practice, sessions (qualifying and both races), total}; null before any
-  // training round. Practice rounds are estimated from the current practice, or else from the pre-season's
-  // recent rounds, scaled for practice's larger share of cars racing (RACE_ROUND_COST in teams.js).
+  // training round. Practice rounds are estimated from the current practice once it has run, or else from
+  // the pre-season's recent rounds (see below).
   weekendEta() {
-    const src = this.practice ?? this.pre, est = timeEstimate(src);
+    const own = this.practice && this.practice.history.length ? this.practice : null, est = timeEstimate(own ?? this.pre);
     if (!est) return null;
-    const pre = {...this.pre.cfg.preseason}, share = this.cfg.practiceRaceShare;
-    const perRound = this.practice ? est.perRound
-      : est.perRound * (1 + RACE_ROUND_COST * share) / (1 + RACE_ROUND_COST * (this.pre.round >= pre.racesFrom ? pre.raceShare : 0));
+    // Before practice has run, from the pre-season's pace: measured 19 December, practice with 4 rivals per car
+    // ran about as fast per round as the pre-season's phase 3, and with all 9 rivals 1.7 times as slow
+    // (before phase 3, rounds are about 1.6 times as fast as phase-3 ones: RACE_ROUND_COST at a quarter).
+    const pre = {...this.pre.cfg.preseason}, inPhase3 = this.pre.round >= pre.racesFrom;
+    const perRound = own ? est.perRound
+      : est.perRound * (inPhase3 ? 1 : 1 + RACE_ROUND_COST * pre.raceShare) * (this.cfg.practiceCars > 5 ? 1.7 : 1);
     const left = this.practice ? this.cfg.practiceRounds - this.practice.round : this.cfg.practiceRounds;
     const practice = perRound * left, sessions = 3 + 2 * 0.3 * this.cfg.raceLaps;    // qualifying, then two races: measured about 0.3 s a lap
     return {practice: Math.round(practice), sessions: Math.round(sessions), total: Math.round(practice + sessions)};
@@ -168,9 +170,11 @@ export class Season {
     const k = this.weekends.length, track = this.cfg.calendar[k];
     const {calendar, ...cfg} = this.cfg;
     this.weekends.push({index: k, track, cfg, session: 'practice', drivers: null, practice: null, quali: null, race1: null, race2: null});
-    // practice: a copy of the base trainer on this circuit alone, the cars racing each other in part of it
+    // practice: a copy of the base trainer on this circuit alone, its practice cars among the other teams'
+    // drivers (WEEKEND_DEFAULTS: by default all of them, spread around the lap)
     const st = this.pre.state();
-    const p = {...st.cfg.preseason, damageFrom: 0, rampRounds: 1, racesFrom: 0, raceShare: cfg.practiceRaceShare};
+    const p = {...st.cfg.preseason, damageFrom: 0, rampRounds: 1, racesFrom: 0, raceShare: cfg.practiceRaceShare,
+      cars: cfg.practiceCars, gridShare: cfg.practiceGridShare, spread: cfg.practiceSpread};
     this.practice = TeamTrainer.fromState({...st, pool: [track], round: 0, history: [], changes: [],
       cfg: {...st.cfg, poolChoice: track, preseason: p}, teams: st.teams.map(t => ({...t, records: {}, firstLap: null}))});
   }

@@ -17,6 +17,14 @@ import {driverFrom, rivalAction} from './pack.js';
 export const WEEKEND_DEFAULTS = {
   raceLaps: 5,          // laps of each race
   qualiLaps: 3,         // timed laps in qualifying (from a standing start; the best counts)
+  // practice: like a real session, every practice car on track with the other teams' drivers, all moving and
+  // spread anywhere around the lap, collisions on; the reward is still only lap progress (minus the costs of
+  // hitting walls and of contact the car caused). Measured 19 December: with all 9 rivals 1.7 times as slow
+  // per round as with 4 (practiceCars 5).
+  practiceRaceShare: 1, // share of practice cars among the others (the rest drive alone)
+  practiceCars: 10,     // cars in each practice car's session (itself and up to this many minus one rivals)
+  practiceGridShare: 0, // share of practice episodes from a standing start on the grid instead
+  practiceSpread: 1e9,  // m around the car within which the others start (half a lap or more: anywhere)
   practiceRounds: 100,  // training rounds of practice on the weekend's circuit: lap times gained mostly in the
                         // first 50-100 (measured 19 December, docs/status.md); about 3 min at 15 threads
   reverseTop: 8,        // race 2: the race-1 result with the first reverseTop places reversed
