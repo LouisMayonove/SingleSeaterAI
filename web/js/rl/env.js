@@ -26,7 +26,6 @@ export const ENV_DEFAULTS = {
   rollingShare: 0,        // share of the other episodes that start on the move: random speed, line and angle
   cornerShare: 0,         // share of the episodes not on the start line that start 20-150 m before a hard corner of the pool
   cornerRadius: 15,       // m; a hard corner is tighter than this (0: radius not used)
-  ownShare: 0,            // share of those corner starts moved to the driver's own stopping places (env.ownPoints), when it has any
   grassShare: 0,          // share of the episodes not on the start line that start off the track, on the run-off beside it
                           // near a hard corner (where cars run wide), standing or slow, to learn to rejoin
 };
@@ -61,19 +60,15 @@ export class DriveEnv {
     this.corners = this.cfg.cornerShare > 0 ? tracks.flatMap(tr => ((tr.hardCorners ??= {})[r] ??= hardCorners(tr, r)).map(s => ({tr, s}))) : [];
     this.reset();
   }
-  // ownPoints: where this driver stopped in its timed runs, [{tr, s}] on tracks of this pool; may be shared
-  // by all the envs of a run and changed between rounds.
   reset() {
     this.track = this.tracks[this.rng.int(0, this.tracks.length)];
     const line = this.rng.random() < this.cfg.startLineShare;
     let startFrac = line ? 0 : this.rng.random();
     this.startKind = line ? 'line' : 'random';                          // for display (experiment viewer)
     if (!line && this.corners.length && this.rng.random() < this.cfg.cornerShare) {
-      // the driver's own stopping places (from its timed runs, set from outside); no extra draw when unused
-      const own = this.cfg.ownShare > 0 && this.ownPoints?.length > 0 && this.rng.random() < this.cfg.ownShare;
-      const h = this.rng.choice(own ? this.ownPoints : this.corners);
+      const h = this.rng.choice(this.corners);
       this.track = h.tr; startFrac = (h.s - this.rng.uniform(20, 150)) / h.tr.length;
-      this.startKind = own ? 'own' : 'corner'; this.startPlace = h.s;
+      this.startKind = 'corner'; this.startPlace = h.s;
     }
     // off the track: no extra draw when unused, so runs without it are unchanged
     const grass = !line && this.cfg.grassShare > 0 && this.rng.random() < this.cfg.grassShare && this.grassStart();

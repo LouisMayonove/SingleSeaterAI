@@ -210,14 +210,9 @@ const replay = {
       this.drivers = [null, ...this.env.lineup.map(k => rivals[k])];
       this.race.names = ['this driver', ...this.env.lineup.map(k => shortName(rivals[k].name))];
     } else if (this.mode === 'practice') {
-      // a training episode on this track, started exactly as in training (start line, rolling, corner or
-      // own-stopping-place starts, with the run's shares), driven with the training noise
-      let own = [];
-      if (env.ownShare > 0) {
-        try { own = (await (await fetch(`/experiments/checkpoints/${encodeURIComponent(run)}.resume.json`, {cache: 'no-store'})).json()).own || []; } catch {}
-      }
+      // a training episode on this track, started exactly as in training (start line, rolling or corner
+      // starts, with the run's shares), driven with the training noise
       this.env = new DriveEnv([tr], new Rng(Math.floor(Math.random() * 1e9)), env, genes);
-      this.env.ownPoints = own.filter(p => p.key === key).map(p => ({tr, s: p.s}));
       this.env.rc.damageScale = practiceDamage;
       this.env.reset();
       this.race = this.env.race;
@@ -555,7 +550,6 @@ function startText(e) {
   if (e.startKind === 'grass') return `Off the track, on the run-off beside it near ${at(e.startPlace)}, ${(e.race.c.vx[0] * 3.6).toFixed(0)} km/h at the start: rejoin practice.`;
   if (e.startKind === 'scatter') return `Practice race, all ${e.n} cars scattered within ${e.cfg.spread} m and already moving.`;
   return e.startKind === 'line' ? 'Start line, from standstill.'
-    : e.startKind === 'own' ? `Before a place where this driver stopped (${at(e.startPlace)}), ${roll}.`
     : e.startKind === 'corner' ? `Before a hard corner (${at(e.startPlace)}), ${roll}.`
     : `Random place on the lap, ${roll}.`;
 }

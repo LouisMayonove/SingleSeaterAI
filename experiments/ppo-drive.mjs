@@ -10,9 +10,6 @@
 // its network, optimiser and settings, and by default its seed and car setup (a driver is tied to its car).
 // "damageRamp": [a, b, max] ramps damage in practice: none until update a, rising steadily to max (1 = a
 // race's) at update b. "evalDamage": damage in the timed runs (default 0); a retirement shows as "retired".
-// Targeted practice: with "env": {"ownShare": x}, a share x of the corner starts begins 20-150 m before
-// a place where this driver stopped in its timed runs, past its first 100 m (the last "ownMax", default 20; a track's places
-// are dropped once it laps that track fully). Only training tracks count, never held-out ones.
 // "probeEvery": n adds a timed run every n updates on the next training track in turn (as the app
 // times each round on the next track of its pool), to find such places on every track.
 // Practice races (pre-season phase 3): "pack": {"rivals": ["<saved driver>", ...], "envShare": 0.5, "cars": 5,
@@ -110,16 +107,7 @@ const logRaces = () => log(`   practice race (${nRace} cars, ${app.evalLaps} lap
 // the learner too starts its practice races ignoring the rivals (its weights for them were never trained)
 const cleared = args.pack && !saved ? ppo.clearUnseenInputs() : [];
 if (snap) { refreshSnap(); for (const r of rivals) r.ppo = snap; }
-// the driver's own stopping places on training tracks, shared by all the envs (targeted practice)
-const ownMax = args.ownMax ?? 20, ownPoints = (saved?.own ?? []).map(p => ({tr: tracks.find(t => t.key === p.key), s: p.s})).filter(p => p.tr);
-for (const e of envs) e.ownPoints = ownPoints;
 let probes = saved?.probes ?? 0;
-function recordStop(tr, r) {
-  if (!tracks.includes(tr)) return;                                  // held-out tracks never feed practice
-  // a stop in the first 100 m means not getting going at all: not a place to practise
-  if (r.stuck && r.dist >= 100) { ownPoints.push({tr, s: r.dist % tr.length}); if (ownPoints.length > ownMax) ownPoints.shift(); }
-  else if (r.laps.length >= app.evalLaps) for (let i = ownPoints.length - 1; i >= 0; i--) if (ownPoints[i].tr === tr) ownPoints.splice(i, 1);
-}
 const timedOpts = {laps: app.evalLaps, timeCap: app.evalCap, stuckTimeout: args.env.stuckTimeout, repeat: args.env.repeat, damage: args.evalDamage ?? 0};
 // lap times, and if it did not complete them all the total distance it covered ("1:35.70, then 6.62 km
 // stopped"); "retired": race-ending damage
@@ -144,20 +132,17 @@ for (let it = (saved?.it ?? 0) + 1; it <= args.iterations; it++) {
   log(`it ${String(it).padStart(3)} ${(total / 1e6).toFixed(2)}M decisions  episodes ${String(st.episodes).padStart(3)}  dist ${st.epDist.toFixed(0).padStart(5)} m  stuck ${(100 * st.epStuck).toFixed(0).padStart(3)}%  wall ${st.epWall.toFixed(0).padStart(4)}  reward/step ${st.rewardPerStep.toFixed(3)}  std ${st.std.map(v => v.toFixed(2)).join('/')}  kl ${st.kl.toFixed(4)} clip ${st.clipFrac.toFixed(2)} vloss ${st.vLoss.toFixed(3)}  (${((Date.now() - ti) / 1000).toFixed(1)} s)${args.wallRamp ? `  wall cost ${wallCostAt(it).toFixed(3)}` : ''}${args.damageRamp ? `  damage ${damageAt(it).toFixed(2)}` : ''}${pk.length ? `  races: ${pk.length} ep, dist ${pm('dist').toFixed(0)} m, out ${(100 * pm('failed')).toFixed(0)}% (retired ${(100 * pm('retired')).toFixed(0)}%), contact ${pm('contact').toFixed(1)} (fault ${pm('atFault').toFixed(1)}), wall ${pm('impact').toFixed(0)}` : ''}`);
   if (args.probeEvery && it % args.probeEvery === 0) {
     const tr = tracks[probes++ % tracks.length], r = evaluate(ppo, tr, genes, timedOpts);
-    recordStop(tr, r);
     log(`   practice probe: ${tr.key} ${fmtRun(r)}`);
   }
   if (it % args.evalEvery === 0 || it === args.iterations) {
     const res = evalTracks.map(tr => ({tr, ...evaluate(ppo, tr, genes, timedOpts)}));
-    for (const r of res) recordStop(r.tr, r);
     log(`   timed run (start line, no noise, ${app.evalLaps} laps max${timedOpts.damage ? `, damage ${timedOpts.damage}` : ''}): ` + res.map(r => `${r.tr.key} ${fmtRun(r)} wall ${r.wall}`).join(' | ')
       + `  · ${((Date.now() - t0) / 60000).toFixed(1)} min`);
     if (args.pack) logRaces();
-    if (args.env.ownShare > 0) log(`   own stopping places (${ownPoints.length}): ` + (ownPoints.length ? ownPoints.map(p => `${p.tr.key} ${(p.s / 1000).toFixed(2)}`).join(', ') + ' km' : 'none'));
     const st = plain(ppo.state());
     fs.writeFileSync(path.join(CKPT, `${args.name}.json`), st);
     // the resume point; written to a temporary file first so a run stopped mid-write leaves the previous one intact
-    fs.writeFileSync(resumeFile + '.tmp', `{"it":${it},"total":${total},"elapsed":${Date.now() - t0},"probes":${probes},"own":${JSON.stringify(ownPoints.map(p => ({key: p.tr.key, s: p.s})))},"envRng":${plain(rng.state())},"args":${JSON.stringify(args)},"ppo":${st}}`);
+    fs.writeFileSync(resumeFile + '.tmp', `{"it":${it},"total":${total},"elapsed":${Date.now() - t0},"probes":${probes},"envRng":${plain(rng.state())},"args":${JSON.stringify(args)},"ppo":${st}}`);
     fs.renameSync(resumeFile + '.tmp', resumeFile);
   }
 }
