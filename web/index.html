@@ -322,13 +322,15 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <button class="btn" id="runBtn" aria-expanded="false" aria-controls="runMenu" aria-haspopup="menu">Run ▾</button>
     </div>
     <div class="menu" id="runMenu" role="menu" hidden>
+      <button role="menuitem" id="runsBtn">Saved runs…<small id="runsSub">Open, rename or delete a run</small></button>
+      <hr>
       <button role="menuitem" id="settingsBtn">Training settings…<small id="settingsSub">Learning, practice, phases</small></button>
       <hr>
       <button role="menuitem" id="exportBtn">Export run<small id="exportName">Saves the run to a file</small></button>
-      <button role="menuitem" id="importBtn">Import run…<small>Continue a run exported earlier</small></button>
+      <button role="menuitem" id="importBtn">Import run…<small>Open a run exported earlier, as a new saved run</small></button>
       <input id="importFile" type="file" accept=".gz,.json,application/json,application/gzip" hidden>
       <hr>
-      <button role="menuitem" class="danger" id="reset">New run…<small>Discards this run</small></button>
+      <button role="menuitem" id="reset">New run…<small>This run stays in Saved runs</small></button>
     </div>
   </section>
 
@@ -581,17 +583,34 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
 <dialog id="newRun" aria-labelledby="nrTitle">
   <form method="dialog">
     <h2 id="nrTitle">Start a new run?</h2>
-    <p id="nrText">The current run is discarded. Export it first from the Run menu if you want to keep it.</p>
+    <p id="nrText"></p>
     <label><span class="label">Tracks</span><select id="nrTracks"></select></label>
     <label><span class="label">Teams</span><select id="nrTeams"></select></label>
     <label class="check nr-keep" id="nrKeepRow"><input type="checkbox" id="nrKeep" checked><span id="nrKeepText">Keep this run's changed settings</span></label>
-    <div class="dialog-actions"><button class="btn" value="cancel">Cancel</button><button class="btn btn-danger" value="ok">Discard and start</button></div>
+    <div class="dialog-actions"><button class="btn" value="cancel">Cancel</button><button class="btn btn-primary" value="ok"><span>Start</span></button></div>
+  </form>
+</dialog>
+
+<dialog id="runsDlg" class="runs-dlg" aria-labelledby="rnTitle">
+  <form method="dialog">
+    <h2 id="rnTitle">Saved runs</h2>
+    <p>Every run is saved in this browser after each step. The app opens on a new run; open a saved one to carry on with it and its settings.</p>
+    <ul class="runs" id="runsList"></ul>
+    <div class="dialog-actions"><button class="btn" value="cancel">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="runDel" aria-labelledby="rdTitle">
+  <form method="dialog">
+    <h2 id="rdTitle">Delete this run?</h2>
+    <p id="rdText"></p>
+    <div class="dialog-actions"><button class="btn" value="cancel">Cancel</button><button class="btn btn-danger" value="ok">Delete</button></div>
   </form>
 </dialog>
 
 <footer>
   <p><span id="attribution"></span>. Generated tracks, physics and drivers: SingleSeater AI.</p>
-  <p>Training runs entirely in this browser and is saved here after every round; nothing is uploaded.</p>
+  <p>Training runs entirely in this browser and is saved here after every round (Run menu, Saved runs); nothing is uploaded.</p>
 </footer>
 </body>
 </html>
