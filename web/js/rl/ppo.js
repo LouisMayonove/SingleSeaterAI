@@ -175,18 +175,23 @@ export class Adam {
 // Running mean and variance of the observations, so every input reaches the networks at a similar
 // scale whatever its units.
 export class RunningNorm {
-  constructor(n) { this.n = n; this.mean = new Float64Array(n); this.var = new Float64Array(n).fill(1); this.count = 1e-4; }
+  // counts: samples per input. An input that varies for the first time (rivals, dirty air or damage, met
+  // after thousands of rounds of zeros) restarts its statistics from that batch, instead of having its
+  // variance diluted by every earlier sample (which kept its scale tiny for hundreds of rounds).
+  constructor(n) { this.n = n; this.mean = new Float64Array(n); this.var = new Float64Array(n).fill(1); this.count = 1e-4; this.counts = new Float64Array(n).fill(1e-4); }
   update(X, rows) {
     const n = this.n, bm = new Float64Array(n), bv = new Float64Array(n);
     for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) bm[k] += X[r * n + k] / rows;
     for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) { const d = X[r * n + k] - bm[k]; bv[k] += d * d / rows; }
-    const tot = this.count + rows;
     for (let k = 0; k < n; k++) {
-      const d = bm[k] - this.mean[k];
+      const c = this.counts[k];
+      if (this.var[k] < UNSEEN_VAR && bv[k] >= UNSEEN_VAR) { this.mean[k] = bm[k]; this.var[k] = bv[k]; this.counts[k] = rows; continue; }
+      const tot = c + rows, d = bm[k] - this.mean[k];
       this.mean[k] += d * rows / tot;
-      this.var[k] = (this.var[k] * this.count + bv[k] * rows + d * d * this.count * rows / tot) / tot;
+      this.var[k] = (this.var[k] * c + bv[k] * rows + d * d * c * rows / tot) / tot;
+      this.counts[k] = tot;
     }
-    this.count = tot;
+    this.count += rows;
   }
   // An input that has never varied (variance under UNSEEN_VAR: rivals, dirty air or damage before a driver
   // has met them) passes through unscaled rather than divided by almost nothing, which would send its first
@@ -309,13 +314,14 @@ export class PPO {
   state() {
     const f = a => Float32Array.from(a), adam = o => ({m: f(o.m), v: f(o.v), t: o.t});
     return {cfg: this.cfg, obsSize: this.obsSize, actSize: this.actSize, pi: f(this.pi.p), vf: f(this.vf.p), logStd: f(this.logStd),
-      norm: {mean: f(this.norm.mean), var: f(this.norm.var), count: this.norm.count}, optPi: adam(this.optPi), optV: adam(this.optV),
+      norm: {mean: f(this.norm.mean), var: f(this.norm.var), count: this.norm.count, counts: f(this.norm.counts)}, optPi: adam(this.optPi), optV: adam(this.optV),
       updates: this.updates, rng: this.rng.state()};
   }
   static fromState(s) {
     const p = new PPO(s.obsSize, s.actSize, s.cfg);
     p.pi.p.set(s.pi); p.vf.p.set(s.vf); p.logStd.set(s.logStd);
     p.norm.mean.set(s.norm.mean); p.norm.var.set(s.norm.var); p.norm.count = s.norm.count;
+    if (s.norm.counts) p.norm.counts.set(s.norm.counts); else p.norm.counts.fill(s.norm.count);   // saved before counts per input
     for (const k of ['optPi', 'optV']) if (s[k]) { p[k].m.set(s[k].m); p[k].v.set(s[k].v); p[k].t = s[k].t; }
     p.updates = s.updates; p.rng = Rng.fromState(s.rng);
     return p;
