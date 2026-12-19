@@ -6,7 +6,7 @@ import {LineChart} from '/js/chart.js';
 import {TrackView, TrackFx} from '/js/render.js';
 import {loadCircuits, getTrack, defaultPool, trackName} from '/js/tracks.js';
 import {Race} from '/js/race.js';
-import {raceConfig, team} from '/js/config.js';
+import {drivingRace, team} from '/js/config.js';
 import {esc} from '/js/util.js';
 import {fmtLap} from '/js/rl/report.js';
 import {observe, OBS_SIZE, N_ACT, OBS_LABELS, PREVIEW, SIDE_PREVIEW, CORNER_WINDOWS} from '/js/brain.js';
@@ -194,8 +194,8 @@ const replay = {
       this.raceFrom = this.raceFrom === 'pole' ? 'last' : 'pole';
       const n = Math.min(pack.cars ?? 5, 1 + rivals.length), field = rivals.slice(0, n - 1);
       const order = this.raceFrom === 'pole' ? [null, ...field] : [...field, null];
-      const rrc = raceConfig({mode: 'laps', nLaps: 2, timeLimit: 300, collisions: true, dirtyAir: true, stewards: false, tyreWear: 0, fuelKg: 0,
-        pitstops: false, damageScale: a0.evalDamage ?? 1, stuckTimeout: env.stuckTimeout ?? 6});
+      const rrc = drivingRace({mode: 'laps', nLaps: 2, timeLimit: 300, stewards: false,
+        damageScale: a0.evalDamage ?? 1, stuckTimeout: env.stuckTimeout ?? 6});
       // car 0 is always the run's driver; the grid slot puts it on pole or last
       const cars = [null, ...field], slots = cars.map(d => order.indexOf(d));
       this.race = new Race(tr, n, n, rrc, {genes: cars.map(d => d ? d.genes : genes), seed: 1, grid: slots,

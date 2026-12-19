@@ -10,7 +10,7 @@
 // strategy yet.
 
 import {Race} from '../race.js';
-import {raceConfig} from '../config.js';
+import {drivingRace} from '../config.js';
 import {observe, OBS_SIZE, N_ACT} from '../brain.js';
 import {driverFrom} from './pack.js';
 import {greedyAction} from './ppo.js';
@@ -40,8 +40,7 @@ const TRACE_HZ = 1;                  // samples a second of each car's distance 
 const BIN = 10;                      // m: timing points along the race distance (intervals between cars)
 
 export function seasonRaceConfig(laps) {
-  return raceConfig({mode: 'laps', nLaps: laps, timeLimit: 0, collisions: true, dirtyAir: true, stewards: true,
-    tyreWear: 0, fuelKg: 0, pitstops: false, damageScale: 1, stuckTimeout: 6});
+  return drivingRace({mode: 'laps', nLaps: laps, timeLimit: 0, stewards: true, damageScale: 1, stuckTimeout: 6});
 }
 
 // One race between teams' drivers, step by step. Car i starts from grid slot i (spec.grid[i] is its team).
@@ -192,8 +191,8 @@ export function runRace(spec, getTrack) {
 // laps: [lap times], dist, stuck, retired}.
 export function qualify({team, driver, track, laps, base = false}, getTrack) {
   const tr = getTrack(track), d = driverFrom(driver);
-  const race = new Race(tr, 1, 1, raceConfig({mode: 'laps', nLaps: laps, timeLimit: 0, collisions: false, dirtyAir: false, stewards: false,
-    tyreWear: 0, fuelKg: 0, pitstops: false, damageScale: 1, stuckTimeout: 6}), {genes: [Float32Array.from(driver.genes)], seed: 1});
+  const race = new Race(tr, 1, 1, drivingRace({solo: true, mode: 'laps', nLaps: laps, timeLimit: 0, stewards: false,
+    damageScale: 1, stuckTimeout: 6}), {genes: [Float32Array.from(driver.genes)], seed: 1});
   const obs = new Float32Array(OBS_SIZE), a = new Float32Array(N_ACT), times = [];
   let seen = 0, tick = 0;
   while (!race.done) {

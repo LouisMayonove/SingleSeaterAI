@@ -6,7 +6,7 @@
 // few seconds) or crashes out, or is cut off at the time limit.
 
 import {Race} from '../race.js';
-import {raceConfig} from '../config.js';
+import {drivingRace} from '../config.js';
 import {OBS_SIZE, N_ACT, observe} from '../brain.js';
 import {N_GENES} from '../setup.js';
 import {speedProfile} from '../limits.js';
@@ -53,8 +53,8 @@ export class DriveEnv {
     this.genes = genes || new Float32Array(N_GENES).fill(0.5);
     this.obs = new Float32Array(OBS_SIZE);
     this.act = new Float32Array(N_ACT);
-    this.rc = raceConfig({mode: 'time', timeLimit: this.cfg.episodeTime, collisions: false, dirtyAir: false,
-      tyreWear: this.cfg.tyreWear, fuelKg: 0, pitstops: false, damageScale: this.cfg.damage, stuckTimeout: this.cfg.stuckTimeout});
+    this.rc = drivingRace({solo: true, mode: 'time', timeLimit: this.cfg.episodeTime, tyreWear: this.cfg.tyreWear,
+      damageScale: this.cfg.damage, stuckTimeout: this.cfg.stuckTimeout});
     this.episodes = 0;
     // every hard corner of the pool, so tracks with more of them get more of these starts
     const r = this.cfg.cornerRadius;

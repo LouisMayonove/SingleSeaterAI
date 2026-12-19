@@ -57,6 +57,11 @@ export function raceConfig(overrides = {}) {
   };
 }
 
+// The races the drivers run today: no tyre wear, fuel or pit stops (strategy is for later; raceConfig
+// keeps it). solo: one car alone on track, no collisions or dirty air (timed runs, qualifying, training).
+export const drivingRace = ({solo = false, ...overrides} = {}) => raceConfig({tyreWear: 0, fuelKg: 0, pitstops: false,
+  ...(solo ? {collisions: false, dirtyAir: false} : {}), ...overrides});
+
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 
 // Team t's name and colour (team numbers past the list wrap round).

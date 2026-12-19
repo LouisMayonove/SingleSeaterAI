@@ -10,7 +10,7 @@
 // set, replaces stuckCost for an episode that ends with the learner stopped (not retired).
 
 import {Race} from '../race.js';
-import {raceConfig} from '../config.js';
+import {drivingRace} from '../config.js';
 import {OBS_SIZE, N_ACT, observe} from '../brain.js';
 import {walls} from '../physics.js';
 import {speedProfile} from '../limits.js';
@@ -50,8 +50,8 @@ export class PackEnv {
     this.obsAll = new Float32Array(this.n * OBS_SIZE);
     this.obs = this.obsAll.subarray(0, OBS_SIZE);
     this.acts = new Float32Array(this.n * N_ACT);
-    this.rc = raceConfig({mode: 'time', timeLimit: this.cfg.episodeTime, collisions: true, dirtyAir: true, stewards: false,
-      tyreWear: this.cfg.tyreWear, fuelKg: 0, pitstops: false, damageScale: this.cfg.damage, stuckTimeout: this.cfg.stuckTimeout});
+    this.rc = drivingRace({mode: 'time', timeLimit: this.cfg.episodeTime, stewards: false, tyreWear: this.cfg.tyreWear,
+      damageScale: this.cfg.damage, stuckTimeout: this.cfg.stuckTimeout});
     this.episodes = 0;
     this.reset();
   }
@@ -132,8 +132,8 @@ export class PackEnv {
 // retires). drivers: [{ppo, genes}], in grid order. Returns per car {pos, finished, time, dist, laps,
 // retired, stuckOut, contact, atFault, wall}.
 export function raceRun(track, drivers, {laps = 2, timeCap = 300, stuckTimeout = 6, repeat = 2, damage = 1} = {}) {
-  const n = drivers.length, rc = raceConfig({mode: 'laps', nLaps: laps, timeLimit: timeCap, collisions: true, dirtyAir: true, stewards: false,
-    tyreWear: 0, fuelKg: 0, pitstops: false, damageScale: damage, stuckTimeout});
+  const n = drivers.length, rc = drivingRace({mode: 'laps', nLaps: laps, timeLimit: timeCap, stewards: false,
+    damageScale: damage, stuckTimeout});
   const names = drivers.map((_, i) => `car${i}`);
   const race = new Race(track, n, n, rc, {genes: drivers.map(d => d.genes), seed: 1, names});
   const obs = new Float32Array(n * OBS_SIZE), acts = new Float32Array(n * N_ACT);
