@@ -1,18 +1,34 @@
-# Status and hand-off (18 December 2026)
+# Status and hand-off (20 December 2026)
 
 Where the project stands: what has been built, what the experiments showed, and what to do next.
-The app's code is on `main`; experiment-only options and every result since 18 December are on the
-`experiments` branch (worktree `../SingleSeaterAI-experiments`), the imitation check on
-`imitation-check`. See [files.md](files.md) for the purpose
-of every file, [training.md](training.md) for how training works, [physics.md](physics.md) and
+The published app is `main`; the season system and everything since 19 December are on `ui-phase` (screens)
+and `experiments` (training, simulation, experiments), not yet merged into `main`. A code-simplification
+branch, `simplify`, holds refactors checked to give identical results. See [files.md](files.md) for the
+purpose of every file, [training.md](training.md) for how training works, [physics.md](physics.md) and
 [tracks.md](tracks.md) for the simulation.
 
-## State of play (18 December 2026)
+## State of play (20 December 2026)
 
-**In the app (`main`):** variable-width generated tracks with street run-off, the real circuits with
-OSM sides and TUM widths and corrected start lines, corner starts (0.4 of the episodes not on the start
-line, corners tighter than 15 m), wall cost 0.3, 32-32 networks. On `experiments` until merged: the
-learning settings found by the settings search (set c04, below).
+**Published (`main`, 18 December):** pre-season training in three phases (alone; damage from round 1,500;
+practice races from round 3,000), training settings the user can change, time estimates, skid marks and
+smoke.
+
+**Built since, not yet on `main`** (`ui-phase` and `experiments`, reviewed by the user in the local app):
+
+* **The season** (section "The season system" below): pre-season, then a calendar of race weekends
+  (practice, qualifying, two races), standings. Planned ahead and launched with one button; races are
+  computed in the background and hidden until watched or skipped, and replay exactly.
+* **Practice like a real session:** every car on track with the other nine, spread around the lap,
+  collisions on.
+* **Saved runs:** the app opens fresh; several runs are kept in the browser and picked from a list.
+* **Freezes:** a worker that stops answering is restarted (the user saw rounds freeze in Firefox in phase 3).
+* **Simplification** (`simplify`, not merged): one race-driving loop, one settings system, shared helpers;
+  every step checked bit-for-bit (training rounds, races, timed runs, season races, practice).
+
+**The main open problem:** drivers cannot race yet. The user's run (4,018 rounds, of which 18 in phase 3)
+scores 10-20% in the readiness test; in a 5-lap race all ten cars crash out in the first kilometre. Weekend
+practice does not fix it (measured). Racing has to come from a long pre-season phase 3, which is untested
+beyond 400 updates.
 
 **What the experiments established** (sections below):
 
@@ -39,8 +55,9 @@ learning settings found by the settings search (set c04, below).
 2. **The same few places decide the laps:** Monaco's Loews hairpin (1.22 km), Spa's Bus Stop (6.6 km)
    and La Source (0.27 km), Zandvoort at 0.36 and 0.77 km. Small errors there cost the whole lap, for
    the trained drivers and for the imitation copy alike.
-3. **Wall contact on narrow tracks** stays high (Baku and `gen:1008` laps: wall 110–230). Training has
-   no damage, so in a race with damage these drivers would retire.
+3. **Wall contact on narrow tracks** stays high (Baku and `gen:1008` laps: wall 110–230). Pre-season
+   phase 2 now adds damage and a higher wall cost, which cut wall contact to about a third in the user's
+   run, at the cost of many retirements (34-45% of timed runs) that recover only slowly.
 4. **The browser app matches:** run on the final code in Firefox (15 threads, 18 December), the
    10-team training did about 21 rounds a minute with no console errors; first lap at round 30, 8 of
    10 teams lapping Baku by round 63. So the app's teams reach 600 updates each after about 30
@@ -610,24 +627,43 @@ Since the batched learning update (18 December, bit-for-bit the same results), a
 instead of about 0.8 s alone, and a whole round (driving and learning) about 0.8 s instead of 1.0 s:
 runs are about 1.25 times faster. The update is now 57% of a round, physics and inputs 29%.
 
-## The season system (19 December 2026, `experiments` branch)
+## The season system (19-20 December 2026)
 
-The app becomes a championship season (plan agreed with the user and the UI session on 19 December):
-pre-season training (phases 1-3) until the user starts the season, which freezes each team's network as
-its base driver; then a calendar of weekends, each with practice on that circuit (training from the base
-driver, half the practice cars racing each other), qualifying (alone, best of 3 laps sets the grid; the base
-driver's lap shown for comparison), race 1, and race 2 from race 1's result with the top 8 reversed. Points
-25-18-15-12-10-8-6-4-2-1; classified with 90% of the race distance; ties by countback. 5-lap races, no
-pit stops or tyre wear, no fastest-lap point. Code: `rl/season.js`, `rl/weekend.js` (races: events, lap
-series, timing; the page replays a race exactly), `session.js` (runs the steps on the workers); screens by
-the UI session.
+Plan agreed with the user and the UI session on 19 December. Code: `rl/season.js` (the season), `rl/weekend.js`
+(qualifying, races, grids), `session.js` (runs the steps on the workers), `store.js` (saved runs); screens by
+the UI session (`tabs/season.js`, the Live tab).
 
-* **Readiness test** before starting a season: the drivers race each other 2 laps on 3 circuits; warn
-  below 60% finishing. The user's run of 18-19 December (4,018 rounds, phase 3 from round 4,000, so 18
-  rounds of practice races) scores 10-20%: in a 5-lap race at Monza all ten cars collided and retired
-  within the first kilometre. A long phase 3 comes before a season worth watching.
-* **What practice gains** (that run's drivers, 300 practice rounds each on Monza, Monaco, Spa, qualifying
-  every 25, three 2-lap races every 50; 1.9 s a round at 12 threads):
+* **Pre-season:** the training of before (phases 1-3, all tracks). It ends at a planned round (or when the
+  user ends it); then a readiness test runs and each team's network is frozen as its **base driver**.
+* **Weekends** on a calendar of the user's choice (presets: all real circuits, random):
+  * **Practice** (100 rounds, about 6 min): training on that circuit only, from the base driver, every
+    car on track with all nine others, spread anywhere around the lap, collisions on; reward still lap
+    progress minus wall hits and contact the car caused. Options: 4 rivals instead of 9 (1.7 times
+    faster), cars starting within 150 m of each other.
+  * **Qualifying:** alone, damage on, best of 3 laps sets the grid; the base driver's lap on the circuit is
+    shown for comparison.
+  * **Race 1** from that grid, **race 2** from race 1's result with the top 8 reversed. 5 laps, collisions,
+    dirty air, stewards' penalties, damage; no pit stops, tyre wear or fuel (the drivers do not choose a
+    strategy yet).
+* **Points** 25-18-15-12-10-8-6-4-2-1, no fastest-lap point. Classified with 90% of the race distance (a race
+  nobody gets near the end of gives no points); wins, podiums and ties (countback) count classified cars.
+* **Races** are deterministic: the worker computes the result (events: held overtakes, contacts, penalties,
+  retirements, fastest laps; lap-by-lap positions, gaps and lap times; a distance trace) and the page replays
+  the very same race (checked identical; a 3-lap race re-simulates in 0.7 s, so seeking is just
+  fast-forwarding). A season moved to another browser engine may replay slightly differently.
+* **One button:** the user plans the pre-season length and phases, the calendar and the format, then
+  launches; the season runs to the end on its own, results hidden until watched or skipped. Estimated time
+  shown (for the user's run: 1,000 more pre-season rounds and 10 weekends, about 1 h 40 min).
+* **Saved runs** (IndexedDB, per browser and per address): the app opens fresh; each run is saved after
+  every step under its own entry, listed with its progress; open, rename, delete, export, import.
+
+Measurements:
+
+* **Readiness test** (2-lap races of all ten drivers on 3 circuits, warning below 60% finishing): the user's
+  run of 18-19 December (4,018 rounds, phase 3 from round 4,000) scores 10-20%; in a 5-lap race at Monza
+  all ten cars collided and retired within the first kilometre.
+* **What practice gains** (that run's drivers, 300 rounds each on Monza, Monaco, Spa, with the earlier
+  practice: half the cars racing 4 rivals in a bunch; 1.9 s a round at 12 threads):
 
   | Circuit | Cars setting a lap | Mean best lap | 2-lap race finishes (of 30) |
   |---|---|---|---|
@@ -636,10 +672,11 @@ the UI session.
   | Spa | 5 → 7-9 (noisy) | no clear gain (about 130 s) | 0-3 |
 
   Practice makes drivers faster and more reliable on the circuit, mostly within 50-100 rounds; it does not
-  teach them to race (that is phase 3's job). Default set to 100 rounds. To measure again with drivers that
-  can race.
-* **Freezes in phase 3** (seen by the user in Firefox, cured by pause and play; not reproduced in 315
-  rounds in Node and Chromium): the worker pool now restarts a job whose thread stops answering.
+  teach them to race. Default 100 rounds. Not yet measured with the current practice (all cars spread
+  around the lap) or with drivers that can race.
+* **Freezes in phase 3** (seen in Firefox, cured by pause and play; not reproduced in 315 rounds in Node and
+  Chromium, cause unknown): the worker pool restarts a job whose thread stops answering for over 10 times the
+  slowest job (at least 60 s), and the session log says so. Tested with a frozen job: restarted, same result.
 
 ## Where the app is going (the user's plan, 18 December 2026)
 
@@ -659,33 +696,28 @@ How the finished app should work:
    * **Race 1** from that grid, and **race 2 with a reversed grid**.
 3. Points from both races make a championship over the calendar.
 
-What exists, and what is missing:
+What exists, and what is missing (20 December):
 
 | Part | Exists | Missing |
 |---|---|---|
-| Pre-season phase 1 | the app's training: 10 teams, own setups, all tracks; mirrored and reversed circuits in experiments | variations in the app's pool; when to move on to phase 2 |
-| Pre-season phase 2 | **in the app (18 December)**: from round 1,500 (`teamsConfig().preseason`), damage rises from none to a race's over 200 rounds and the wall cost with it from 0.3 to 1.0; timed runs use the round's damage; the round's phase and damage are in the history; tyre wear in the simulation, inputs for tyres and damage | tyre wear switched on, with longer episodes and horizon (stage 3 below); the Train tab showing the phase beyond its progress line |
-| Pre-season phase 3 | **in the app (18 December)**: from round 3,000 (`teamsConfig().preseason.racesFrom`) a quarter of each team's practice cars race 4 of the other teams' latest drivers (sent to its worker each round), grid or scattered starts, collisions, dirty air, damage; contact cost for the car's own fault, stopping cost 10, grass starts; race statistics per team in the history (`race`). Settings found in the phase-3 experiments | measured races in the app (the timed run stays alone); whether solo driving recovers over a long run (to measure); showing practice races in the Train tab |
-| Practice | PPO training on one track works (early Monza-only experiments); collisions in `race.js` | the same multi-car training as phase 3, on one track, from the base network; how many updates it needs and how much it gains (to measure) |
-| Qualifying | the timed run: alone, no noise, lap times | best of a few laps per team, grid order from it |
-| Races | `race.js`: grids in any order, collisions, dirty air, slipstream, stewards, classification, points (25-18-...-1) | drivers that have raced in pre-season phase 3 |
-| Reverse grid | grids in any order | the rule (reverse the qualifying order or race 1's result; all cars or the top few) |
-| Championship | points per race | standings over a calendar, the calendar itself, a UI for the weekend |
+| Pre-season phase 1 | the app's training: 10 teams, own setups, all tracks; mirrored and reversed circuits in experiments | variations in the app's pool |
+| Pre-season phase 2 | from round 1,500: damage and the wall cost ramp up over 200 rounds | tyre wear in training (needs longer episodes and horizon) |
+| Pre-season phase 3 | from round 3,000: a quarter of each team's practice cars race 4 of the other teams' latest drivers; race statistics per team | **drivers that can race**: untested beyond 400 updates of phase 3; the user's run has 18 rounds |
+| End of pre-season | planned round or by hand; readiness test (warns below 60% finishing); base drivers frozen | the warning level, to calibrate on a run that can race |
+| Practice | 100 rounds on the circuit from the base driver, all cars spread around the lap | its gain with drivers that can race, and with the new format (to measure) |
+| Qualifying, races, reverse grid, points, standings | built (`rl/season.js`, `rl/weekend.js`), with replays, events and timing | pit stops and strategy (later) |
+| Screens | Season hub, planning screen with one launch button, Live view of every session, race replays, saved runs | review by the user, then `main` |
 
-Open questions:
-
-* Does practice change the base network for good, or does each weekend start again from the base (so a
-  team does not forget the other tracks)? Starting from the base each weekend avoids forgetting.
-* Race length.
-* Is the reverse grid the reversed qualifying order or the reversed result of race 1?
+Decided on 19 December: 5-lap races; race 2 from race 1's result, top 8 reversed; practice from the base
+driver every weekend (no forgetting); 10 weekends by default; stop before qualifying and races unless
+launched with one button; no pit stops or tyre wear; no fastest-lap point; results hidden until seen;
+after the last weekend, a next season from these drivers or a fresh run; teams keep their names and colours.
 
 ## Planned stages of training
 
-Training has no stages yet: from the first round to the last, drivers practise alone on the same track
-pool with the same reward, damage and tyre wear off (`env.js`). Only the exploration noise and the input
-scaling change, through learning. The engine already simulates much more than training uses, and the
-driver already has inputs for it (tyres, damage, rivals, race), which are constant or empty today. The
-stages follow from what is switched off:
+Training now has the pre-season phases (stages 1, 2 and 4 below are in the app; stage 3, tyres, and
+stage 5, races with pit stops and strategy, are not). The engine simulates more than training uses, and the
+driver already has inputs for it (tyres, race), which are constant or empty in training today:
 
 | Stage | Switched on | What the driver has to learn | Before it can start |
 |---|---|---|---|
@@ -707,42 +739,34 @@ To decide for each stage:
 
 ## Next steps
 
-In order of priority:
+In order of priority (20 December):
 
-1. **Make results trustworthy before tuning more.** Compare variants with more seeds (8–10) or longer
-   runs (1,500 updates), on a fixed set of timed tracks including held-out circuits. Otherwise most
-   differences we measure are seed noise.
-2. **Seeds that lock in a bad habit.** The biggest effect everywhere. More exploration (the c04
-   settings: a higher floor on the exploration noise and a small entropy bonus) narrowed it but one
-   seed in four still never laps Monaco. Next idea to test: practice starts
-   aimed at the places where that driver itself stops (from its timed runs), so each driver practises
-   its own failure points instead of a fixed list of corners.
-3. **Sliding and near-wall starts.** Practice starts never begin sliding, rotating, above the speed
-   limit or near a wall, so recovering from a mistake is only learned from the driver's own mistakes.
-   Laps are decided by small errors in a few places (imitation check), so recovery practice may help.
-4. **Decide on the track pool for the app:** adding mirrored and reversed circuits costs nothing and
-   made Monaco more even, but the overall gain is not proven. Worth including in the 8–10-seed
-   comparison of point 1.
-5. **Wall contact and damage**: before racing, drivers must finish without hitting walls; switch
-   damage on gradually during training once laps are reliable (stage 2 of the plan above).
-6. **Curriculum by track difficulty** (one track first, then harder ones, keeping the earlier ones in
-   practice): proposed, not built.
-7. Smaller items, unchanged: steering sawing on straights, track limits (running wide on tarmac
-   run-off on purpose), rivals picked by distance along the track before racing with traffic,
-   asymmetric track edges (the OSM sides give asymmetric walls, but the track edges are still
-   symmetric about the centreline).
-8. **The pre-season and the race weekend** (see "Where the app is going"): phases 2 and 3 of the
-   pre-season are stages 2-4 below. The main new piece is training several cars at once (practice
-   races, and weekend practice with collisions on). Early measure: what a short practice on one track
-   gains from a base network (lap time, reliability, updates needed).
-9. **Network architecture per team in the app** (asked for by the user): choose each team's number of
-   hidden layers and the size of each layer independently, so teams with different networks train side
-   by side. Most of the code already allows it: `MLP` takes any list of layer sizes, `PPO.state()` saves
-   the sizes with the network (`cfg.hidden`) and the Brain tab draws whatever sizes it is given. Missing:
-   a per-team `hidden` in `TeamTrainer` (today every team gets `cfg.ppo` from `teamsConfig()`), the
-   controls to set it (frontend: Train tab, before a run starts; changing it mid-run means a fresh
-   network for that team), and a check that saved runs restore each team's own sizes. Note from the
-   experiments: 64-64 learned worse than 32-32 at twice the cost, so 32-32 stays the default; the
-   settings found by the search (`tune.mjs`) were tuned for 32-32 and may need retuning for other sizes.
-10. **Later:** stages 3–5 of the plan above (tyres, traffic, races and a league), a settings panel in
-   the app.
+1. **Drivers that can race: a long pre-season phase 3.** The season is only worth watching once cars finish
+   races. Train the user's run (or a fresh one, planned to round 5,000 or more) for 1,000+ rounds of phase 3
+   and measure: readiness (share of cars finishing 2-lap races), contact per car, and whether solo driving
+   (timed runs) recovers. The phase-3 experiments stopped at 400 updates with solo driving still worse.
+2. **If readiness stays low:** improve phase 3 in experiments (`ppo-drive.mjs` with the `pack` option): more
+   of the practice in races, all nine rivals instead of four, rivals spread around the lap (as weekend
+   practice now does), the stop and contact costs, a standing-start share; and a curriculum from fewer cars
+   to more.
+3. **Measure weekend practice again** with drivers that can race and with the current format (all cars,
+   spread around the lap): lap-time gain, race finishes, rounds needed; set `practiceRounds` and the traffic
+   default from it. Calibrate the readiness warning (60% is a first guess).
+4. **Publish:** after the user's review, merge `simplify` into `ui-phase` (checked identical), then
+   `ui-phase` into `main`. Saved runs live per address and browser: runs made on the local server do not
+   appear in the published app (export and import).
+5. **Remaining simplification:** overlap saving with the next step's jobs (item 11 of the simplification
+   plan, after the saved-runs change); whether to drop loading of save formats older than the user's run
+   (the user's decision).
+6. **Tyres, then pit stops and strategy** (stages 3 and 5 below): tyre wear in training needs longer
+   episodes and a longer horizon; then races with pit stops, with the strategy chosen by the team.
+7. **Track pool:** mirrored and reversed circuits in the app's pre-season (as good overall in experiments,
+   more even at Monaco).
+8. **Network architecture per team** (asked for by the user): each team's number and size of hidden layers;
+   `MLP`, `PPO.state()` and the Brain tab already allow it; missing a per-team `hidden` in `TeamTrainer`, the
+   controls, and a check that saved runs restore each team's sizes. 32-32 stays the default (64-64 was worse).
+9. **Robustness of training**, from before (results below): seeds that lock into a bad habit (practice
+   starts at each driver's own failure points; recovery starts sliding or near a wall); compare variants
+   with 8-10 seeds; curriculum by track difficulty.
+10. **Smaller items:** steering sawing on straights; track limits (running wide on tarmac run-off on
+    purpose); asymmetric track edges; the cause of the Firefox freezes (watch the session log for restarts).
