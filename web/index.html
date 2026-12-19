@@ -291,7 +291,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
    <div class="race-lower">
      <section class="panel" aria-labelledby="rpRcTitle">
        <div class="panel-head"><h2 id="rpRcTitle">Race control</h2><span class="label">Latest first · tap a message to see that moment</span></div>
-       <ul class="rc-list rp-feed"></ul>
+       <ul class="feed rc-list rp-feed"></ul>
      </section>
      <section class="panel rp-result" aria-labelledby="rpResTitle" hidden>
        <div class="panel-head"><h2 id="rpResTitle">Result</h2><a class="btn btn-sm rp-next" href="#season">Back to the season</a></div>
@@ -449,7 +449,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
         </div>
         <p class="copy-note" id="copyNote" hidden></p>
         <textarea id="diagText" class="diag" readonly hidden aria-label="Diagnostics text"></textarea>
-        <ul id="log"></ul>
+        <ul id="log" class="feed"></ul>
       </div>
       <div id="lapChart"></div>
     </div>
