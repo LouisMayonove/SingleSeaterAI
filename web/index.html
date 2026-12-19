@@ -390,7 +390,6 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
           <button class="btn" id="nextShow" title="Run the timed run again from the start">Restart</button>
         </div>
       </div>
-      <div class="milestone" id="milestone" role="status" hidden><span class="label ms-kind"></span><b class="ms-text"></b><a class="btn btn-sm ms-link" hidden></a></div>
       <div class="stage-empty" id="stageEmpty" hidden><b id="seTitle"></b><p id="seText"></p></div>
       <div class="driver" id="driverView" hidden>
         <div class="driver-bar"><span class="label brain-title"></span><span class="label brain-net"></span><div class="seg" role="group" aria-label="How far ahead to show"><button data-range="110" aria-pressed="false">Near</button><button data-range="300" aria-pressed="true">All sensors</button></div></div>
@@ -445,6 +444,10 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <p class="bp-say"></p>
       <a class="bp-compare" href="#teams">Compare every team in the same situations ›</a>
     </aside>
+    <section class="panel moments" aria-labelledby="momTitle">
+      <div class="panel-head"><h2 id="momTitle">Moments</h2><span class="label">Click one to watch it</span></div>
+      <ul class="feed mom-list" id="moments" aria-live="polite"></ul>
+    </section>
     <div class="tower card collapsed">
       <div class="tower-head"><h2>Timed run</h2><span class="num" id="towerClock"></span></div>
       <table class="standings">

@@ -18,8 +18,10 @@ reference: `web/css/app.css` and `web/index.html`. When this file and the app di
   settings, export and import, Stop before). Without it, the start button plans and starts a season.
 * **Live:** the track and the brain panel (`tabs/brainpanel.js`) side by side, the timing tower under the
   brain; the story stepper (Pre-season testing, Race weekends, Champion) in the status strip; a strip under
-  the view with the pre-season's plan or the championship's top five; milestones (first lap, every team
-  lapping, track records, the season's moments) as one banner at a time on the track; the count of cars
+  the view with the pre-season's plan or the championship's top five; a Moments feed beside the track (first
+  lap, every team lapping, track records, the season's moments), never on top of it: Watch replays a training
+  moment's own timed run (the drivers of that round, kept in memory) following its team, and a season
+  moment opens its race replay or page; the count of cars
   driving, finished and crashed or stopped under the clock.
 * **Teams:** personalities discovered from the networks (`tabs/probe.js`), never written by hand; a team that
   has not lapped is "still learning to drive".

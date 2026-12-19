@@ -18,6 +18,7 @@ import {LineChart} from './chart.js';
 import {Race} from './race.js';
 import {team} from './config.js';
 import {timedRunConfig, DrivenRace} from './rl/rollout.js';
+import {driverState, driverFrom} from './rl/pack.js';
 import {esc} from './util.js';
 import {SERIES} from './tabs/colors.js';
 import * as tracksTab from './tabs/tracks.js';
@@ -128,7 +129,7 @@ const fmtWhen = t => new Date(t).toLocaleString(undefined, {day: 'numeric', mont
 function openRun(se, id, text) {
   setSeason(se); ids.set(se, id);
   session.length = 0; log(text);
-  msSeen.clear(); msLapped = -1; msQueue.length = 0; traitCache = null; trainingMilestones(true);
+  momSeen.clear(); momLapped = -1; moments.length = 0; snaps.length = 0; traitCache = null; trainingMoments(true); renderMoments();
   refreshStats(); updateControls(); newShow(); tabs.season?.refresh();
 }
 
@@ -214,21 +215,21 @@ function setSeason(se) {
       const was = trainer;
       trainer = season.practice ?? season.pre;
       if (kind === 'practice' && !season.practice) log(`Practice at ${trackName(season.weekend.track)} done after ${season.weekend.practice.rounds} rounds. Qualifying is next.`);
-      if (kind === 'readiness' && season.readiness && season.stage === 'season') milestone('The season begins', `Pre-season over: ${season.cfg.calendar.length} race weekends, starting at ${trackName(season.cfg.calendar[0])}.`, '#season', 'Calendar');
+      if (kind === 'readiness' && season.readiness && season.stage === 'season') moment({kind: 'The season begins', cls: 'season', text: `${season.cfg.calendar.length} race weekends, starting at ${trackName(season.cfg.calendar[0])}.`, href: '#season'});
       if (kind === 'readiness' && season.readiness) log(`Pre-season over after round ${season.pre.round.toLocaleString()}. Race readiness: ${Math.round(100 * season.readiness.finishShare)}% of cars finished the test races${season.readiness.warn ? ' (low: most races may end in crashes)' : ''}. The drivers are frozen; the season starts.`, season.readiness.warn ? 'error' : 'session');
       if (kind === 'qualifying') {
         log(`Qualifying at ${trackName(season.weekend.track)}: pole for ${teamName(season.weekend.race1.grid[0])}.`);
-        milestone('Pole position', `${teamName(season.weekend.race1.grid[0])} starts first at ${trackName(season.weekend.track)}.`);
+        moment({kind: 'Pole position', cls: 'season', text: `${teamName(season.weekend.race1.grid[0])} starts first at ${trackName(season.weekend.track)}.`, href: `#season/w${season.weekend.index + 1}`});
       }
       if (kind === 'race') {
         const w = season.weekend, which = w.race2?.result && w.session === 'done' ? 'race2' : 'race1';
         log(`Race ${which === 'race1' ? 1 : 2} at ${trackName(w.track)} is ready to watch.`);
-        milestone('Race ready', `Race ${which === 'race1' ? 1 : 2} at ${trackName(w.track)} is ready to watch.`, `#race/${w.index + 1}/${which === 'race1' ? 1 : 2}`, 'Watch');
-        if (season.stage === 'finished') milestone('Season over', `Season ${season.number} is decided. Watch the races to find out who is champion.`, '#season', 'Championship');
+        moment({kind: 'Race ready', cls: 'season', text: `Race ${which === 'race1' ? 1 : 2} at ${trackName(w.track)}.`, href: `#race/${w.index + 1}/${which === 'race1' ? 1 : 2}`});
+        if (season.stage === 'finished') moment({kind: 'Season over', cls: 'season', text: `Season ${season.number} is decided. Watch the races to find out who is champion.`, href: '#season'});
         if ((season.ui.stopBefore || 'races') !== 'nothing') location.hash = `#race/${w.index + 1}/${which === 'race1' ? 1 : 2}`;
       }
-      if (was !== trainer) { newShow(); trainingMilestones(true); }
-      else trainingMilestones();
+      if (was !== trainer) { newShow(); momSeen.clear(); momLapped = -1; trainingMoments(true); }
+      else trainingMoments();
       refreshStats();
       tabs.season?.refresh(); tabs.teams?.refresh();
     },
@@ -241,36 +242,64 @@ function ensurePool() {
   runner.pool = pool;
 }
 
-// ---------------------------------------------------------------- milestones
-// Shown on the track when they happen (docs/ux.md): a team's first lap, every team lapping, a track
-// record, and the season's moments (from onStep). Short and factual, one at a time.
-const msQueue = [], msSeen = new Set();
-let msTimer = 0, msLapped = -1;
-function milestone(kind, text, href = '', link = '') {
-  msQueue.push({kind, text, href, link});
-  if (msQueue.length > 4) msQueue.splice(0, msQueue.length - 4);       // a burst: only the latest few
-  if (!msTimer) nextMilestone();
+// ---------------------------------------------------------------- moments
+// The feed beside the track (docs/ux.md): a team's first lap, every team lapping, a track record, and the
+// season's moments (from onStep), latest first. A training moment keeps every team's driver as it drove that
+// round's timed run (driverState, about 19 KB each, in memory only), so Watch replays exactly that run,
+// following the team. Season moments link to their page (a race replay, the calendar).
+const moments = [], momSeen = new Set(), snaps = [];
+let momLapped = -1;
+const MAX_MOMENTS = 40, MAX_SNAPS = 25;
+// every team's driver now: the drivers of the latest timed run (round trainer.round)
+function snapshot() {
+  const last = snaps.at(-1);
+  if (last?.of === trainer && last.round === trainer.round) return last;
+  const r = Math.max(0, trainer.round - 1), cfg = trainer.cfg;
+  const snap = {of: trainer, round: trainer.round, key: trainer.trackFor(r), damage: trainer.phase(r).damage,
+    laps: cfg.evalLaps, cap: cfg.evalCap, stuck: cfg.env.stuckTimeout, repeat: cfg.env.repeat || 1,
+    teams: trainer.teams.map(t => t.id), genes: trainer.teams.map(t => Float32Array.from(t.genes)), drivers: trainer.teams.map(t => driverState(t.ppo))};
+  snaps.push(snap);
+  if (snaps.length > MAX_SNAPS) { const old = snaps.shift(); for (const m of moments) if (m.snap === old) m.snap = null; }
+  return snap;
 }
-function nextMilestone() {
-  const m = msQueue.shift(), el = ui.milestone;
-  if (!m) { el.hidden = true; msTimer = 0; return; }
-  el.querySelector('.ms-kind').textContent = m.kind;
-  el.querySelector('.ms-text').textContent = m.text;
-  const a = el.querySelector('.ms-link'); a.hidden = !m.href; a.href = m.href || '#'; a.textContent = m.link;
-  el.hidden = false; el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
-  msTimer = setTimeout(nextMilestone, 6500);
+// kind: the tag; cls: its colour (good, record, season); round: shown beside it; team: the car to follow
+function moment({kind, text, cls = 'good', round = null, snap = null, team = -1, href = '', fresh = true}) {
+  moments.unshift({kind, text, cls, round, snap, team, href, fresh, at: Date.now()});
+  if (moments.length > MAX_MOMENTS) moments.length = MAX_MOMENTS;
+  renderMoments();
 }
-// the run's own milestones, from its history; prime: note them without showing (a run just opened)
-function trainingMilestones(prime = false) {
-  const n = trainer.teams.length, lapped = trainer.teams.filter(t => t.firstLap).length;
-  for (const e of timeline(trainer, trackName)) {
-    const key = `${e.gen}|${e.text}`;
-    if (msSeen.has(key)) continue;
-    msSeen.add(key);
-    if (!prime) milestone(e.cls === 'good' ? 'First lap' : 'Track record', e.text);
+function renderMoments() {
+  ui.moments.innerHTML = moments.length ? moments.map((m, k) => {
+    const act = m.snap ? `<button class="btn btn-sm" data-mom="${k}">Watch</button>` : m.href ? `<a class="btn btn-sm" href="${esc(m.href)}">${m.cls === 'season' && !m.href.startsWith('#race') ? 'Open' : 'Watch'}</a>` : '';
+    return `<li class="mom ${m.cls}${m.fresh ? ' new' : ''}${m.snap ? ' watchable' : ''}"${m.snap ? ` data-mom="${k}"` : ''}>
+      <span class="g">${m.round != null ? `Round ${m.round.toLocaleString()}` : ''}</span><span class="t"><b>${esc(m.kind)}</b>${esc(m.text)}</span>${act}</li>`;
+  }).join('') : '<li class="empty">First laps, records and the season\'s big moments appear here as they happen. Click one to watch it.</li>';
+  for (const m of moments) m.fresh = false;
+}
+function watchMoment(m) {
+  location.hash = '#train';
+  newShow(m.snap);
+  const i = m.snap.teams.indexOf(m.team);
+  setCamera(show.cam === 'driver' ? 'driver' : i >= 0 ? 'follow' : 'fit', i);
+}
+// the run's own moments, from its history. prime: a run just opened: list what happened, without a replay
+// (except the latest round's, whose drivers are the current ones)
+function trainingMoments(prime = false) {
+  const n = trainer.teams.length, lapped = trainer.teams.filter(t => t.firstLap).length, found = [];
+  for (const t of trainer.teams) if (t.firstLap) found.push({round: t.firstLap.round + 1, team: t.id, kind: 'First lap', cls: 'good',
+    text: `${teamName(t.id)} gets round ${trackName(t.firstLap.track)} in ${fmtLap(t.firstLap.lap)}.`});
+  for (const e of records(trainer).events) found.push({round: e.round + 1, team: trainer.teams[e.team]?.id ?? e.team, kind: 'Track record', cls: 'record',
+    text: `${teamName(trainer.teams[e.team]?.id ?? e.team)}, ${trackName(e.track)}: ${fmtLap(e.lap)}${e.prev ? ` (was ${fmtLap(e.prev.lap)})` : ''}.`});
+  found.sort((a, b) => a.round - b.round);
+  for (const f of found) {
+    const key = `${f.round}|${f.kind}|${f.text}`;
+    if (momSeen.has(key)) continue;
+    momSeen.add(key);
+    const live = f.round === trainer.round;                  // driven by the current drivers
+    moment({...f, snap: live ? snapshot() : null, fresh: !prime});
   }
-  if (!prime && msLapped >= 0 && lapped === n && msLapped < n) milestone('Every team laps', `All ${n} drivers can now get round a lap. Next for them: lap faster, survive damage, then race.`);
-  msLapped = lapped;
+  if (!prime && momLapped >= 0 && lapped === n && momLapped < n) moment({kind: 'Every team laps', text: `All ${n} drivers can now get round a lap.`, round: trainer.round, snap: snapshot()});
+  momLapped = lapped;
 }
 // "Weekend 2 · Spa · Race 1": the season's label with the circuit
 function seasonLabel(info) {
@@ -606,20 +635,25 @@ const ctx = {get trainer() { return trainer; }, get season() { return season; },
   },
 };
 
-function newShow() {
-  const n = trainer.teams.length, key = trainer.trackFor(Math.max(0, trainer.round - 1)), tr = getTrack(key), cfg = trainer.cfg;
-  const ph = trainer.phase(Math.max(0, trainer.round - 1));          // the timed run had that round's damage
-  const rc = timedRunConfig({laps: cfg.evalLaps, timeCap: cfg.evalCap, damage: ph.damage, stuckTimeout: cfg.env.stuckTimeout});
-  const race = new Race(tr, n, 1, rc, {genes: trainer.teams.map(t => t.genes), seed: 1, names: trainer.teams.map(t => teamName(t.id)), timing: true});
+// The live view: the latest timed run, or `rep`, a moment's snapshot (a past round's drivers), replayed once
+// and then back to the latest.
+function newShow(rep = null) {
+  const cfg = trainer.cfg, r = Math.max(0, trainer.round - 1);
+  const s = rep ?? {round: trainer.round, key: trainer.trackFor(r), damage: trainer.phase(r).damage, laps: cfg.evalLaps, cap: cfg.evalCap,   // the timed run had that round's damage
+    stuck: cfg.env.stuckTimeout, repeat: cfg.env.repeat || 1, teams: trainer.teams.map(t => t.id), genes: trainer.teams.map(t => t.genes)};
+  const tr = getTrack(s.key), n = s.teams.length;
+  const rc = timedRunConfig({laps: s.laps, timeCap: s.cap, damage: s.damage, stuckTimeout: s.stuck});
+  const race = new Race(tr, n, 1, rc, {genes: s.genes, seed: 1, names: s.teams.map(teamName), timing: true});
   // drivers decide every `repeat` control steps, as in training; the driver's view reads ppos, obs and repeat
-  const drive = new DrivenRace(race, trainer.teams.map(t => t.ppo), cfg.env.repeat || 1);
-  Object.assign(show, {of: trainer, race, drive, key, round: trainer.round, teams: trainer.teams.map(t => t.id), ppos: drive.drivers,
+  const drive = new DrivenRace(race, rep ? rep.drivers.map(driverFrom) : trainer.teams.map(t => t.ppo), s.repeat);
+  Object.assign(show, {of: trainer, replay: !!rep, race, drive, key: s.key, round: s.round, teams: s.teams, ppos: drive.drivers,
     obs: drive.obs, repeat: drive.repeat, prev: null, acc: 0, doneAt: 0});
   ui.view.setTrack(tr); show.fx.clear();
-  ui.showTitle.textContent = trackName(key);
-  ui.showSub.textContent = trainer.round === 0 ? 'Untrained drivers, one per team · alone on track, no exploration noise'
-    : `Round ${trainer.round}'s timed run · ${cfg.evalLaps} laps from the start line, alone, no noise${ph.damage ? ` · damage ${Math.round(100 * ph.damage)}%` : ''}`;
-  ui.towerFoot.textContent = `Click a car or a row to follow it. Drag and scroll the map to look around. A car with no progress for ${cfg.env.stuckTimeout} s is stopped: the distance it reached is its score.`;
+  ui.showTitle.textContent = (rep ? 'Replay · ' : '') + trackName(s.key);
+  ui.showSub.textContent = s.round === 0 ? 'Untrained drivers, one per team · alone on track, no exploration noise'
+    : `Round ${s.round}'s timed run · ${s.laps} laps from the start line, alone, no noise${s.damage ? ` · damage ${Math.round(100 * s.damage)}%` : ''}${rep ? ' · then back to the latest' : ''}`;
+  ui.nextShow.textContent = rep ? 'Back to latest' : 'Restart';
+  ui.towerFoot.textContent = `Click a car or a row to follow it. Drag and scroll the map to look around. A car with no progress for ${s.stuck} s is stopped: the distance it reached is its score.`;
 }
 
 function stepShow() {
@@ -755,7 +789,7 @@ async function boot() {
     'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'exportName', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'towerClock',
     'towerFoot', 'showTitle', 'showSub', 'carCard', 'ccPos', 'ccTeam', 'ccName', 'ccState', 'ccSpeed', 'ccBrain', 'details', 'detailsBtn', 'detailsPhone', 'runBtn', 'runMenu',
     'infoBtn', 'infoPop', 'runsBtn', 'runsSub', 'runsDlg', 'runsList', 'runDel', 'rdText', 'newRun', 'nrTracks', 'nrText', 'phases', 'stageEmpty', 'seTitle', 'seText', 'expect', 'driverView', 'settingsBtn', 'settingsSub', 'settingsDlg', 'nrTeams', 'nrKeep', 'nrKeepRow', 'nrKeepText', 'pace',
-    'story', 'seasonStrip', 'milestone', 'stageCount', 'expertToggle']) ui[id] = $(id);
+    'story', 'seasonStrip', 'moments', 'stageCount', 'expertToggle', 'nextShow']) ui[id] = $(id);
   ui.live = document.querySelector('#tab-train .live');
   circuits = await loadCircuits('tracks/');
   $('attribution').textContent = circuits.attribution;
@@ -892,7 +926,9 @@ async function boot() {
   for (const b of document.querySelectorAll('[data-cam]')) b.onclick = () => setCamera(b.dataset.cam);
   $('zoomIn').onclick = () => zoomBy(1.5);
   $('zoomOut').onclick = () => zoomBy(1 / 1.5);
-  $('nextShow').onclick = () => newShow();
+  ui.nextShow.onclick = () => newShow();
+  renderMoments();
+  ui.moments.onclick = e => { const el = e.target.closest('[data-mom]'); const m = el && moments[+el.dataset.mom]; if (m?.snap) watchMoment(m); };
   ui.board.onclick = e => { const tr = e.target.closest('tr'); if (tr) setCamera(show.cam === 'driver' ? 'driver' : 'follow', +tr.dataset.i); };
   ui.ccBrain.onclick = () => setCamera('driver');
   $('showAll').onclick = () => {
