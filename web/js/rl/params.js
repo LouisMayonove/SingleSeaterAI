@@ -97,6 +97,34 @@ export const TRAINING_PARAMS = [
     say: 'Share of practice starts away from the line that begin on the run-off beside the track, to learn to rejoin (only where there is room).'},
 ];
 
+// The season's weekend settings (Season.setParams), described the same way; paths into the season's settings
+// (WEEKEND_DEFAULTS in weekend.js). Kept apart from TRAINING_PARAMS, which describes a TeamTrainer's settings.
+// The calendar, the planned end of the pre-season and the readiness circuits are lists or rounds: plan() sets them.
+export const WEEKEND_GROUPS = [
+  {id: 'weekend', name: 'Race weekends', say: 'How each weekend is run: practice on the circuit, qualifying, then two races.'},
+  {id: 'readiness', name: 'Race readiness', say: 'The test races before a season starts.'},
+];
+export const WEEKEND_PARAMS = [
+  {path: 'practiceRounds', group: 'weekend', label: 'Practice rounds', kind: 'int', min: 1, max: 2000, step: 25,
+    say: 'Training rounds of practice on the weekend\'s circuit, from the frozen drivers.'},
+  {path: 'practiceCars', group: 'weekend', label: 'Cars in each practice session', kind: 'int', min: 2, max: 10, step: 1,
+    say: 'The team\'s practice car and up to this many minus one of the other teams\' drivers (5: four rivals; 10: all nine).'},
+  {path: 'practiceRaceShare', group: 'weekend', label: 'Practice cars among the others', kind: 'share', min: 0, max: 1, step: 0.05,
+    say: 'Share of practice cars that drive among the other teams\' drivers; the rest drive alone.'},
+  {path: 'practiceGridShare', group: 'weekend', label: 'Standing starts in practice', kind: 'share', min: 0, max: 1, step: 0.05,
+    say: 'Share of practice episodes from a standing start on the grid; the rest start scattered and moving.'},
+  {path: 'practiceSpread', group: 'weekend', label: 'Practice scatter distance', kind: 'number', min: 30, max: 1e9, step: 10, unit: 'm',
+    say: 'The others start within this distance of the car; 1,000 m or more means anywhere on the lap.'},
+  {path: 'qualiLaps', group: 'weekend', label: 'Qualifying laps', kind: 'int', min: 1, max: 5, step: 1,
+    say: 'Each car alone, from a standing start; its best lap sets the grid.'},
+  {path: 'raceLaps', group: 'weekend', label: 'Race laps', kind: 'int', min: 1, max: 20, step: 1, say: 'Laps of each of the two races.'},
+  {path: 'reverseTop', group: 'weekend', label: 'Reversed places for race 2', kind: 'int', min: 0, max: 10, step: 1,
+    say: 'Race 2 starts from race 1\'s result with this many leading places reversed.'},
+  {path: 'readyLaps', group: 'readiness', label: 'Laps', kind: 'int', min: 1, max: 5, step: 1, say: 'Laps of each test race.'},
+  {path: 'readyWarn', group: 'readiness', label: 'Warn below', kind: 'share', min: 0, max: 1, step: 0.05,
+    say: 'A warning when fewer cars than this finish the test races.'},
+];
+
 export function getParam(cfg, path) {
   return path.split('.').reduce((o, k) => o?.[k], cfg);
 }
@@ -104,13 +132,25 @@ export function setParam(cfg, path, value) {
   const ks = path.split('.'), last = ks.pop();
   ks.reduce((o, k) => o[k] ??= {}, cfg)[last] = value;
 }
+// {path: value} changes to cfg, each checked against its description in `params` (TRAINING_PARAMS or
+// WEEKEND_PARAMS); settings that are `fixed` only with fixed: true (a new run). Returns the changes made, as
+// records {...stamp, path, from, to} (stamp: when they apply, {round} or {weekend}).
+export function changeParams(cfg, params, changes, stamp, {fixed = false} = {}) {
+  const made = [];
+  for (const [path, value] of Object.entries(changes)) {
+    const P = params.find(q => q.path === path);
+    if (!P) throw new Error(`unknown setting ${path}`);
+    if (P.fixed && !fixed) throw new Error(`${P.label} is set when starting a new run`);
+    const v = checkParam(P, value), from = getParam(cfg, path);
+    if (v === from) continue;
+    setParam(cfg, path, v);
+    made.push({...stamp, path, from, to: v});
+  }
+  return made;
+}
 // Settings for a new run: teamsConfig() with {path: value} changes, each checked. Returns the config.
 export function applyParams(cfg, changes) {
-  for (const [path, value] of Object.entries(changes)) {
-    const P = TRAINING_PARAMS.find(q => q.path === path);
-    if (!P) throw new Error(`unknown setting ${path}`);
-    setParam(cfg, path, checkParam(P, value));
-  }
+  changeParams(cfg, TRAINING_PARAMS, changes, {}, {fixed: true});
   return cfg;
 }
 // A value as the setting accepts it: a boolean, or a finite number within its limits (whole for 'int').

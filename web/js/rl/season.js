@@ -14,6 +14,7 @@ import {TeamTrainer, timeEstimate, RACE_ROUND_COST} from './teams.js';
 import {driverState} from './pack.js';
 import {WEEKEND_DEFAULTS, gridFrom, reverseGrid} from './weekend.js';
 import {Rng} from '../rng.js';
+import {WEEKEND_PARAMS, changeParams} from './params.js';
 
 export const SESSIONS = ['practice', 'qualifying', 'race1', 'race2'];
 export const SESSION_NAMES = {practice: 'Practice', qualifying: 'Qualifying', race1: 'Race 1', race2: 'Race 2'};
@@ -93,24 +94,25 @@ export class Season {
   endPreseason(calendar = this.cfg.calendar, settings = {}) {
     if (this.stage !== 'preseason') throw new Error('the pre-season is already over');
     if (!calendar?.length) throw new Error('a season needs at least one weekend');
-    this.setWeekendParams(settings);
+    this.setParams(settings);
     this.cfg.calendar = calendar.slice();
     this.base = {round: this.pre.round, drivers: driversOf(this.pre)};
     this.stage = 'season';
   }
 
-  // Weekend settings: apply from the next weekend that has not started; recorded like training settings.
-  setWeekendParams(changes) {
-    const made = [];
-    for (const [k, v] of Object.entries(changes)) {
-      if (!(k in WEEKEND_DEFAULTS) && k !== 'calendar' && k !== 'preseasonRounds') throw new Error(`unknown season setting ${k}`);
-      const from = this.cfg[k];
-      if (JSON.stringify(from) === JSON.stringify(v)) continue;
-      this.cfg[k] = Array.isArray(v) ? v.slice() : v;
-      made.push({weekend: this.weekends.length, key: k, from, to: v});
-    }
+  // Weekend settings ({path: value}, as described in WEEKEND_PARAMS, params.js), checked like the training
+  // settings; they apply from the next weekend that has not started. Recorded as {weekend, path, from, to}.
+  setParams(changes) {
+    const made = changeParams(this.cfg, WEEKEND_PARAMS, changes, {weekend: this.weekends.length});
     this.changes.push(...made);
     return made;
+  }
+  // The plan's lists and rounds (calendar, preseasonRounds, readyTracks): not settings with limits, recorded the same way.
+  setPlan(path, v) {
+    const from = this.cfg[path];
+    if (JSON.stringify(from) === JSON.stringify(v)) return;
+    this.cfg[path] = Array.isArray(v) ? v.slice() : v;
+    this.changes.push({weekend: this.weekends.length, path, from, to: v});
   }
 
   // Plan the whole season ahead, to run it with one button: the pre-season ends at round preseasonRounds
@@ -118,11 +120,12 @@ export class Season {
   // with `calendar` and the weekend settings. Can be changed until the pre-season ends; preseasonRounds
   // null takes the plan back (the user ends the pre-season). Settings of the pre-season itself (its phases)
   // are the training settings (TeamTrainer.setParams on season.pre).
-  plan({calendar, preseasonRounds, ...settings} = {}) {
+  plan({calendar, preseasonRounds, readyTracks, ...settings} = {}) {
     if (this.stage !== 'preseason') throw new Error('the pre-season is already over');
-    if (calendar !== undefined) this.setWeekendParams({calendar});
-    if (preseasonRounds !== undefined) this.setWeekendParams({preseasonRounds: preseasonRounds === null ? null : Math.max(this.pre.round, Math.round(preseasonRounds))});
-    this.setWeekendParams(settings);
+    if (calendar !== undefined) this.setPlan('calendar', calendar);
+    if (preseasonRounds !== undefined) this.setPlan('preseasonRounds', preseasonRounds === null ? null : Math.max(this.pre.round, Math.round(preseasonRounds)));
+    if (readyTracks !== undefined) this.setPlan('readyTracks', readyTracks);
+    this.setParams(settings);
     return this.cfg;
   }
   get planned() { return this.stage === 'preseason' && this.cfg.preseasonRounds != null && this.cfg.calendar.length > 0; }
@@ -282,7 +285,9 @@ export class Season {
     if (s?.kind !== 'season') throw new Error('not a season');
     const se = new Season(TeamTrainer.fromState(s.pre), {...seasonConfig(), ...s.cfg});
     Object.assign(se, {number: s.number ?? 1, stage: s.stage, base: s.base, weekends: s.weekends ?? [], readiness: s.readiness ?? null,
-      changes: s.changes ?? [], past: s.past ?? [], ui: s.ui ?? {}, practice: s.practice ? TeamTrainer.fromState(s.practice) : null});
+      // change records before 19 December name the setting `key`
+      changes: (s.changes ?? []).map(({key, ...c}) => key === undefined ? c : {path: key, ...c}), past: s.past ?? [], ui: s.ui ?? {},
+      practice: s.practice ? TeamTrainer.fromState(s.practice) : null});
     return se;
   }
 }

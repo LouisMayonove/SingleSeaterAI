@@ -10,7 +10,7 @@
 import {PPO, PPO_DEFAULTS} from './ppo.js';
 import {DriveEnv, ENV_DEFAULTS} from './env.js';
 import {PackEnv, driverState, driverFrom} from './pack.js';
-import {TRAINING_PARAMS, getParam, setParam, checkParam} from './params.js';
+import {TRAINING_PARAMS, changeParams} from './params.js';
 import {trainRound, evaluate} from './rollout.js';
 import {OBS_SIZE, N_ACT} from '../brain.js';
 import {Rng} from '../rng.js';
@@ -45,6 +45,17 @@ export function teamsConfig(over = {}) {
   };
 }
 const PRESEASON_DEFAULTS = teamsConfig().preseason;
+// The pre-season's phases for screens: names, labels and a sentence each; phases(cfg) adds the round each
+// starts at in that run (counting from 0). What each phase does is phaseAt's.
+export const PHASES = [
+  {n: 1, name: 'Getting round', short: 'P1', band: 'Phase 1', say: 'Each driver practises alone, with no damage, until it can complete laps'},
+  {n: 2, name: 'Damage', short: 'P2', band: 'Phase 2 · damage', say: 'Hitting a wall costs speed and can retire the car'},
+  {n: 3, name: 'Practice races', short: 'P3', band: 'Phase 3 · races', say: 'Part of each team\'s practice is spent racing the other teams\' drivers'},
+];
+export function phases(cfg) {
+  const p = {...PRESEASON_DEFAULTS, ...cfg.preseason}, from = [0, p.damageFrom, p.racesFrom];
+  return PHASES.map((ph, k) => ({...ph, from: from[k]}));
+}
 // the pre-season settings that are also PackEnv's options (pack.js), handed to the workers with each job
 const PACK_KEYS = ['cars', 'gridShare', 'spread', 'contactCost', 'contactFaultOnly', 'stopCost'];
 
@@ -136,16 +147,7 @@ export class TeamTrainer {
   // next round whose jobs are built (with {running: true} while a round's jobs are already out, the one after).
   // Returns the changes made.
   setParams(changes, {running = false} = {}) {
-    const made = [];
-    for (const [path, value] of Object.entries(changes)) {
-      const P = PARAMS_BY_PATH[path];
-      if (!P) throw new Error(`unknown setting ${path}`);
-      if (P.fixed) throw new Error(`${P.label} is set when starting a new run`);
-      const v = checkParam(P, value), from = getParam(this.cfg, path);
-      if (v === from) continue;
-      setParam(this.cfg, path, v);
-      made.push({round: this.round + (running ? 1 : 0), path, from, to: v});
-    }
+    const made = changeParams(this.cfg, TRAINING_PARAMS, changes, {round: this.round + (running ? 1 : 0)});
     (this.changes ??= []).push(...made);
     return made;
   }
@@ -216,5 +218,3 @@ export function runTeamJob(job, getTrack) {
   return {kind: 'team', team: job.team, ppo: ppo.state(), train, eval: ev, race};
 }
 
-// training settings the user can change (params.js), by path
-const PARAMS_BY_PATH = Object.fromEntries(TRAINING_PARAMS.map(P => [P.path, P]));

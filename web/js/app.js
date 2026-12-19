@@ -6,7 +6,8 @@
 // records and a timeline. The run is saved in the browser (IndexedDB) after every round and can be
 // exported to / imported from a file.
 
-import {TeamTrainer, teamsConfig, timeEstimate} from './rl/teams.js';
+import {TeamTrainer, teamsConfig, timeEstimate, PHASES, phases} from './rl/teams.js';
+import {PARAM_GROUPS} from './rl/params.js';
 import {applyParams, getParam} from './rl/params.js';
 import {status as runStatus, tiles as runTiles, teamRows, records, timeline, diagnostics, fmtLap, fmtKm, teamName, median} from './rl/report.js';
 import {loadCircuits, getTrack, defaultPool, circuitList, trackName, shortTrackName} from './tracks.js';
@@ -334,6 +335,13 @@ const exportBase = () => season.stage === 'preseason' ? `singleseater-s${season.
 
 // The pre-season stepper in the status strip: the phase of the next round (runs saved before the
 // phases existed have no phase in their history and read as phase 1).
+// training settings changed (records of TeamTrainer.setParams), in the timeline: each with its group
+function logSettings(made) {
+  const group = id => PARAM_GROUPS.find(g => g.id === id)?.name.toLowerCase();
+  log(`Settings changed from round ${(made[0].round + 1).toLocaleString()}: ${made.map(c => { const P = byPath[c.path];
+    return `${P.label} (${group(P.group)}) ${fmtParam(P, c.from)} → ${fmtParam(P, c.to)}`; }).join('; ')}.`);
+}
+
 function renderPhase() {
   const ph = trainer.phase(), from = trainer.cfg.preseason?.damageFrom;
   for (const li of ui.phases.children) {
@@ -345,9 +353,9 @@ function renderPhase() {
   p2.innerHTML = ph.phase === 2 && ph.ramp < 1 ? `Damage <span class="dmg">${Math.round(100 * ph.damage)}%</span>` : 'Damage';
   // time left, from the pace of recent rounds (timeEstimate in rl/teams.js): on the phases still to come,
   // and the pace with what 1,000 more rounds take beside the stepper; rough until a few rounds have run
-  const est = timeEstimate(trainer), rough = est && est.rounds < 5;
+  const est = timeEstimate(trainer), rough = est && est.rounds < 5, list = phases(trainer.cfg);
   for (const li of ui.phases.children) {
-    const k = +li.dataset.phase, left = est && (k === 2 ? est.phase2 : k === 3 ? est.phase3 : 0);
+    const k = +li.dataset.phase, left = est && k > 1 && est.toRound(list[k - 1].from);
     let eta = li.querySelector('.eta');
     if (!left) { eta?.remove(); continue; }
     if (!eta) li.insertAdjacentHTML('beforeend', '<small class="eta"></small>'), eta = li.querySelector('.eta');
@@ -401,7 +409,7 @@ function phaseBands(h) {
     if (b && b.phase === p) b.to = x; else out.push({phase: p, from: x, to: x});
   }
   if (out.length < 2) return [];
-  return out.map(b => ({from: b.from, to: b.to, alt: b.phase === 2, label: ['', 'Phase 1', 'Phase 2 · damage', 'Phase 3 · races'][b.phase] ?? `Phase ${b.phase}`}));
+  return out.map(b => ({from: b.from, to: b.to, alt: b.phase === 2, label: PHASES[b.phase - 1]?.band ?? `Phase ${b.phase}`}));
 }
 
 function renderTables() {
@@ -455,7 +463,7 @@ const ctx = {get trainer() { return trainer; }, get season() { return season; },
   // season.plan (end round, calendar, weekend settings); the season then runs on its own to the end
   async launch(preChanges, plan) {
     const made = Object.keys(preChanges).length ? season.pre.setParams(preChanges, {running}) : [];
-    if (made.length) log(`Settings changed from round ${(made[0].round + 1).toLocaleString()}: ${made.map(c => { const P = byPath[c.path]; return `${P.label} (${P.group === 'phase2' ? 'phase 2' : 'phase 3'}) ${fmtParam(P, c.from)} → ${fmtParam(P, c.to)}`; }).join('; ')}.`);
+    if (made.length) logSettings(made);
     const was = season.planned;
     season.plan(plan);
     season.ui.stopBefore = 'nothing';
@@ -683,8 +691,7 @@ async function boot() {
   // the pre-season's settings, never a weekend's practice (its practice settings are outside the panel's limits
   // and come from the season's weekend settings)
   settings = initSettings(ui.settingsDlg, {trainer: () => season.pre, running: () => running, applied: async made => {
-    const from = made[0].round + 1;
-    log(`Settings changed from round ${from.toLocaleString()}: ${made.map(c => { const P = byPath[c.path]; return `${P.label} ${fmtParam(P, c.from)} → ${fmtParam(P, c.to)}`; }).join('; ')}.`);
+    logSettings(made);
     if (!running) await ctx.save();
     refreshStats();
   }});
