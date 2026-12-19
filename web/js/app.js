@@ -16,7 +16,9 @@ import {saveRun, loadRun, listRuns, deleteRun, renameRun, exportRun, importRun} 
 import {TrackView, TrackFx} from './render.js';
 import {LineChart} from './chart.js';
 import {Race} from './race.js';
-import {team} from './config.js';
+import {team, drivingRace} from './config.js';
+import {speedProfile} from './limits.js';
+import {walls} from './physics.js';
 import {timedRunConfig, DrivenRace} from './rl/rollout.js';
 import {driverState, driverFrom} from './rl/pack.js';
 import {esc} from './util.js';
@@ -131,7 +133,7 @@ const fmtWhen = t => new Date(t).toLocaleString(undefined, {day: 'numeric', mont
 function openRun(se, id, text) {
   setSeason(se); ids.set(se, id);
   session.length = 0; log(text);
-  momSeen.clear(); momLapped = -1; moments.length = 0; snaps.length = 0; traitCache = null; trainingMoments(true); renderMoments();
+  momSeen.clear(); momLapped = -1; momPhase = 0; moments.length = 0; snaps.length = 0; traitCache = null; trainingMoments(true); renderMoments();
   refreshStats(); updateControls(); newShow(); tabs.season?.refresh();
 }
 
@@ -236,7 +238,7 @@ function afterStep({kind}) {
     if (season.stage === 'finished') moment({kind: 'Season over', cls: 'season', text: `Season ${season.number} is decided. Watch the races to find out who is champion.`, href: '#season'});
     if ((season.ui.stopBefore || 'races') !== 'nothing') location.hash = `#race/${w.index + 1}/${which === 'race1' ? 1 : 2}`;
   }
-  if (was !== trainer) { newShow(); momSeen.clear(); momLapped = -1; trainingMoments(true); }
+  if (was !== trainer) { newShow(); momSeen.clear(); momLapped = -1; momPhase = 0; trainingMoments(true); }
   else trainingMoments();
   refreshStats();
   tabs.season?.refresh(); tabs.teams?.refresh();
@@ -254,7 +256,7 @@ function ensurePool() {
 // round's timed run (driverState, about 19 KB each, in memory only), so Watch replays exactly that run,
 // following the team. Season moments link to their page (a race replay, the calendar).
 const moments = [], momSeen = new Set(), snaps = [];
-let momLapped = -1;
+let momLapped = -1, momPhase = 0;
 const MAX_MOMENTS = 40, MAX_SNAPS = 25;
 // every team's driver now: the drivers of the latest timed run (round trainer.round)
 function snapshot() {
@@ -269,21 +271,22 @@ function snapshot() {
   return snap;
 }
 // kind: the tag; cls: its colour (good, record, season); round: shown beside it; team: the car to follow
-function moment({kind, text, cls = 'good', round = null, snap = null, team = -1, href = '', fresh = true}) {
-  moments.unshift({kind, text, cls, round, snap, team, href, fresh, at: Date.now()});
+function moment({kind, text, cls = 'good', round = null, snap = null, team = -1, href = '', view = '', fresh = true}) {
+  moments.unshift({kind, text, cls, round, snap, team, href, view, fresh, at: Date.now()});
   if (moments.length > MAX_MOMENTS) moments.length = MAX_MOMENTS;
   renderMoments();
 }
 function renderMoments() {
   ui.moments.innerHTML = moments.length ? moments.map((m, k) => {
-    const act = m.snap ? `<button class="btn btn-sm" data-mom="${k}">Watch</button>` : m.href ? `<a class="btn btn-sm" href="${esc(m.href)}">${m.cls === 'season' && !m.href.startsWith('#race') ? 'Open' : 'Watch'}</a>` : '';
-    return `<li class="mom ${m.cls}${m.fresh ? ' new' : ''}${m.snap ? ' watchable' : ''}"${m.snap ? ` data-mom="${k}"` : ''}>
+    const act = m.snap || m.view ? `<button class="btn btn-sm" data-mom="${k}">Watch</button>` : m.href ? `<a class="btn btn-sm" href="${esc(m.href)}">${m.cls === 'season' && !m.href.startsWith('#race') ? 'Open' : 'Watch'}</a>` : '';
+    return `<li class="mom ${m.cls}${m.fresh ? ' new' : ''}${m.snap || m.view ? ' watchable' : ''}"${m.snap || m.view ? ` data-mom="${k}"` : ''}>
       <span class="g">${m.round != null ? `Round ${m.round.toLocaleString()}` : ''}</span><span class="t"><b>${esc(m.kind)}</b>${esc(m.text)}</span>${act}</li>`;
   }).join('') : '<li class="empty">First laps, records and the season\'s big moments appear here as they happen. Click one to watch it.</li>';
   for (const m of moments) m.fresh = false;
 }
 function watchMoment(m) {
   location.hash = '#train';
+  if (m.view) { setKind(m.view); return; }
   newShow(m.snap);
   const i = m.snap.teams.indexOf(m.team);
   setCamera(show.cam === 'driver' ? 'driver' : i >= 0 ? 'follow' : 'fit', i);
@@ -306,6 +309,11 @@ function trainingMoments(prime = false) {
   }
   if (!prime && momLapped >= 0 && lapped === n && momLapped < n) moment({kind: 'Every team laps', text: `All ${n} drivers can now get round a lap.`, round: trainer.round, snap: snapshot()});
   momLapped = lapped;
+  // phase 3 reached: the viewer can now show a practice session or a race
+  const ph = trainer.phase(Math.max(0, trainer.round - 1)).phase;
+  if (!prime && momPhase && momPhase < 3 && ph === 3 && season.stage === 'preseason')
+    moment({kind: 'Phase 3', cls: 'season', round: trainer.round, view: 'race', text: 'The teams now train together: races, practice sessions and time trials. Watch them race.'});
+  momPhase = ph;
 }
 // "Weekend 2 · Spa · Race 1": the season's label with the circuit
 function seasonLabel(info) {
@@ -646,21 +654,62 @@ const ctx = {get trainer() { return trainer; }, get season() { return season; },
 
 // The live view: the latest timed run, or `rep`, a moment's snapshot (a past round's drivers), replayed once
 // and then back to the latest.
+// The viewer's kinds (docs/ux.md): the timed run alone (time trial), and once phase 3 has begun, as the training
+// does, a practice session (every team's driver on track at once, spread round the lap, flying laps for
+// PRACTICE_TIME s) or a race from a grid ordered by the latest timed run. Neither changes any team's driver.
+const PRACTICE_TIME = 150, PACK_STUCK = 6;
+const phase3 = () => season.stage !== 'preseason' || trainer.phase(Math.max(0, trainer.round - 1)).phase === 3;
+function setKind(kind) {
+  show.kind = kind;
+  document.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === kind));
+  newShow();
+}
+// the grid of a race view: the latest timed run's order (lap time, then distance); grid[i] = car i's slot
+function gridFromLast(n) {
+  const last = trainer.history.at(-1), key = k => { const row = last?.teams[k]; const lap = row?.laps?.length ? Math.min(...row.laps) : Infinity; return [lap, -(row?.dist ?? 0)]; };
+  const order = [...Array(n).keys()].sort((a, b) => { const [la, da] = key(a), [lb, db] = key(b); return la - lb || da - db; });
+  const grid = new Array(n); order.forEach((i, k) => { grid[i] = k; });
+  return grid;
+}
+// a practice session's start: every car on the move, spread evenly round the lap, behind the line by its
+// distance to it (so its first time over the line starts a flying lap: see stepShow)
+function practiceStart(race, rng = Math.random) {
+  const c = race.c, tr = race.track, L = tr.length, n = race.n, vmax = tr.vmax ??= speedProfile(tr);
+  for (let i = 0; i < n; i++) {
+    const at = (i + 0.2 + 0.6 * rng()) * L / n, s = race.startAt + at, j = tr.pointAt(s).i, p = tr.pointAt(s, (rng() - 0.5) * tr.hw[j]);
+    c.x[i] = p.x; c.y[i] = p.y; c.yaw[i] = p.heading; c.seg[i] = p.i; c.vx[i] = 0.6 * Math.min(vmax[j], 80); c.vy[i] = 0; c.r[i] = 0;
+    race.progress[i] = at - L;
+  }
+  walls(c, tr, 0, race.rng);
+  race.prevS.set(c.s); race.bestProgress.set(race.progress);
+}
 function newShow(rep = null) {
   const cfg = trainer.cfg, r = Math.max(0, trainer.round - 1);
+  const kind = rep || !phase3() ? 'trial' : show.kind ?? 'trial';
+  ui.kindSeg.hidden = !phase3();
+  document.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === kind));
   const s = rep ?? {round: trainer.round, key: trainer.trackFor(r), damage: trainer.phase(r).damage, laps: cfg.evalLaps, cap: cfg.evalCap,   // the timed run had that round's damage
     stuck: cfg.env.stuckTimeout, repeat: cfg.env.repeat || 1, teams: trainer.teams.map(t => t.id), genes: trainer.teams.map(t => t.genes)};
   const tr = getTrack(s.key), n = s.teams.length;
-  const rc = timedRunConfig({laps: s.laps, timeCap: s.cap, damage: s.damage, stuckTimeout: s.stuck});
-  const race = new Race(tr, n, 1, rc, {genes: s.genes, seed: 1, names: s.teams.map(teamName), timing: true});
+  let race;
+  if (kind === 'trial') race = new Race(tr, n, 1, timedRunConfig({laps: s.laps, timeCap: s.cap, damage: s.damage, stuckTimeout: s.stuck}), {genes: s.genes, seed: 1, names: s.teams.map(teamName), timing: true});
+  else {
+    const rc = drivingRace({mode: kind === 'race' ? 'laps' : 'time', nLaps: s.laps, timeLimit: kind === 'race' ? s.cap : PRACTICE_TIME, stewards: false, damageScale: s.damage, stuckTimeout: PACK_STUCK});
+    race = new Race(tr, n, n, rc, {genes: s.genes, seed: 1 + s.round, names: s.teams.map(teamName), timing: true, grid: kind === 'race' ? gridFromLast(n) : null});
+    if (kind === 'practice') practiceStart(race);
+  }
   // drivers decide every `repeat` control steps, as in training; the driver's view reads ppos, obs and repeat
   const drive = new DrivenRace(race, rep ? rep.drivers.map(driverFrom) : trainer.teams.map(t => t.ppo), s.repeat);
-  Object.assign(show, {of: trainer, replay: !!rep, race, drive, key: s.key, round: s.round, teams: s.teams, ppos: drive.drivers,
+  Object.assign(show, {of: trainer, replay: !!rep, shown: kind, flying: new Uint8Array(n), race, drive, key: s.key, round: s.round, teams: s.teams, ppos: drive.drivers,
     obs: drive.obs, repeat: drive.repeat, prev: null, acc: 0, doneAt: 0});
   ui.view.setTrack(tr); show.fx.clear();
   ui.showTitle.textContent = (rep ? 'Replay · ' : '') + trackName(s.key);
-  ui.showSub.textContent = s.round === 0 ? 'Untrained drivers, one per team · alone on track, no exploration noise'
-    : `Round ${s.round}'s timed run · ${s.laps} laps from the start line, alone, no noise${s.damage ? ` · damage ${Math.round(100 * s.damage)}%` : ''}${rep ? ' · then back to the latest' : ''}`;
+  const dmg = s.damage ? ` · damage ${Math.round(100 * s.damage)}%` : '';
+  ui.showSub.textContent = kind === 'practice' ? `Practice session · round ${s.round}'s drivers all on track together, ${Math.round(PRACTICE_TIME / 60 * 10) / 10} min, flying laps${dmg}`
+    : kind === 'race' ? `Race · round ${s.round}'s drivers, ${s.laps} laps from a grid in the order of their latest timed run, contact on${dmg}`
+    : s.round === 0 ? 'Untrained drivers, one per team · alone on track, no exploration noise'
+    : `Round ${s.round}'s timed run · ${s.laps} laps from the start line, alone, no noise${dmg}${rep ? ' · then back to the latest' : ''}`;
+  ui.towerHead.textContent = {trial: 'Timed run', practice: 'Practice', race: 'Race'}[kind];
   ui.nextShow.textContent = rep ? 'Back to latest' : 'Restart';
   ui.towerFoot.textContent = `Click a car or a row to follow it. Drag and scroll the map to look around. A car with no progress for ${s.stuck} s is stopped: the distance it reached is its score.`;
 }
@@ -669,14 +718,21 @@ function stepShow() {
   const r = show.race, c = r.c;
   show.prev = {x: Float64Array.from(c.x), y: Float64Array.from(c.y), yaw: Float64Array.from(c.yaw)};
   show.drive.step();
+  // practice: a car's first time over the line starts its flying lap (it began the session behind it)
+  if (show.shown === 'practice') for (let i = 0; i < r.n; i++) if (!show.flying[i] && r.progress[i] >= 0) { show.flying[i] = 1; r.lapStart[i] = r.t; }
   show.fx.step(r);
 }
 
 function standings() {
   const r = show.race, c = r.c;
   const idx = Array.from({length: r.n}, (_, i) => i);
+  if (show.shown === 'practice') {               // practice: the best flying lap, then those without one
+    const lap = i => Number.isFinite(r.bestLap[i]) ? r.bestLap[i] : Infinity;
+    return idx.sort((a, b) => (c.dnf[a] - c.dnf[b]) || lap(a) - lap(b) || r.progress[b] - r.progress[a]);
+  }
   const cls = i => r.finished[i] ? 0 : c.dnf[i] ? 2 : 1;
-  idx.sort((a, b) => cls(a) - cls(b) || (r.finished[a] ? r.bestLap[a] - r.bestLap[b] : r.progress[b] - r.progress[a]));
+  const done = show.shown === 'race' ? i => r.finishTime[i] : i => r.bestLap[i];     // a race: first over the line wins
+  idx.sort((a, b) => cls(a) - cls(b) || (r.finished[a] ? done(a) - done(b) : r.progress[b] - r.progress[a]));
   return idx;
 }
 
@@ -736,6 +792,7 @@ function drawBoard(order) {
     if (r.finished[i]) gap = '<span class="chip">Finished</span>';
     else if (halted) gap = `<span class="chip" title="No progress for ${r.cfg.stuckTimeout} s: standing still, too slow or going backwards. Its score is the distance it reached.">Stopped</span> ${fmtKm(r.progress[i])}`;
     else if (c.dnf[i]) gap = '<span class="chip">Out</span>';
+    else if (show.shown === 'practice') gap = show.flying[i] ? `Lap ${r.laps[i] + 1}` : 'Out lap';
     else if (i === ref) gap = fmtKm(r.progress[i]);
     else { const g = ((r.progress[ref] - r.progress[i]) / 1000).toFixed(2); gap = g === '0.00' ? '0.00' : `−${g}`; }   // no sign on a gap that rounds to nothing
     const lap = Number.isFinite(r.bestLap[i]) ? fmtLap(r.bestLap[i]) : '';
@@ -798,7 +855,7 @@ async function boot() {
     'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'exportName', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'towerClock',
     'towerFoot', 'showTitle', 'showSub', 'carCard', 'ccPos', 'ccTeam', 'ccName', 'ccState', 'ccSpeed', 'ccBrain', 'details', 'detailsBtn', 'detailsPhone', 'runBtn', 'runMenu',
     'infoBtn', 'infoPop', 'runsBtn', 'runsSub', 'runsDlg', 'runsList', 'runDel', 'rdText', 'newRun', 'nrTracks', 'nrText', 'phases', 'stageEmpty', 'seTitle', 'seText', 'expect', 'driverView', 'settingsBtn', 'settingsSub', 'settingsDlg', 'nrTeams', 'nrKeep', 'nrKeepRow', 'nrKeepText', 'pace',
-    'story', 'seasonStrip', 'moments', 'stageCount', 'expertToggle', 'nextShow']) ui[id] = $(id);
+    'story', 'seasonStrip', 'moments', 'stageCount', 'expertToggle', 'nextShow', 'kindSeg', 'towerHead']) ui[id] = $(id);
   ui.live = document.querySelector('#tab-train .live');
   circuits = await loadCircuits('tracks/');
   $('attribution').textContent = circuits.attribution;
@@ -936,8 +993,9 @@ async function boot() {
   $('zoomIn').onclick = () => zoomBy(1.5);
   $('zoomOut').onclick = () => zoomBy(1 / 1.5);
   ui.nextShow.onclick = () => newShow();
+  for (const b of document.querySelectorAll('[data-kind]')) b.onclick = () => setKind(b.dataset.kind);
   renderMoments();
-  ui.moments.onclick = e => { const el = e.target.closest('[data-mom]'); const m = el && moments[+el.dataset.mom]; if (m?.snap) watchMoment(m); };
+  ui.moments.onclick = e => { const el = e.target.closest('[data-mom]'); const m = el && moments[+el.dataset.mom]; if (m?.snap || m?.view) watchMoment(m); };
   ui.board.onclick = e => { const tr = e.target.closest('tr'); if (tr) setCamera(show.cam === 'driver' ? 'driver' : 'follow', +tr.dataset.i); };
   ui.ccBrain.onclick = () => setCamera('driver');
   $('showAll').onclick = () => {

@@ -195,7 +195,7 @@ export function init(root, ctx) {
     picked ??= se.cfg.calendar?.length ? se.cfg.calendar.slice() : se.ui.draftCalendar ?? ctx.circuitList().map(c => c.key);
     fmt ??= {practiceRounds: se.cfg.practiceRounds, practiceCars: se.cfg.practiceCars, practiceSpread: se.cfg.practiceSpread, qualiLaps: se.cfg.qualiLaps, raceLaps: se.cfg.raceLaps, reverseTop: se.cfg.reverseTop};
     const ps = p.cfg.preseason;
-    pre ??= {end: se.cfg.preseasonRounds ?? Math.max(p.round, ps.racesFrom) + 1000, damageFrom: ps.damageFrom, racesFrom: ps.racesFrom, raceShare: ps.raceShare};
+    pre ??= {end: se.cfg.preseasonRounds ?? Math.max(p.round, ps.racesFrom) + 1000, damageFrom: ps.damageFrom, racesFrom: ps.racesFrom, raceShare: ps.raceShare, gridShare: ps.gridShare};
     pre.end = Math.max(pre.end, p.round);
 
     // the pre-season: where it is, a bar of its phases to the planned end, and the drafted settings
@@ -207,7 +207,10 @@ export function init(root, ctx) {
     $('.su-phase-bar').innerHTML = PHASES.map((P, k) => seg(starts[k], starts[k + 1] ?? span, `p${P.n}`, P.short)).join('') +
       `<b class="now" style="left:${(100 * Math.min(p.round, span) / span).toFixed(2)}%"></b>`;
     const box = (cls, v) => { const el = $(cls); if (el !== document.activeElement) el.value = v; };
-    box('.su-end', pre.end); box('.su-share', Math.round(100 * pre.raceShare));
+    // phase 3's mix: races (standing starts) and practice sessions (scattered), stored as raceShare and gridShare
+    const pct1 = v => Math.round(1000 * v) / 10;
+    box('.su-end', pre.end); box('.su-mr', pct1(pre.raceShare * pre.gridShare)); box('.su-mp', pct1(pre.raceShare * (1 - pre.gridShare)));
+    $('.su-mt').textContent = `Time trial ${pct1(1 - pre.raceShare)}%`;
     for (const [cls, key, n] of [['.su-p2', 'damageFrom', 2], ['.su-p3', 'racesFrom', 3]]) {
       const started = p.round > ps[key];
       box(cls, pre[key] + 1); $(cls).disabled = started;
@@ -260,6 +263,7 @@ export function init(root, ctx) {
     if (pre.damageFrom !== ps.damageFrom && round <= ps.damageFrom) out['preseason.damageFrom'] = pre.damageFrom;
     if (pre.racesFrom !== ps.racesFrom && round <= ps.racesFrom) out['preseason.racesFrom'] = pre.racesFrom;
     if (Math.abs(pre.raceShare - ps.raceShare) > 1e-9) out['preseason.raceShare'] = pre.raceShare;
+    if (Math.abs(pre.gridShare - ps.gridShare) > 1e-9) out['preseason.gridShare'] = pre.gridShare;
     return out;
   }
   function saveDraft() { ctx.season.ui.draftCalendar = picked.slice(); }
@@ -374,7 +378,14 @@ export function init(root, ctx) {
       num('.su-end', v => { pre.end = Math.max(ctx.season.pre.round, v); });
       num('.su-p2', v => { pre.damageFrom = Math.max(0, v - 1); });
       num('.su-p3', v => { pre.racesFrom = Math.max(0, v - 1); });
-      num('.su-share', v => { pre.raceShare = Math.max(0, Math.min(100, v)) / 100; });
+      const mix = (cls, other) => { $(cls).onchange = e => {
+        const v = Math.max(0, Math.min(100, +e.target.value || 0)) / 100, o = Math.min(1 - v, other());
+        const [n, m] = cls === '.su-mr' ? [v, o] : [o, v];
+        pre.raceShare = n + m; if (n + m > 0) pre.gridShare = n / (n + m);
+        renderSetup();
+      }; };
+      mix('.su-mr', () => pre.raceShare * (1 - pre.gridShare));
+      mix('.su-mp', () => pre.raceShare * pre.gridShare);
       $('.su-cars').onchange = e => { fmt.practiceCars = +e.target.value; renderSetup(); };
       $('.su-spread').onchange = e => { fmt.practiceSpread = e.target.value === 'any' ? 1e9 : 150; };
       $('.su-confirm').addEventListener('close', async () => {

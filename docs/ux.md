@@ -96,5 +96,7 @@ running a saved network on them (`PPO`). Agree on that with the backend session 
 * **Compare teams** is the Teams page's "Same situation, every team": six situations, each team's network
   drawn cell by cell with its decision.
 * **Expert mode** hides rather than removes: nothing an expert used is gone.
+* **Phase 3** is shown as a mix of races, practice sessions (cars spread on track as in a real weekend) and
+  time trials, and the Live viewer gains Practice and Race views from then on.
 * **Milestones** were first banners on the track; they got in the way of watching, so they became the Moments
   feed beside it, where each one can be replayed.

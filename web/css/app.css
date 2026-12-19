@@ -374,6 +374,17 @@ dialog.st-dlg[open] { display: flex; }
 .st-num small { flex: 1; }
 .st-num input { width: 84px; height: 32px; padding: 0 8px; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--radius); font: 15px var(--sans); font-variant-numeric: tabular-nums; text-align: right; }
 .st-num input:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+/* phase 3's training mix: races, practice sessions, time trial */
+.st-mixctl { flex-wrap: wrap; justify-content: flex-start; gap: 6px 14px; }
+.st-mixctl .st-num { width: auto; flex-direction: row; align-items: center; }
+.st-mixctl .st-num small { flex: none; }
+.st-mixctl .st-num > span { font-size: 12.5px; color: var(--text-3); }
+.st-mixctl .st-num input { width: 64px; }
+.st-mixbar { display: flex; width: 100%; height: 6px; background: var(--line-strong); border-radius: 2px; overflow: hidden; }
+.st-mixbar b { display: block; height: 100%; }
+.st-mixbar .r { background: var(--red); }
+.st-mixbar .p { background: var(--blue-flag); }
+.st-row.st-mix { grid-template-columns: minmax(0, 1fr) 420px 120px; }
 .st-num small { font-size: 12px; color: var(--text-3); }
 .st-fixed { font-size: 16px; }
 .st-def { text-align: right; font-size: 12px; color: var(--text-3); }

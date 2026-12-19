@@ -171,8 +171,10 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
           <div class="len-ctl"><label class="st-num">From round <input type="number" class="su-p2" min="1" step="50" inputmode="numeric"></label><small class="su-p2-note"></small></div></div>
         <div><div class="what"><b>Phase 3 · practice races</b><small>From this round, part of the practice is spent racing the other teams: this is where drivers learn to race</small></div>
           <div class="len-ctl"><label class="st-num">From round <input type="number" class="su-p3" min="1" step="50" inputmode="numeric"></label><small class="su-p3-note"></small></div></div>
-        <div><div class="what"><b>Practice cars racing</b><small>In phase 3, the share of each team's practice cars that race; the rest practise alone</small></div>
-          <label class="st-num"><input type="number" class="su-share" min="0" max="100" step="5" inputmode="numeric"><small>%</small></label></div>
+        <div><div class="what"><b>Phase 3 training mix</b><small>How each team's practice cars spend phase 3: races from a standing start, practice sessions with every car already out on track as in a real weekend, and the rest time trials alone</small></div>
+          <div class="len-ctl"><label class="st-num">Races <input type="number" class="su-mr" min="0" max="100" step="any" inputmode="decimal"><small>%</small></label>
+            <label class="st-num">Practice <input type="number" class="su-mp" min="0" max="100" step="any" inputmode="decimal"><small>%</small></label>
+            <small class="su-mt"></small></div></div>
       </div>
       <p class="su-pre-warn alert-line" hidden></p>
       <div class="ready-sub">
@@ -385,6 +387,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
           <span class="stage-count" id="stageCount"></span>
         </div>
         <div class="ctl">
+          <div class="seg" id="kindSeg" role="group" aria-label="What to watch" hidden><button data-kind="trial" aria-pressed="true" title="Each team's driver alone, from the start line: the timed run">Time trial</button><button data-kind="practice" aria-pressed="false" title="Every team's driver on track at once, spread round the lap, setting flying laps">Practice</button><button data-kind="race" aria-pressed="false" title="Every team's driver racing from a grid, with contact">Race</button></div>
           <div class="seg" role="group" aria-label="Camera"><button data-cam="fit" aria-pressed="true">Whole track</button><button data-cam="follow" aria-pressed="false">Follow</button><button data-cam="driver" aria-pressed="false" title="What the car senses and how its network decides, live">Driver's view</button></div>
           <div class="seg" role="group" aria-label="Playback speed"><button data-speed="1" aria-pressed="true">1×</button><button data-speed="2" aria-pressed="false">2×</button><button data-speed="4" aria-pressed="false">4×</button><button data-speed="8" aria-pressed="false">8×</button></div>
           <button class="btn" id="nextShow" title="Run the timed run again from the start">Restart</button>
@@ -449,7 +452,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
       <ul class="feed mom-list" id="moments" aria-live="polite"></ul>
     </section>
     <div class="tower card collapsed">
-      <div class="tower-head"><h2>Timed run</h2><span class="num" id="towerClock"></span></div>
+      <div class="tower-head"><h2 id="towerHead">Timed run</h2><span class="num" id="towerClock"></span></div>
       <table class="standings">
         <thead><tr><th class="p" scope="col">P</th><th scope="col">Team</th><th class="r" scope="col">Dist. / gap</th><th class="r" scope="col">Best lap</th></tr></thead>
         <tbody id="board"></tbody>

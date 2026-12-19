@@ -61,6 +61,40 @@ export function initSettings(dlg, opts) {
       </div>`).join('')}
     </section>`).join('') + '<section class="st-group st-log" aria-labelledby="stg-log"><div class="st-ghead"><h3 id="stg-log">Changed during this run</h3></div><ol class="st-changes"></ol></section>';
 
+  // Phase 3's training mix (docs/ux.md): races (standing starts on the grid), practice sessions (every car already
+  // out on track) and time trials (alone), as three shares. The run stores them as raceShare (the practice cars
+  // with rivals) and gridShare (of those, the standing starts); this row edits both, and their own rows are hidden.
+  const p3 = body.querySelector('[data-row="preseason.raceShare"]');
+  p3.insertAdjacentHTML('beforebegin', `<div class="st-row st-mix" data-row="mix">
+      <div class="st-what"><label for="st-mix-race">Training mix</label><p>How each team's practice cars spend phase 3: races from a standing start on the grid, practice sessions with every car already out on track as in a real weekend, and time trials alone.</p></div>
+      <div class="st-ctl st-mixctl">
+        <label class="st-num"><span>Races</span><input type="number" id="st-mix-race" data-mix="race" min="0" max="100" step="any" inputmode="decimal"><small>%</small></label>
+        <label class="st-num"><span>Practice</span><input type="number" data-mix="prac" min="0" max="100" step="any" inputmode="decimal"><small>%</small></label>
+        <span class="st-num"><span>Time trial</span><b class="num st-tt"></b></span>
+        <i class="st-mixbar" aria-hidden="true"><b class="r"></b><b class="p"></b></i>
+      </div>
+      <div class="st-def"></div>
+    </div>`);
+  for (const path of ['preseason.raceShare', 'preseason.gridShare']) body.querySelector(`[data-row="${path}"]`).hidden = true;
+  const mixRow = body.querySelector('[data-row="mix"]'), pct1 = v => Math.round(1000 * v) / 10;
+  function paintMix() {
+    const r = value(byPath['preseason.raceShare']), g = value(byPath['preseason.gridShare']), n = r * g, m = r * (1 - g);
+    for (const [k, v] of [['race', n], ['prac', m]]) { const el = mixRow.querySelector(`[data-mix="${k}"]`); if (el !== document.activeElement) el.value = pct1(v); }
+    mixRow.querySelector('.st-tt').textContent = `${pct1(1 - r)}%`;
+    mixRow.querySelector('.st-mixbar .r').style.width = `${100 * n}%`; mixRow.querySelector('.st-mixbar .p').style.width = `${100 * m}%`;
+    const def = ['preseason.raceShare', 'preseason.gridShare'].some(p => !same(value(byPath[p]), getParam(DEFAULTS, p)));
+    mixRow.classList.toggle('changed', def);
+    mixRow.classList.toggle('edited', ['preseason.raceShare', 'preseason.gridShare'].some(p => p in draft && !same(draft[p], getParam(opts.trainer().cfg, p))));
+  }
+  mixRow.addEventListener('input', e => {
+    if (!e.target.dataset.mix) return;
+    const get = k => Math.max(0, Math.min(100, +mixRow.querySelector(`[data-mix="${k}"]`).value || 0)) / 100;
+    let n = get('race'), m = get('prac');
+    if (n + m > 1) { if (e.target.dataset.mix === 'race') m = 1 - n; else n = 1 - m; }
+    draft['preseason.raceShare'] = n + m;
+    if (n + m > 0) draft['preseason.gridShare'] = n / (n + m);
+    paint();
+  });
   const value = P => P.path in draft ? draft[P.path] : getParam(opts.trainer().cfg, P.path);
   function paint() {
     const t = opts.trainer();
@@ -88,6 +122,7 @@ export function initSettings(dlg, opts) {
     const olds = TRAINING_PARAMS.filter(P => !P.fixed && !mine.has(P.path) && !same(getParam(t.cfg, P.path), getParam(DEFAULTS, P.path)));
     old.hidden = !olds.length;
     old.textContent = `This run was started with older defaults for ${olds.length} setting${olds.length > 1 ? 's' : ''} (${olds.map(P => P.label.toLowerCase()).join(', ')}). All to defaults, then Apply, brings this run up to date; a new run starts with today's.`;
+    paintMix();
     const next = t.round + (opts.running() ? 2 : 1);
     note.textContent = pending ? `${pending} change${pending > 1 ? 's' : ''} to apply. ${opts.running() ? `A round is under way: they apply from round ${next.toLocaleString()}.` : `They apply from round ${next.toLocaleString()}.`}`
       : `Changes apply from round ${next.toLocaleString()} and are saved with the run.`;

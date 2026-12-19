@@ -23,6 +23,13 @@ reference: `web/css/app.css` and `web/index.html`. When this file and the app di
   moment's own timed run (the drivers of that round, kept in memory) following its team, and a season
   moment opens its race replay or page; the count of cars
   driving, finished and crashed or stopped under the clock.
+* **What to watch** (Live, from pre-season phase 3, and in a season): Time trial (the timed run, alone), Practice
+  (every team's latest driver on track at once, spread round the lap, flying laps, 2.5 min) or Race (2 laps from a
+  grid in the order of the latest timed run, contact and the round's damage). Computed in the page from the
+  current drivers; nothing is trained from them. Reaching phase 3 adds a moment whose Watch opens the race.
+* **Phase 3 training mix** (Training settings and Plan the season): races, practice sessions and time trial
+  as three shares. The run still stores `preseason.raceShare` (races + practice) and `gridShare` (races'
+  part of it); their own rows are hidden behind the mix.
 * **Teams:** personalities discovered from the networks (`tabs/probe.js`), never written by hand; a team that
   has not lapped is "still learning to drive".
 * **Train:** rounds instead of generations; no stages, pass streak, autopilot or target line. The
