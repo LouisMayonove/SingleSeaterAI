@@ -612,6 +612,37 @@ Since the batched learning update (18 December, bit-for-bit the same results), a
 instead of about 0.8 s alone, and a whole round (driving and learning) about 0.8 s instead of 1.0 s:
 runs are about 1.25 times faster. The update is now 57% of a round, physics and inputs 29%.
 
+## The season system (19 December 2026, `experiments` branch)
+
+The app becomes a championship season (plan agreed with the user and the UI session on 19 December):
+pre-season training (phases 1-3) until the user starts the season, which freezes each team's network as
+its base driver; then a calendar of weekends, each with practice on that circuit (training from the base
+driver, half the practice cars racing each other), qualifying (alone, best of 3 laps sets the grid; the base
+driver's lap shown for comparison), race 1, and race 2 from race 1's result with the top 8 reversed. Points
+25-18-15-12-10-8-6-4-2-1; classified with 90% of the race distance; ties by countback. 5-lap races, no
+pit stops or tyre wear, no fastest-lap point. Code: `rl/season.js`, `rl/weekend.js` (races: events, lap
+series, timing; the page replays a race exactly), `session.js` (runs the steps on the workers); screens by
+the UI session.
+
+* **Readiness test** before starting a season: the drivers race each other 2 laps on 3 circuits; warn
+  below 60% finishing. The user's run of 18-19 December (4,018 rounds, phase 3 from round 4,000, so 18
+  rounds of practice races) scores 10-20%: in a 5-lap race at Monza all ten cars collided and retired
+  within the first kilometre. A long phase 3 comes before a season worth watching.
+* **What practice gains** (that run's drivers, 300 practice rounds each on Monza, Monaco, Spa, qualifying
+  every 25, three 2-lap races every 50; 1.9 s a round at 12 threads):
+
+  | Circuit | Cars setting a lap | Mean best lap | 2-lap race finishes (of 30) |
+  |---|---|---|---|
+  | Monza | 8 → 9-10 of 10 | 96.1 → about 93 s within 25 rounds, then flat | 1-6, no trend |
+  | Monaco | 5 → 9-10 | 93.3 → 90-91.5 s, gradually | 0-3 |
+  | Spa | 5 → 7-9 (noisy) | no clear gain (about 130 s) | 0-3 |
+
+  Practice makes drivers faster and more reliable on the circuit, mostly within 50-100 rounds; it does not
+  teach them to race (that is phase 3's job). Default set to 100 rounds. To measure again with drivers that
+  can race.
+* **Freezes in phase 3** (seen by the user in Firefox, cured by pause and play; not reproduced in 315
+  rounds in Node and Chromium): the worker pool now restarts a job whose thread stops answering.
+
 ## Where the app is going (the user's plan, 18 December 2026)
 
 How the finished app should work:
