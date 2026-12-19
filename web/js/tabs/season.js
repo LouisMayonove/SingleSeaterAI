@@ -174,7 +174,7 @@ export function init(root, ctx) {
     $('.su-closed').hidden = pre; $('.su-body').hidden = !pre;
     if (!pre) return;
     picked ??= se.ui.draftCalendar ?? ctx.circuitList().map(c => c.key);
-    fmt ??= {practiceRounds: se.cfg.practiceRounds, qualiLaps: se.cfg.qualiLaps, raceLaps: se.cfg.raceLaps, reverseTop: se.cfg.reverseTop};
+    fmt ??= {practiceRounds: se.cfg.practiceRounds, practiceCars: se.cfg.practiceCars, practiceSpread: se.cfg.practiceSpread, qualiLaps: se.cfg.qualiLaps, raceLaps: se.cfg.raceLaps, reverseTop: se.cfg.reverseTop};
     // readiness
     const fresh = rd && rd.round === se.pre.round;
     $('.su-check').disabled = running;
@@ -203,8 +203,12 @@ export function init(root, ctx) {
     $('.su-quali').textContent = plural(fmt.qualiLaps, 'lap');
     $('.su-race').textContent = `${fmt.raceLaps} laps`;
     $('.su-reverse').value = fmt.reverseTop;
+    $('.su-cars').value = fmt.practiceCars >= 10 ? 10 : 5;
+    $('.su-spread').value = fmt.practiceSpread >= 1000 ? 'any' : '150';
     const eta = se.weekendEta();
-    const perRound = eta && se.cfg.practiceRounds ? eta.practice / se.cfg.practiceRounds : null;
+    // per practice round at the season's settings, scaled for the traffic chosen (10 cars cost 1.7 times 5, measured)
+    const traffic = fmt.practiceCars === se.cfg.practiceCars ? 1 : fmt.practiceCars < se.cfg.practiceCars ? 1 / 1.7 : 1.7;
+    const perRound = eta && se.cfg.practiceRounds ? eta.practice / se.cfg.practiceRounds * traffic : null;
     $('.su-eta').textContent = perRound ? `About ${ctx.fmtDur(perRound * fmt.practiceRounds + eta.sessions)} per weekend at this computer's pace, ${ctx.fmtDur((perRound * fmt.practiceRounds + eta.sessions) * Math.max(1, picked.length))} for the season.`
       : 'Time per weekend: shown once training has run a few rounds.';
     $('.su-start').disabled = !picked.length || running;
@@ -305,6 +309,8 @@ export function init(root, ctx) {
       });
       $('.ss-stop select').onchange = async e => { ctx.season.ui.stopBefore = e.target.value; await ctx.save(); };
       $('.su-reverse').onchange = e => { fmt.reverseTop = +e.target.value; };
+      $('.su-cars').onchange = e => { fmt.practiceCars = +e.target.value; renderSetup(); };
+      $('.su-spread').onchange = e => { fmt.practiceSpread = e.target.value === 'any' ? 1e9 : 150; };
       $('.su-confirm').addEventListener('close', async () => {
         if ($('.su-confirm').returnValue !== 'ok') return;
         await ctx.startSeason(picked.slice(), {...fmt});

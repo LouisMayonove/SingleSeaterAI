@@ -169,8 +169,12 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
     <section class="panel" aria-labelledby="suFmtTitle">
       <div class="panel-head"><h2 id="suFmtTitle"><span class="step-n">3</span>Weekend format</h2></div>
       <div class="fmt">
-        <div><div class="what"><b>Practice</b><small>Training rounds on the weekend's circuit, starting again from the frozen drivers each weekend. It mostly improves lap times (2 to 3 s, within the first 100 rounds); it does not teach racing</small></div>
+        <div><div class="what"><b>Practice</b><small>Training rounds on the weekend's circuit, every car on track with the others and collisions on, starting again from the frozen drivers each weekend. It mostly improves lap times (2 to 3 s, within the first 100 rounds); it does not teach racing</small></div>
           <div class="stepper"><button data-step="practiceRounds:-1" aria-label="Fewer practice rounds">−</button><span class="num su-practice"></span><button data-step="practiceRounds:1" aria-label="More practice rounds">+</button></div></div>
+        <div><div class="what"><b>Practice traffic</b><small>How many of the other teams' drivers each practice car shares the track with. Fewer is quicker to train</small></div>
+          <select class="su-cars" aria-label="Practice traffic"><option value="10">All 9 other teams</option><option value="5">4 other teams, about 1.7 times quicker</option></select></div>
+        <div><div class="what"><b>Practice starts</b><small>Where the cars start each practice run, as in a real session where everyone is out on track</small></div>
+          <select class="su-spread" aria-label="Where practice cars start"><option value="any">Anywhere on the lap</option><option value="150">Close together, within 150 m</option></select></div>
         <div><div class="what"><b>Qualifying</b><small>Timed laps alone; the best one sets the grid</small></div>
           <div class="stepper"><button data-step="qualiLaps:-1" aria-label="Fewer qualifying laps">−</button><span class="num su-quali"></span><button data-step="qualiLaps:1" aria-label="More qualifying laps">+</button></div></div>
         <div><div class="what"><b>Race length</b><small>Both races of a weekend</small></div>

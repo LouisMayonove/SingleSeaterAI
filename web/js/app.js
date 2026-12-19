@@ -169,7 +169,9 @@ function setProgress(done, total, text) {
 // ---------------------------------------------------------------- stats & charts
 function refreshStats() {
   const h = trainer.history, s = runStatus(trainer, trackName, trackLen), n = trainer.teams.length;
-  ui.trackChoice.value = trainer.cfg.poolChoice || 'all';
+  ui.trackChoice.value = season.pre.cfg.poolChoice || 'all';
+  ui.trackChoice.disabled = season.stage !== 'preseason';     // a weekend's practice is on its own circuit
+  ui.trackChoice.title = season.stage !== 'preseason' ? 'During a season, practice is on the weekend\'s circuit' : 'The tracks the teams practise on and are timed on';
   ui.roundNum.textContent = trainer.round;
   ui.headline.textContent = s.headline;
   ui.trendBadge.querySelector('span').textContent = s.badge[0]; ui.trendBadge.className = 'flag-badge ' + s.badge[1];
@@ -188,7 +190,7 @@ function refreshStats() {
     + `<div class="kpi-grid">${rest.map(t => `<div><span class="label">${esc(t.k)}</span><span class="num">${esc(t.v)}</span><span class="sub">${esc(t.d)}</span></div>`).join('')}</div>`;
 
   ui.lapChart.yMax = n;
-  const nc = Object.keys(changedParams(trainer.cfg)).length;
+  const nc = Object.keys(changedParams(season.pre.cfg)).length;
   ui.settingsSub.textContent = nc ? `${nc} changed from the defaults` : 'Learning, practice, phases';
   fillCfg();
   settings?.refresh();
@@ -585,7 +587,9 @@ async function boot() {
     if (e.key === '+' || e.key === '=') zoomBy(1.5);
     else if (e.key === '-') zoomBy(1 / 1.5);
   });
-  settings = initSettings(ui.settingsDlg, {trainer: () => trainer, running: () => running, applied: async made => {
+  // the pre-season's settings, never a weekend's practice (its practice settings are outside the panel's limits
+  // and come from the season's weekend settings)
+  settings = initSettings(ui.settingsDlg, {trainer: () => season.pre, running: () => running, applied: async made => {
     const from = made[0].round + 1;
     log(`Settings changed from round ${from.toLocaleString()}: ${made.map(c => { const P = byPath[c.path]; return `${P.label} ${fmtParam(P, c.from)} → ${fmtParam(P, c.to)}`; }).join('; ')}.`);
     if (!running) await ctx.save();
@@ -598,7 +602,7 @@ async function boot() {
     ui.nrTracks.value = ui.trackChoice.value;
     ui.nrTeams.value = trainer.cfg.teams;
     // only the settings changed by hand in this run, not older defaults it was started with
-    const kept = Object.keys(userChanged(trainer)), nc = kept.length;
+    const kept = Object.keys(userChanged(season.pre)), nc = kept.length;
     ui.nrKeepRow.hidden = !nc; ui.nrKeep.checked = true;
     ui.nrKeepText.textContent = `Keep the ${nc === 1 ? 'setting' : `${nc} settings`} you changed: ${kept.map(p => byPath[p].label.toLowerCase()).join(', ')}`;
     ui.nrText.textContent = `The current run (${season.stage === 'preseason' ? `round ${season.pre.round}` : `season ${season.number}, ${season.info().label.toLowerCase()}`}) is discarded, with its season. Export it first from the Run menu if you want to keep it.`;
@@ -606,7 +610,7 @@ async function boot() {
   };
   ui.newRun.addEventListener('close', async () => {
     if (ui.newRun.returnValue !== 'ok' || running) return;
-    const kept = ui.nrKeep.checked && !ui.nrKeepRow.hidden ? userChanged(trainer) : {};
+    const kept = ui.nrKeep.checked && !ui.nrKeepRow.hidden ? userChanged(season.pre) : {};
     setSeason(new Season(newTrainer(ui.nrTracks.value, {teams: +ui.nrTeams.value, ...kept})));
     // the kept settings are this run's own changes from round 1, so they show as changes and carry on again
     trainer.changes = Object.entries(kept).filter(([p, v]) => v !== getParam(DEFAULTS, p)).map(([path, to]) => ({round: 0, path, from: getParam(DEFAULTS, path), to}));
@@ -616,8 +620,8 @@ async function boot() {
   });
   ui.threads.addEventListener('change', renderPhase);          // the pace note names the threads
   ui.trackChoice.onchange = async () => {
-    trainer.cfg.poolChoice = ui.trackChoice.value;
-    trainer.pool = poolFor(ui.trackChoice.value);
+    season.pre.cfg.poolChoice = ui.trackChoice.value;
+    season.pre.pool = poolFor(ui.trackChoice.value);
     log(`Tracks: ${ui.trackChoice.selectedOptions[0].text}. Practice and timed runs use them from the next round.`);
     if (!running) await ctx.save();
   };
