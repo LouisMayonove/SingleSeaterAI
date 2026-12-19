@@ -187,7 +187,7 @@ export function init(root, ctx) {
       const n = se.pre.teams.length;
       $('.su-verdict').innerHTML = `<span class="label">Cars that finished the test races${fresh ? '' : ` · at round ${rd.round.toLocaleString()}`}</span>
         <span class="num ${rd.warn ? 'warn' : 'good'}">${Math.round(100 * rd.finishShare)}<small>%</small></span>` +
-        (rd.warn ? `<div class="alert"><b>Most cars crash out of races.</b> More pre-season training with practice races (phase 3) is recommended before starting a season. You can start anyway.</div>`
+        (rd.warn ? `<div class="alert"><b>Most cars crash out of races.</b> Racing is learnt in the pre-season's practice races (phase 3), not in a weekend's practice: train longer in phase 3 before starting a season. You can start anyway.</div>`
           : `<p>Most cars get to the flag. Contact: ${rd.contactPerCar.toFixed(1)} m/s of impact per car per race, ${rd.atFaultPerCar.toFixed(1)} of it the car's own fault.</p>`);
       $('.su-by').innerHTML = rd.byTrack.map(b => `<div><span>${esc(shortName(ctx, b.track))}</span><meter min="0" max="1" low="0.4" high="${se.cfg.readyWarn}" optimum="1" value="${b.finished / n}"></meter><span class="num">${Math.round(100 * b.finished / n)}%</span></div>`).join('');
     }
