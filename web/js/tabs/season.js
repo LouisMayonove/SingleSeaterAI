@@ -2,7 +2,7 @@
 //   #season           the hub: what to do next, this weekend's sessions, the calendar, the standings
 //   #season/setup     New season: the race readiness check, the calendar, the weekend format, Start
 //   #season/w3        a weekend's results: qualifying (against the pre-season driver), both races, lap chart
-// Design: mockups/season.html and docs/ui.md. A race the user has not watched or skipped stays hidden
+// Design: docs/ui.md. A race the user has not watched or skipped stays hidden
 // everywhere (season.standings() counts only races seen; the form shows "?").
 //
 // ctx (from app.js): season, running(), runNext(), pause(), checkReadiness(), launch(preChanges, plan), openSettings(),

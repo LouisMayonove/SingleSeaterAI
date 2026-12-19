@@ -41,7 +41,7 @@ worktree of `main` (or merge your branch into it there), never a folder another 
 | Part | Files |
 |---|---|
 | Backend | `web/js/rl/`, `physics.js`, `race.js`, `track.js`, `tracks.js`, `limits.js`, `brain.js`, `config.js`, `setup.js`, `rng.js`, `worker.js`, `pool.js`, `store.js`, `tools/`, `experiments/`, `docs/status.md`, `docs/training.md`, `docs/physics.md`, `docs/tracks.md` |
-| Frontend | `web/index.html`, `web/css/`, `web/js/tabs/`, `render.js`, `mockups/`, `docs/ui.md` |
+| Frontend | `web/index.html`, `web/css/`, `web/js/tabs/`, `render.js`, `docs/ui.md` |
 | Shared, edit with care | `web/js/app.js` (training loop and Train tab), `web/js/chart.js` (app and experiment viewer), `web/js/rl/report.js` (Train tab text from the training history), `docs/files.md`, `README.md` |
 
 Edit a file of the other part, or a shared one, only when your task needs it, keep the change small,

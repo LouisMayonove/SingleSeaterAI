@@ -1,20 +1,13 @@
 # UI guidelines
 
 How the app should look and behave. Read this before changing anything under `web/` that a person
-sees, or anything in `mockups/`.
+sees.
 
-The target design is in `mockups/`: one static page per tab (`train.html`, `tracks.html`,
-`physics.html`, `brain.html`) sharing `theme.css` and `common.js`, plus `season.html` for the
-championship season (Season hub, New season setup with the race readiness check, a race replay in the
-Live tab, a weekend's results; in the app since December 2026). When this file and a mockup
-disagree, this file wins. When the app (`web/css/app.css`, `web/index.html`) and the mockups
-disagree, the mockups show where the app is heading.
+The design was first drawn as static mockups, one page per tab; every one of them is now built in the
+app, so they were removed (December 2026; they are in the git history). The app itself is the
+reference: `web/css/app.css` and `web/index.html`. When this file and the app disagree, this file wins.
 
-### Where the app differs from the mockups
-
-The app follows the mockups' look and layout since December 2026 (`web/css/app.css` carries the
-tokens and components of `theme.css`). The mockups were drawn for an older training method, so the
-app keeps their form but shows what the engine has today:
+### What the app shows
 
 * **Train:** rounds instead of generations; no stages, pass streak, autopilot or target line. The
   progress bar has one segment per team (no rev lights). The status lights are the teams that have
@@ -38,14 +31,13 @@ app keeps their form but shows what the engine has today:
 * **Race map** (Train tab): drag to pan, scroll or pinch to zoom, double-click (or Whole track) for the
   whole circuit; dragging while following a car lets go of it and keeps the view where it is; clicking
   a car follows it (`TrackView.enablePanZoom`, `onDetach`, `onTap`).
-* **Driver's view** (the Train tab's third camera mode, in place of the track; it was the Brain tab;
-  `mockups/brain.html` is its model): the timing board picks the driver, and the list of every input is
+* **Driver's view** (the Train tab's third camera mode, in place of the track; it was the Brain tab): the timing board picks the driver, and the list of every input is
   in Details. The real track turns around the car (the car points up, `TrackView` mode `'driver'`);
   every sensor on it is decoded from the driver's own inputs, not from the track geometry, so where a
   sensor is drawn is where the network thinks it is. Beside it: the car's state (tyres, air, race,
   setup), a minimap, and the outputs as a steering wheel, throttle, brake and reverse; 10 input groups
   and 3 outputs, as in `web/js/brain.js`. Near and All sensors set how far ahead it shows.
-* **Season** (`tabs/season.js`, model `mockups/season.html`; the engine is `rl/season.js` and `session.js`):
+* **Season** (`tabs/season.js`; the engine is `rl/season.js` and `session.js`):
   the first tab, and the start page once a season has begun. The hub has one "Next" card with one main
   button (set up the season, start practice, run qualifying, start a race, or watch a race that is ready), the
   weekend's sessions, a "Stop before" setting, the calendar strip, the standings and the pre-season card.
@@ -103,7 +95,7 @@ app keeps their form but shows what the engine has today:
 
 ## Visual language
 
-All values are CSS variables in `mockups/theme.css`. Use the variables, not raw hex values.
+All values are CSS variables at the top of `web/css/app.css`. Use the variables, not raw hex values.
 
 ### Colour
 
@@ -160,13 +152,14 @@ Reuse these from `theme.css` before inventing new ones.
 
 ## Charts and maps
 
-Use the helpers in `mockups/common.js`:
+Use the app's own helpers:
 
-* `lineChart(box, rows, series, opts)` sizes itself from its container, redraws on resize, shows a
-  crosshair and a tooltip on hover, and labels each line at its end. Prefer end labels to a legend.
-* `trackMap(svg, track, opts)` draws walls, asphalt, edges, kerbs and the chequered start line.
-  `opts.speed` colours the line by speed, `opts.thin` draws a thumbnail. It returns a marker for
-  linking a chart hover to a place on the track.
+* `LineChart` (`web/js/chart.js`) sizes itself from its container, redraws on resize, shows a
+  crosshair and a tooltip on hover or tap, and labels each line at its end. Prefer end labels to a
+  legend. Each chart sits in a panel with its finding, "How to read it" and a table view.
+* `TrackView` (`web/js/render.js`) draws walls, asphalt, edges, kerbs and the chequered start line,
+  with the whole-track and follow cameras; it can colour the line by speed, mark a point (to link a
+  chart hover to a place on the track) and draw a thumbnail.
 
 Rules:
 
@@ -202,16 +195,11 @@ Rules:
 
 ## Checking your change
 
-The mockups open straight from disk, but a browser driven by an agent usually cannot open `file://`
-pages. Serve the repository root instead, with nothing to install:
+Serve the app, with nothing to install (use another port if 8000 is taken by another session):
 
 ```sh
-python -m http.server 8001 --bind 127.0.0.1   # mockups: http://127.0.0.1:8001/mockups/brain.html
-npm run serve                                  # the app:  http://127.0.0.1:8000/
+node tools/serve.mjs 8001   # the app: http://127.0.0.1:8001/
 ```
 
 Check that the console is clean, and check the page at desktop width and at 390 px. Add `?v=2` to
 the URL if the browser serves an old script. Stop the server you started when you are done.
-
-`mockups/data.js` is generated from the real engine by `node mockups/build-data.mjs`; regenerate it
-rather than editing it by hand.

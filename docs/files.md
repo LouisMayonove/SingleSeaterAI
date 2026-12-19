@@ -10,7 +10,7 @@ step: what is in `web/` is exactly what the browser runs.
 | `README.md` | What the project is, how to run it, the app's tabs, and a short tour of how it works |
 | `LICENSE` | MIT licence |
 | `package.json` | Project name and the `npm run` shortcuts (`serve`, `check`, `tracks`); there are no dependencies |
-| `.gitignore` | Keeps caches and local environments out of git (`tools/.cache/`, `node_modules/`, `.venv/`, `__pycache__/`) |
+| `.gitignore` | Keeps the import cache and `node_modules/` out of git |
 | `.gitattributes` | Line-ending normalisation for text files |
 | `.github/workflows/pages.yml` | On every push to `main`: runs the self-checks, then publishes `web/` to GitHub Pages |
 
@@ -19,7 +19,7 @@ step: what is in `web/` is exactly what the browser runs.
 | File | Purpose |
 |---|---|
 | `index.html` | The page: header, the welcome screen, the Train, Tracks and Physics tabs with all their fixed text, the phone tab bar and the new-run dialog |
-| `css/app.css` | All the styles: the theme of `docs/ui.md` (tokens and components from `mockups/theme.css`), then each tab's layout and the phone layout |
+| `css/app.css` | All the styles: the theme of `docs/ui.md` (its tokens and shared components), then each tab's layout and the phone layout |
 | `tracks/circuits.json` | The ten real circuits imported from OpenStreetMap (ODbL): centrelines every 4 m, widths, barriers and run-off surfaces, start lines, where each came from, attribution. Written by `tools/fetch-tracks.mjs` |
 | `tracks/tum-widths.json` | Track widths for eight circuits combining OpenStreetMap and the TUM racetrack database, with flags where they disagree; LGPL-3.0 (`tracks/LICENSE-TUM-widths.md`, `tracks/licences/`), kept apart from `circuits.json` for that reason. Written by `tools/fetch-tracks.mjs` |
 
@@ -42,6 +42,7 @@ step: what is in `web/` is exactly what the browser runs.
 | `session.js` | Runs a season on the worker threads step by step (`SeasonRunner`): stops before qualifying and races, saves after each step, readiness test races |
 | `store.js` | Saves the run in the browser (IndexedDB) after every round, and exports or imports it as a gzipped file |
 | `render.js` | Draws a track and cars on a canvas, with the whole-track and follow cameras; optionally a coloured centreline, a marked point and a thumbnail mode |
+| `util.js` | Small helpers shared by the page's modules (`esc`, HTML escaping) |
 | `chart.js` | The SVG line charts used everywhere, each in a panel: title, finding, end labels or legend, hover or tap crosshair (with a hook to link a map), "How to read it" and a table view |
 
 ### `web/js/rl/`: reinforcement learning
@@ -65,6 +66,8 @@ step: what is in `web/` is exactly what the browser runs.
 | `tracks.js` | Tracks tab: every circuit with its map, statistics, fastest possible speed and width along the lap |
 | `physics.js` | Physics tab: the setup lab (wing and speed sliders, or a team's own setup) and curves of downforce, grip, tyre wear and more, from the simulation's own constants and formulas |
 | `carview.js` | The setup lab's side view of the car: forces on the wings and drag to scale, and animated airflow |
+| `season.js` | Season tab: the hub (next step, standings, calendar), planning the season, a weekend's results; also the result tables the race replay uses |
+| `race.js` | Race replay (`#race/<weekend>/<race>`, shown as the Live tab): re-simulates a race from its spec at 1x to 8x, with timing tower and race control; marks the race as seen |
 | `welcome.js` | Welcome screen shown on a first visit: what the app is, how the season is organised, the visitor's run on a track |
 | `brain.js` | The driver's view, a camera mode of the Train tab (also used by the experiment viewer): a team's driver live, what it sees, its network firing, its decision and every input |
 | `settings.js` | The Train tab's Training settings dialog (Run menu): every setting of `rl/params.js` with its explanation, marks for values that differ from the default, the run's record of changes; applied from the next round |
@@ -87,24 +90,10 @@ step: what is in `web/` is exactly what the browser runs.
 |---|---|
 | `ppo-drive.mjs` | Trains one team with the app's code and settings (options override parts); logs every update and saves the policy at every timed run |
 | `viewer.html`, `viewer.js` | Live viewer for runs, at `/experiments/viewer.html` on the local server: charts, latest timed-run results and a replay of the latest saved driver |
-| `runoff-test.mjs` | Drives a saved driver, without training, on the generated tracks at their own width, then rebuilt at 14 or 8 m all round, each with less and less run-off (as generated down to 0 m), to see what confuses it. Log in `logs/runoff-test.log` |
+| `tune.mjs` | Settings search: random sets of training settings, each trained with a few seeds through `ppo-drive.mjs`, ranked in `logs/tune-<name>.md`; resumes a stopped search |
 | `.gitignore` | Keeps `logs/` and `checkpoints/` out of git |
 | `logs/<name>.log` | (not committed) one line per update and per timed run of each experiment |
 | `checkpoints/<name>.json` | (not committed) the latest saved policy of each experiment |
-
-## `mockups/`: design mockups
-
-Static pages for trying out a new look of the app; they open straight from disk and are not part of
-the app.
-
-| File | Purpose |
-|---|---|
-| `train.html`, `tracks.html`, `physics.html`, `brain.html` | Mockups of the four tabs in a motorsport theme |
-| `season.html` | Mockup of the championship season: Season hub, New season setup, race replay, weekend results (sample data) |
-| `theme.css` | The mockups' theme |
-| `common.js` | Shared mockup helpers: SVG line charts and track maps |
-| `build-data.mjs` | Builds `data.js` from the real engine (`node mockups/build-data.mjs`) |
-| `data.js` | Generated data the mockups read: circuit outlines, track statistics, physics curves. Do not edit by hand |
 
 ## `docs/`
 

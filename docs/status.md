@@ -51,11 +51,11 @@ learning settings found by the settings search (set c04, below).
 ```
 git clone https://github.com/LouisMayonove/SingleSeaterAI.git
 cd SingleSeaterAI
-node tools/check.mjs          # 8 self-checks, all should pass (Node 18 or later; 24 used so far)
+node tools/check.mjs          # the self-checks, all should pass (Node 18 or later; 24 used so far)
 npm run serve                 # app at http://localhost:8000/, viewer at /experiments/viewer.html
 ```
 
-No build step and no dependencies to install. Helper Python scripts are run with `uv`.
+No build step and no dependencies to install.
 
 **Not in git** (ignored, so they stay on the old computer unless copied by hand):
 
@@ -86,8 +86,6 @@ node experiments/ppo-drive.mjs '{"name":"my-run","tracks":["all"],"evalTracks":[
 * A stopped run carries on from its last timed run with `'{"name":"my-run","resume":true}'`; add
   `"iterations"` to extend a finished one. Settings searches: `experiments/tune.mjs` (random settings,
   a few seeds each, ranked table in `experiments/logs/tune-<name>.md`); it resumes its own stopped runs.
-* `node experiments/runoff-test.mjs <run name>` drives a saved driver (no training) on the
-  generated tracks rebuilt narrower and with less run-off. Log: `experiments/logs/runoff-test.log`.
 
 ## Training speed on the old computer
 
@@ -171,7 +169,7 @@ but **never Monaco**.
    from standstill at 1.20 or 1.35 km it does not move at all; same around 2.8 km. Pushed to 40 km/h
    by hand, it brakes to a stop again within about 34 m. In 60 noisy practice attempts from 1.0 km,
    all 60 stopped within about 50 m.
-2. **Not the tight run-off.** `runoff-test.mjs` on the 10 generated tracks: with run-off reduced to
+2. **Not the tight run-off.** `runoff-test.mjs` (since removed; in the git history) on the 10 generated tracks: with run-off reduced to
    0 m (wall at the track edge) the driver still laps 9 of 10 at the normal 14 m width.
 3. **It is the width.** Narrowed to Monaco's 8 m, the same tracks are lapped 1 of 10 times even with
    generous run-off, and most stops happen with no wall contact. Nearly every training track is

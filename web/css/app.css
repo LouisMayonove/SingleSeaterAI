@@ -1,5 +1,5 @@
 /* SingleSeater AI: a scientific lab with a motorsport broadcast look (see docs/ui.md).
-   The tokens and shared components follow mockups/theme.css; the app-specific parts come after. */
+   The tokens and shared components come first; the app-specific parts come after. */
 
 :root {
   color-scheme: dark;
@@ -727,7 +727,7 @@ details.how.cols dd { margin: 0; color: var(--text-3); max-width: 72ch; }
   .caption { align-items: flex-start; flex-wrap: wrap; }
 }
 
-/* ================================================================ Season tab (tabs/season.js; mockups/season.html) */
+/* ================================================================ Season tab (tabs/season.js) */
 .ss-view { display: flex; flex-direction: column; gap: var(--s4); }
 .ss-view[hidden] { display: none; }
 .next { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); align-items: center; padding: var(--s4); border-left: 3px solid var(--red); }

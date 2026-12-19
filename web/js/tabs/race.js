@@ -2,7 +2,6 @@
 // (rl/weekend.js), so the page re-simulates it from the start with RaceRunner, at 1x to 8x; seeking is
 // fast-forwarding in slices (or starting again for a moment already passed). Watching to the flag, or
 // "Skip to result", marks the race as seen (season.markSeen): only then does it count in the standings.
-// Design: mockups/season.html (#race).
 
 import {TrackView, TrackFx} from '../render.js';
 import {team} from '../config.js';
