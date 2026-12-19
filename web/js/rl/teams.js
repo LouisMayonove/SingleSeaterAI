@@ -45,6 +45,8 @@ export function teamsConfig(over = {}) {
   };
 }
 const PRESEASON_DEFAULTS = teamsConfig().preseason;
+// the pre-season settings that are also PackEnv's options (pack.js), handed to the workers with each job
+const PACK_KEYS = ['cars', 'gridShare', 'spread', 'contactCost', 'contactFaultOnly', 'stopCost'];
 
 // The pre-season phase of a round and its settings: {phase, damage, wallCost, ramp (0..1), races (share of
 // the practice cars racing; 0 before phase 3)}. Damage and wall cost follow phase 2's ramp in phase 3 too.
@@ -118,8 +120,7 @@ export class TeamTrainer {
       for (const t of this.teams) if (!t.raced) { t.ppo.clearUnseenInputs(); t.raced = true; }
       drivers = this.teams.map(t => ({team: t.id, genes: Array.from(t.genes), ...driverState(t.ppo)}));
     }
-    const pack = ph.races ? {envShare: ph.races, cars: p.cars, gridShare: p.gridShare, spread: p.spread, contactCost: p.contactCost,
-      contactFaultOnly: p.contactFaultOnly, stopCost: p.stopCost} : null;
+    const pack = ph.races ? {envShare: ph.races, ...Object.fromEntries(PACK_KEYS.map(k => [k, p[k]]))} : null;
     const {hidden, vfHidden, ...learn} = this.cfg.ppo;
     return this.teams.map(t => {
       const st = t.ppo.state();

@@ -45,8 +45,37 @@ function hardCorners(tr, radius) {
   return out;
 }
 
-export class DriveEnv {
+// What both training worlds (this one and the practice races of pack.js) do at the end of a step. The
+// learner is car 0 of this.race; see() writes the observations.
+export class LearnerEnv {
+  // The reward: progress, minus the wall cost, idling and `cost` (the env's own costs this step). The
+  // episode ends when the car failed (stuck or out: failCost) or the time is up (truncated: cut off, not
+  // failed, so the critic estimates the rest). Returns {reward, done, truncated, info}; this.obs is then the
+  // next observation (after a reset, the new episode's first one). info(prog, impact, failed): the row of a
+  // finished episode.
+  endStep(finished, failed, cost, failCost) {
+    const c = this.cfg, race = this.race, prog = race.progress[0], impact = race.c.wallImpact[0];
+    let reward = c.progressScale * (prog - this.lastProgress) - c.wallCost * (impact - this.lastImpact) - cost;
+    if (race.c.speed(0) < c.idleSpeed) reward -= c.idleCost;
+    this.lastProgress = prog; this.lastImpact = impact;
+    const done = failed || finished, truncated = finished && !failed;
+    if (failed) reward -= failCost;
+    this.epReturn += reward; this.epSteps++;
+    let info = null;
+    if (done) {
+      if (truncated) { this.see(); this.termObs = Float32Array.from(this.obs); }   // for the critic's estimate
+      info = this.info(prog, impact, failed);
+      this.episodes++;
+      if (this.sink) this.sink.push(info);                             // for the caller's statistics (practice races)
+      this.reset();
+    } else this.see();
+    return {reward, done, truncated, info};
+  }
+}
+
+export class DriveEnv extends LearnerEnv {
   constructor(tracks, rng, opts = {}, genes = null) {
+    super();
     this.cfg = {...ENV_DEFAULTS, ...opts};
     this.tracks = tracks; this.rng = rng;
     this.genes = genes || new Float32Array(N_GENES).fill(0.5);
@@ -115,21 +144,10 @@ export class DriveEnv {
       finished = race.step(this.act);
       if (race.stuck[0] || race.c.dnf[0]) break;
     }
-    const prog = race.progress[0], impact = race.c.wallImpact[0];
-    let reward = c.progressScale * (prog - this.lastProgress) - c.wallCost * (impact - this.lastImpact);
-    if (race.c.speed(0) < c.idleSpeed) reward -= c.idleCost;
-    this.lastProgress = prog; this.lastImpact = impact;
-    const failed = race.stuck[0] === 1 || race.c.dnf[0] === 1;
-    const done = failed || finished, truncated = finished && !failed;
-    if (failed) reward -= c.stuckCost;
-    this.epReturn += reward; this.epSteps++;
-    let info = null;
-    if (done) {
-      if (truncated) { observe(race, this.obs); this.termObs = Float32Array.from(this.obs); }   // for the critic's estimate
-      info = {ret: this.epReturn, dist: prog, impact, seconds: race.t, failed, track: this.track.key, lapShare: prog / this.track.length};
-      this.episodes++;
-      this.reset();
-    } else observe(race, this.obs);
-    return {reward, done, truncated, info};
+    return this.endStep(finished, race.stuck[0] === 1 || race.c.dnf[0] === 1, 0, c.stuckCost);
+  }
+  see() { observe(this.race, this.obs); }
+  info(prog, impact, failed) {
+    return {ret: this.epReturn, dist: prog, impact, seconds: this.race.t, failed, track: this.track.key, lapShare: prog / this.track.length};
   }
 }

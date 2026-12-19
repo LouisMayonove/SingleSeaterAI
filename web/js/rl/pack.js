@@ -14,7 +14,7 @@ import {drivingRace} from '../config.js';
 import {OBS_SIZE, N_ACT, observe} from '../brain.js';
 import {walls} from '../physics.js';
 import {speedProfile} from '../limits.js';
-import {ENV_DEFAULTS} from './env.js';
+import {ENV_DEFAULTS, LearnerEnv} from './env.js';
 import {DrivenRace} from './rollout.js';
 import {MLP, RunningNorm, greedyAction} from './ppo.js';
 
@@ -42,9 +42,10 @@ export function driverFrom(d) {
 
 
 
-export class PackEnv {
+export class PackEnv extends LearnerEnv {
   // rivals: [{ppo, genes}] (PPO objects, not trained here)
   constructor(tracks, rng, opts = {}, genes, rivals) {
+    super();
     this.cfg = {...ENV_DEFAULTS, ...PACK_DEFAULTS, ...opts};
     this.tracks = tracks; this.rng = rng; this.genes = genes; this.rivals = rivals;
     this.n = Math.min(this.cfg.cars, 1 + rivals.length);
@@ -107,24 +108,16 @@ export class PackEnv {
       stuck = race.c.active[0] === 1 && race.t - race.bestProgressT[0] > c.stuckTimeout;   // the learner's own, shorter rule
       if (stuck || race.c.dnf[0]) break;
     }
-    const prog = race.progress[0], impact = race.c.wallImpact[0], contact = c.contactFaultOnly ? race.atFault[0] : race.contact[0];
-    let reward = c.progressScale * (prog - this.lastProgress) - c.wallCost * (impact - this.lastImpact) - c.contactCost * (contact - this.lastContact);
-    if (race.c.speed(0) < c.idleSpeed) reward -= c.idleCost;
-    this.lastProgress = prog; this.lastImpact = impact; this.lastContact = contact;
-    const failed = stuck || race.c.dnf[0] === 1;
-    const done = failed || finished, truncated = finished && !failed;
-    if (failed) reward -= stuck && !race.c.dnf[0] && c.stopCost != null ? c.stopCost : c.stuckCost;
-    this.epReturn += reward; this.epSteps++;
-    let info = null;
-    if (done) {
-      if (truncated) { observe(race, this.obsAll); this.termObs = Float32Array.from(this.obs); }
-      info = {ret: this.epReturn, dist: prog, impact, contact: race.contact[0], atFault: race.atFault[0], seconds: race.t, failed,
-        retired: race.c.dnf[0] === 1, track: this.track.key, kind: this.startKind, pack: true};
-      this.episodes++;
-      if (this.sink) this.sink.push(info);                             // for the caller's statistics
-      this.reset();
-    } else observe(race, this.obsAll);
-    return {reward, done, truncated, info};
+    const contact = c.contactFaultOnly ? race.atFault[0] : race.contact[0], cost = c.contactCost * (contact - this.lastContact);
+    this.lastContact = contact;
+    const failCost = stuck && !race.c.dnf[0] && c.stopCost != null ? c.stopCost : c.stuckCost;
+    return this.endStep(finished, stuck || race.c.dnf[0] === 1, cost, failCost);
+  }
+  see() { observe(this.race, this.obsAll); }
+  info(prog, impact, failed) {
+    const race = this.race;
+    return {ret: this.epReturn, dist: prog, impact, contact: race.contact[0], atFault: race.atFault[0], seconds: race.t, failed,
+      retired: race.c.dnf[0] === 1, track: this.track.key, kind: this.startKind, pack: true};
   }
 }
 
