@@ -147,15 +147,34 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
   <div class="ss-setup ss-view" hidden>
    <section class="page-head"><div>
      <span class="label kicker">New season</span>
-     <h1>Set up the season</h1>
-     <p>Check the drivers can race, choose the calendar and the race format, then freeze the drivers and start.</p>
+     <h1>Plan the season</h1>
+     <p>How long the pre-season trains, the calendar and the race format. Then one button runs it all: races are computed as it goes and stay hidden until you watch them.</p>
    </div></section>
    <section class="card su-closed" hidden><p>This season has already started. A new one can be set up after its last weekend.</p><a class="btn" href="#season">Back to the season</a></section>
    <div class="su-body">
-    <section class="panel" aria-labelledby="suRdTitle">
-      <div class="panel-head"><h2 id="suRdTitle"><span class="step-n">1</span>Race readiness</h2><button class="btn btn-sm su-check" data-act="check">Run the check</button></div>
-      <div class="ready-body"><div class="verdict su-verdict"></div><div class="by-track su-by" aria-label="Share of cars that finished, by circuit"></div></div>
-      <details class="how"><summary>How it is measured</summary>
+    <section class="panel" aria-labelledby="suPreTitle">
+      <div class="panel-head"><h2 id="suPreTitle"><span class="step-n">1</span>Pre-season</h2><button class="btn btn-sm" data-act="settings">All training settings…</button></div>
+      <div class="pre-now">
+        <p class="su-pre-now"></p>
+        <div class="phase-bar su-phase-bar" aria-hidden="true"></div>
+      </div>
+      <div class="fmt">
+        <div><div class="what"><b>Length</b><small>The pre-season trains until this round, then the season starts on its own</small></div>
+          <div class="len-ctl"><label class="st-num">Until round <input type="number" class="su-end" min="0" step="100" inputmode="numeric"></label>
+            <div class="seg su-len" role="group" aria-label="Add rounds"><button data-add="0">Now</button><button data-add="500">+500</button><button data-add="1000">+1,000</button><button data-add="2000">+2,000</button><button data-add="5000">+5,000</button></div></div></div>
+        <div><div class="what"><b>Phase 2 · damage</b><small>From this round, hitting a wall costs speed and can retire the car</small></div>
+          <div class="len-ctl"><label class="st-num">From round <input type="number" class="su-p2" min="1" step="50" inputmode="numeric"></label><small class="su-p2-note"></small></div></div>
+        <div><div class="what"><b>Phase 3 · practice races</b><small>From this round, part of the practice is spent racing the other teams: this is where drivers learn to race</small></div>
+          <div class="len-ctl"><label class="st-num">From round <input type="number" class="su-p3" min="1" step="50" inputmode="numeric"></label><small class="su-p3-note"></small></div></div>
+        <div><div class="what"><b>Practice cars racing</b><small>In phase 3, the share of each team's practice cars that race; the rest practise alone</small></div>
+          <label class="st-num"><input type="number" class="su-share" min="0" max="100" step="5" inputmode="numeric"><small>%</small></label></div>
+      </div>
+      <p class="su-pre-warn alert-line" hidden></p>
+      <div class="ready-sub">
+        <div class="ready-body"><div class="verdict su-verdict"></div><div class="by-track su-by" aria-label="Share of cars that finished, by circuit"></div></div>
+        <div class="ready-foot"><button class="btn btn-sm su-check" data-act="check">Run the check</button><span class="note">Measured again at the end of the pre-season, just before the drivers are frozen.</span></div>
+      </div>
+      <details class="how"><summary>How race readiness is measured</summary>
         <p>All the drivers, as they are now, race each other a few laps from a grid on 3 circuits, with collisions and damage and without exploration noise. Readiness is the share of cars that see the flag. Under 60%, most races end in crashes. It takes a few seconds.</p></details>
     </section>
     <section class="panel" aria-labelledby="suCalTitle">
@@ -186,18 +205,14 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
     <div class="setup-go">
       <p class="su-eta"></p>
       <a class="btn" href="#season">Cancel</a>
-      <button class="btn btn-primary su-start" data-act="start"><span>Start the season</span></button>
+      <button class="btn btn-primary su-start" data-act="start"><span>Launch the season</span></button>
     </div>
    </div>
    <dialog class="su-confirm" aria-labelledby="suCfTitle">
      <form method="dialog">
-       <h2 id="suCfTitle">Start the season?</h2>
-       <ul>
-         <li>The drivers are frozen as they are after <b class="su-confirm-round"></b> rounds of pre-season.</li>
-         <li>Each weekend's practice starts again from them, on that weekend's circuit only.</li>
-         <li>Pre-season training cannot be resumed in this season. Export the run first (Run menu, Live tab) to keep a copy you can go on training.</li>
-       </ul>
-       <div class="dialog-actions"><button class="btn" value="cancel">Cancel</button><button class="btn btn-danger" value="ok">Start the season</button></div>
+       <h2 id="suCfTitle">Launch the season?</h2>
+       <ul class="su-confirm-list"></ul>
+       <div class="dialog-actions"><button class="btn" value="cancel">Cancel</button><button class="btn btn-danger" value="ok">Launch</button></div>
      </form>
    </dialog>
   </div>

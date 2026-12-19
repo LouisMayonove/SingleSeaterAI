@@ -109,6 +109,7 @@ function setSeason(se) {
       const was = trainer;
       trainer = season.practice ?? season.pre;
       if (kind === 'practice' && !season.practice) log(`Practice at ${trackName(season.weekend.track)} done after ${season.weekend.practice.rounds} rounds. Qualifying is next.`);
+      if (kind === 'readiness' && season.readiness) log(`Pre-season over after round ${season.pre.round.toLocaleString()}. Race readiness: ${Math.round(100 * season.readiness.finishShare)}% of cars finished the test races${season.readiness.warn ? ' (low: most races may end in crashes)' : ''}. The drivers are frozen; the season starts.`, season.readiness.warn ? 'error' : 'session');
       if (kind === 'qualifying') log(`Qualifying at ${trackName(season.weekend.track)}: pole for ${teamName(season.weekend.race1.grid[0])}.`);
       if (kind === 'race') {
         const w = season.weekend, which = w.race2?.result && w.session === 'done' ? 'race2' : 'race1';
@@ -151,7 +152,7 @@ async function trainLoop() {
   try { await runner.run({stopBefore: season.ui.stopBefore || 'races'}); }
   finally {
     running = false;
-    log(`Stopped before ${seasonLabel(season.info())}. Saved in this browser.`);
+    log(season.stage === 'finished' ? `Season ${season.number} finished. Saved in this browser.` : `Stopped before ${seasonLabel(season.info())}. Saved in this browser.`);
     setProgress(0, 0, ''); updateControls(); tabs.season?.refresh();
   }
 }
@@ -354,11 +355,19 @@ const ctx = {get trainer() { return trainer; }, get season() { return season; },
     try { const r = await runner.readiness(); log(`Race readiness at round ${trainer.round}: ${Math.round(100 * r.finishShare)}% of cars finished the test races.`); }
     catch (err) { log('The readiness check failed: ' + err.message, 'error'); }
   },
-  async startSeason(calendar, settings) {
-    season.endPreseason(calendar, settings);
-    log(`Season ${season.number} set up: ${calendar.length} weekends, drivers frozen after round ${season.base.round}.`);
+  // the plan from Plan the season: the pre-season's phase settings (training settings, on season.pre), then
+  // season.plan (end round, calendar, weekend settings); the season then runs on its own to the end
+  async launch(preChanges, plan) {
+    const made = Object.keys(preChanges).length ? season.pre.setParams(preChanges, {running}) : [];
+    if (made.length) log(`Settings changed from round ${(made[0].round + 1).toLocaleString()}: ${made.map(c => { const P = byPath[c.path]; return `${P.label} (${P.group === 'phase2' ? 'phase 2' : 'phase 3'}) ${fmtParam(P, c.from)} → ${fmtParam(P, c.to)}`; }).join('; ')}.`);
+    const was = season.planned;
+    season.plan(plan);
+    season.ui.stopBefore = 'nothing';
+    log(`Season ${season.number} ${was ? 'plan changed' : 'launched'}: pre-season to round ${season.cfg.preseasonRounds.toLocaleString()}, then ${season.cfg.calendar.length} weekend${season.cfg.calendar.length === 1 ? '' : 's'}.`);
     await ctx.save(); refreshStats(); updateControls();
+    if (!running) trainLoop();
   },
+  openSettings: () => settings.open(),
   async nextSeason() {
     season.nextSeason(); trainer = season.pre;
     log(`Season ${season.number}: back to pre-season training, from the drivers of the last season.`);

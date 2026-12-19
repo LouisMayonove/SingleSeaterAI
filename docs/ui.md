@@ -49,8 +49,11 @@ app keeps their form but shows what the engine has today:
   the first tab, and the start page once a season has begun. The hub has one "Next" card with one main
   button (set up the season, start practice, run qualifying, start a race, or watch a race that is ready), the
   weekend's sessions, a "Stop before" setting, the calendar strip, the standings and the pre-season card.
-  `#season/setup` is New season: the race readiness check (warning under 60% of cars finishing), the calendar
-  picker, the weekend format and a confirmation before the drivers are frozen. `#season/w3` is a weekend's
+  `#season/setup` is Plan the season: the pre-season (its length as an end round with +500 to +5,000 presets,
+  the phase 2 and 3 start rounds, the share of practice cars racing, a bar of the phases, a warning under
+  1,000 rounds of practice races, race readiness now), the calendar picker and the weekend format, then one
+  button, Launch the season, with the total time. It plans the season (`season.plan`) and runs it to the end
+  without stopping (`stopBefore: 'nothing'`); the readiness check runs on its own when the pre-season ends. `#season/w3` is a weekend's
   results: practice gain, qualifying against the pre-season driver, both races and a lap chart.
   **Spoilers:** a race that has been computed but not watched or skipped shows as "?" everywhere, and does not
   count in the standings (`season.markSeen`, `season.standings()`).

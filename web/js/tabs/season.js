@@ -5,12 +5,13 @@
 // Design: mockups/season.html and docs/ui.md. A race the user has not watched or skipped stays hidden
 // everywhere (season.standings() counts only races seen; the form shows "?").
 //
-// ctx (from app.js): season, running(), runNext(), pause(), checkReadiness(), startSeason(calendar, settings),
+// ctx (from app.js): season, running(), runNext(), pause(), checkReadiness(), launch(preChanges, plan), openSettings(),
 // nextSeason(), newRun(), save(), trackName, getTrack, circuitList, defaultPool, fmtDur.
 
 import {TEAMS} from '../config.js';
 import {fmtLap} from '../rl/report.js';
 import {SESSIONS, SESSION_NAMES} from '../rl/season.js';
+import {timeEstimate} from '../rl/teams.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
 const team = t => TEAMS[t % TEAMS.length];
@@ -84,11 +85,20 @@ export function init(root, ctx) {
 
     // the one thing to do next
     let title, text, actions = '';
+    const se_eta = se.seasonEta(), left = se_eta?.total != null ? ` About ${ctx.fmtDur(se_eta.total)} to the end of the season.` : '';
+    const auto = (se.ui.stopBefore || 'races') === 'nothing';
+    const watch = un ? `<a class="btn${running ? '' : ' btn-primary'}" href="#race/${un.k + 1}/${raceNo(un.which)}">${running ? '' : '<span>'}Watch ${shortName(ctx, se.weekends[un.k].track)} race ${raceNo(un.which)}${running ? '' : '</span>'}</a>` : '';
     if (running) {
-      title = info.weekend ? `${shortName(ctx, info.weekend.track)} · ${info.label.split(' · ')[1]}` : info.label;
-      text = info.session === 'practice' ? `Practice runs on its own${info.eta ? `, about ${ctx.fmtDur(info.eta)} left` : ''}. The season stops before qualifying.`
-        : info.stage === 'preseason' ? 'Training. The season can be set up once training is paused.' : 'Computing…';
-      actions = `<button class="btn" data-act="pause">Pause</button><a class="btn" href="#train">Watch training</a>`;
+      title = info.weekend ? `${shortName(ctx, info.weekend.track)} · ${info.label.split(' · ')[1]}` : se.planned ? `Pre-season · round ${se.pre.round.toLocaleString()} of ${se.cfg.preseasonRounds.toLocaleString()}` : info.label;
+      text = se.planned ? `The season is launched: the pre-season trains to round ${se.cfg.preseasonRounds.toLocaleString()}, then the readiness check, then ${plural(se.cfg.calendar.length, 'weekend')}.${left}`
+        : info.session === 'practice' ? `Practice runs on its own${info.eta ? `, about ${ctx.fmtDur(info.eta)} left` : ''}.${auto ? left : ' The season stops before qualifying.'}`
+        : info.stage === 'preseason' ? 'Training. Plan the season to set when the pre-season ends.' : auto ? `The season runs on its own; races stay hidden until you watch them.${left}` : 'Computing…';
+      if (un && !se.planned) text += ' A race is ready to watch while it carries on.';
+      actions = `${watch}<button class="btn" data-act="pause">Pause</button>${watch ? '' : '<a class="btn" href="#train">Watch training</a>'}`;
+    } else if (se.planned) {
+      title = `Season planned · pre-season to round ${se.cfg.preseasonRounds.toLocaleString()}`;
+      text = `Round ${se.pre.round.toLocaleString()} now. Then the readiness check and ${plural(se.cfg.calendar.length, 'weekend')}.${left}`;
+      actions = `<button class="btn btn-primary" data-act="next"><span>Continue</span></button><a class="btn" href="#season/setup">Change the plan</a>`;
     } else if (un) {
       const uw = se.weekends[un.k];
       title = `${shortName(ctx, uw.track)} · Race ${raceNo(un.which)} is ready`;
@@ -98,8 +108,8 @@ export function init(root, ctx) {
       const rd = se.readiness;
       title = `Pre-season training · round ${se.pre.round.toLocaleString()}`;
       text = rd && rd.round === se.pre.round ? `Race readiness: ${Math.round(100 * rd.finishShare)}% of cars finished the test races${rd.warn ? ', too few for a season yet' : ''}.`
-        : 'Check whether the drivers can race each other in the season setup.';
-      actions = `<a class="btn btn-primary" href="#season/setup"><span>Set up the season</span></a><a class="btn" href="#train">${se.pre.round ? 'Continue training' : 'Start training'}</a>`;
+        : 'Plan how long the pre-season trains, the calendar and the race format, then launch it all with one button.';
+      actions = `<a class="btn btn-primary" href="#season/setup"><span>Plan the season</span></a><a class="btn" href="#train">${se.pre.round ? 'Continue training' : 'Start training'}</a>`;
     } else if (se.stage === 'finished') {
       const champ = se.standings({seenOnly: false})[0];
       title = `Season ${se.number} champion: ${team(champ.team).name}`;
@@ -126,7 +136,8 @@ export function init(root, ctx) {
 
     // calendar and standings, once a season has a calendar
     const cal = se.cfg.calendar ?? [];
-    $('.ss-cal').hidden = $('.ss-standings').hidden = !cal.length;
+    $('.ss-cal').hidden = !cal.length;
+    $('.ss-standings').hidden = !cal.length || se.stage === 'preseason';
     if (cal.length) {
       $('.ss-calendar').innerHTML = cal.map((key, i) => {
         const cw = se.weekends[i], now = se.stage === 'season' && info.weekend?.index === i;
@@ -166,53 +177,95 @@ export function init(root, ctx) {
     return out;
   }
 
-  // ------------------------------------------------------------------ setup
+  // ------------------------------------------------------------------ setup: plan the season
+  // Drafts until Launch: `pre` the pre-season (end round, phase starts, race share; rounds stored from 0 and
+  // shown from 1 like everywhere else), `fmt` the weekend settings, `picked` the calendar.
   const PRACTICE = [25, 50, 100, 150, 200, 300, 400], STEP = {qualiLaps: [1, 5], raceLaps: [2, 20]};
-  let fmt = null;
+  let fmt = null, pre = null;
+  const fmtRound = r => (r + 1).toLocaleString();
+  function draftEta() {
+    const se = ctx.season, p = se.pre;
+    // the pre-season's pace with the drafted phase 3 (timeEstimate reads only history, round and cfg)
+    const est = timeEstimate({history: p.history, round: p.round, cfg: {...p.cfg, preseason: {...p.cfg.preseason, racesFrom: pre.racesFrom, raceShare: pre.raceShare}}});
+    const we = se.weekendEta();
+    if (!est || !we) return null;
+    const traffic = fmt.practiceCars === se.cfg.practiceCars ? 1 : fmt.practiceCars < se.cfg.practiceCars ? 1 / 1.7 : 1.7;
+    const weekend = we.perRound * traffic * fmt.practiceRounds + 3 + 2 * 0.3 * fmt.raceLaps;
+    const preS = est.toRound(pre.end), weekends = weekend * picked.length;
+    return {pre: preS, weekend, weekends, total: preS + weekends};
+  }
   function renderSetup() {
-    const se = ctx.season, pre = se.stage === 'preseason', rd = se.readiness, running = ctx.running();
-    $('.su-closed').hidden = pre; $('.su-body').hidden = !pre;
-    if (!pre) return;
-    picked ??= se.ui.draftCalendar ?? ctx.circuitList().map(c => c.key);
+    const se = ctx.season, open = se.stage === 'preseason', rd = se.readiness, running = ctx.running(), p = se.pre;
+    $('.su-closed').hidden = open; $('.su-body').hidden = !open;
+    if (!open) return;
+    picked ??= se.cfg.calendar?.length ? se.cfg.calendar.slice() : se.ui.draftCalendar ?? ctx.circuitList().map(c => c.key);
     fmt ??= {practiceRounds: se.cfg.practiceRounds, practiceCars: se.cfg.practiceCars, practiceSpread: se.cfg.practiceSpread, qualiLaps: se.cfg.qualiLaps, raceLaps: se.cfg.raceLaps, reverseTop: se.cfg.reverseTop};
-    // readiness
-    const fresh = rd && rd.round === se.pre.round;
+    const ps = p.cfg.preseason;
+    pre ??= {end: se.cfg.preseasonRounds ?? Math.max(p.round, ps.racesFrom) + 1000, damageFrom: ps.damageFrom, racesFrom: ps.racesFrom, raceShare: ps.raceShare};
+    pre.end = Math.max(pre.end, p.round);
+
+    // the pre-season: where it is, a bar of its phases to the planned end, and the drafted settings
+    const ph = p.phase(), names = ['', 'getting round', 'damage', 'practice races'];
+    $('.su-pre-now').innerHTML = `Now: <b>round ${p.round.toLocaleString()}</b>, phase ${ph.phase} (${names[ph.phase]}).` + (se.planned ? ` Planned to end after round ${se.cfg.preseasonRounds.toLocaleString()}.` : '');
+    const span = Math.max(pre.end, p.round, 1), seg = (a, b, cls, label) => b > a ? `<i class="${cls}" style="width:${(100 * (b - a) / span).toFixed(2)}%" title="${label}"><span>${label}</span></i>` : '';
+    const d2 = Math.min(pre.damageFrom, span), d3 = Math.min(Math.max(pre.racesFrom, d2), span);
+    $('.su-phase-bar').innerHTML = seg(0, d2, 'p1', 'P1') + seg(d2, d3, 'p2', 'P2') + seg(d3, span, 'p3', 'P3') +
+      `<b class="now" style="left:${(100 * Math.min(p.round, span) / span).toFixed(2)}%"></b>`;
+    const box = (cls, v) => { const el = $(cls); if (el !== document.activeElement) el.value = v; };
+    box('.su-end', pre.end); box('.su-share', Math.round(100 * pre.raceShare));
+    for (const [cls, key, n] of [['.su-p2', 'damageFrom', 2], ['.su-p3', 'racesFrom', 3]]) {
+      const started = p.round > ps[key];
+      box(cls, pre[key] + 1); $(cls).disabled = started;
+      $(cls + '-note').textContent = started ? `Under way since round ${fmtRound(ps[key])}` : pre[key] >= pre.end ? `After the end: no phase ${n} in this pre-season` : '';
+    }
+    $('.su-end').min = p.round;
+    const raceRounds = Math.max(0, pre.end - Math.max(pre.racesFrom, 0)), warn = $('.su-pre-warn');
+    warn.hidden = raceRounds >= 1000;
+    warn.textContent = raceRounds ? `Only ${raceRounds.toLocaleString()} rounds of practice races in this plan. Drivers usually need 1,000 or more before they can finish races.`
+      : 'No practice races in this plan: the drivers will not have learnt to race each other, and most races will end in crashes.';
+
+    // readiness now
     $('.su-check').disabled = running;
-    $('.su-check').textContent = rd ? 'Check again' : 'Run the check';
-    $('.su-check').title = running ? 'Pause training first' : 'Races the ten drivers 2 laps on 3 circuits; a few seconds';
+    $('.su-check').textContent = running ? 'Pause to check' : rd ? 'Check again' : 'Check now';
     if (!rd) {
-      $('.su-verdict').innerHTML = `<span class="label">Not checked yet</span><p>Run the check to see whether the drivers can race each other: ten cars, ${se.cfg.readyLaps} laps from a grid on ${se.cfg.readyTracks.length} circuits.${running ? ' Pause training first.' : ''}</p>`;
+      $('.su-verdict').innerHTML = `<span class="label">Race readiness · not checked yet</span><p>Can the drivers race each other now? Ten cars, ${se.cfg.readyLaps} laps from a grid on ${se.cfg.readyTracks.length} circuits.</p>`;
       $('.su-by').innerHTML = '';
     } else {
-      const n = se.pre.teams.length;
-      $('.su-verdict').innerHTML = `<span class="label">Cars that finished the test races${fresh ? '' : ` · at round ${rd.round.toLocaleString()}`}</span>
+      const n = p.teams.length;
+      $('.su-verdict').innerHTML = `<span class="label">Race readiness at round ${rd.round.toLocaleString()} · cars that finished</span>
         <span class="num ${rd.warn ? 'warn' : 'good'}">${Math.round(100 * rd.finishShare)}<small>%</small></span>` +
-        (rd.warn ? `<div class="alert"><b>Most cars crash out of races.</b> Racing is learnt in the pre-season's practice races (phase 3), not in a weekend's practice: train longer in phase 3 before starting a season. You can start anyway.</div>`
+        (rd.warn ? `<div class="alert"><b>Most cars crash out of races.</b> Racing is learnt in the pre-season's practice races (phase 3), not in a weekend's practice: plan more of them.</div>`
           : `<p>Most cars get to the flag. Contact: ${rd.contactPerCar.toFixed(1)} m/s of impact per car per race, ${rd.atFaultPerCar.toFixed(1)} of it the car's own fault.</p>`);
       $('.su-by').innerHTML = rd.byTrack.map(b => `<div><span>${esc(shortName(ctx, b.track))}</span><meter min="0" max="1" low="0.4" high="${se.cfg.readyWarn}" optimum="1" value="${b.finished / n}"></meter><span class="num">${Math.round(100 * b.finished / n)}%</span></div>`).join('');
     }
     // calendar
-    $('.su-count').textContent = `${picked.length} weekend${picked.length === 1 ? '' : 's'}`;
-    const keys = ctx.defaultPool();
-    $('.su-pick').innerHTML = keys.map(key => {
+    $('.su-count').textContent = plural(picked.length, 'weekend');
+    $('.su-pick').innerHTML = ctx.defaultPool().map(key => {
       const i = picked.indexOf(key), tr = ctx.getTrack(key);
       return `<button data-key="${key}" aria-pressed="${i >= 0}"><span class="order">${i + 1}</span>${thumb(ctx, key)}<b>${esc(shortName(ctx, key))}</b><small>${(tr.length / 1000).toFixed(2)} km · ${key.startsWith('real:') ? 'real' : 'generated'}</small></button>`;
     }).join('');
     // format
     $('.su-practice').textContent = plural(fmt.practiceRounds, 'round');
     $('.su-quali').textContent = plural(fmt.qualiLaps, 'lap');
-    $('.su-race').textContent = `${fmt.raceLaps} laps`;
+    $('.su-race').textContent = plural(fmt.raceLaps, 'lap');
     $('.su-reverse').value = fmt.reverseTop;
     $('.su-cars').value = fmt.practiceCars >= 10 ? 10 : 5;
     $('.su-spread').value = fmt.practiceSpread >= 1000 ? 'any' : '150';
-    const eta = se.weekendEta();
-    // per practice round at the season's settings, scaled for the traffic chosen (10 cars cost 1.7 times 5, measured)
-    const traffic = fmt.practiceCars === se.cfg.practiceCars ? 1 : fmt.practiceCars < se.cfg.practiceCars ? 1 / 1.7 : 1.7;
-    const perRound = eta && se.cfg.practiceRounds ? eta.practice / se.cfg.practiceRounds * traffic : null;
-    $('.su-eta').textContent = perRound ? `About ${ctx.fmtDur(perRound * fmt.practiceRounds + eta.sessions)} per weekend at this computer's pace, ${ctx.fmtDur((perRound * fmt.practiceRounds + eta.sessions) * Math.max(1, picked.length))} for the season.`
-      : 'Time per weekend: shown once training has run a few rounds.';
-    $('.su-start').disabled = !picked.length || running;
-    $('.su-start').title = running ? 'Pause training first' : !picked.length ? 'Choose at least one circuit' : '';
+    // the time it all takes, and the one button
+    const eta = draftEta();
+    $('.su-eta').textContent = eta ? `About ${ctx.fmtDur(eta.total)} in all at this computer's pace: pre-season ${ctx.fmtDur(Math.max(1, eta.pre))}, ${plural(picked.length, 'weekend')} ${ctx.fmtDur(eta.weekends)}.`
+      : 'The time it takes shows once training has run a few rounds.';
+    $('.su-start span').textContent = se.planned ? 'Update the plan' : 'Launch the season';
+    $('.su-start').disabled = !picked.length;
+    $('.su-start').title = !picked.length ? 'Choose at least one circuit' : '';
+  }
+  // what Launch will change in the pre-season's training settings
+  function preChanges() {
+    const ps = ctx.season.pre.cfg.preseason, round = ctx.season.pre.round, out = {};
+    if (pre.damageFrom !== ps.damageFrom && round <= ps.damageFrom) out['preseason.damageFrom'] = pre.damageFrom;
+    if (pre.racesFrom !== ps.racesFrom && round <= ps.racesFrom) out['preseason.racesFrom'] = pre.racesFrom;
+    if (Math.abs(pre.raceShare - ps.raceShare) > 1e-9) out['preseason.raceShare'] = pre.raceShare;
+    return out;
   }
   function saveDraft() { ctx.season.ui.draftCalendar = picked.slice(); }
 
@@ -275,7 +328,7 @@ export function init(root, ctx) {
     // events wired once
     wire() {
       root.addEventListener('click', async e => {
-        const b = e.target.closest('[data-act], [data-key], [data-race], [data-preset], [data-step]');
+        const b = e.target.closest('[data-act], [data-key], [data-race], [data-preset], [data-step], [data-add]');
         if (!b || b.disabled) return;
         const se = ctx.season;
         if (b.dataset.key) {
@@ -290,6 +343,7 @@ export function init(root, ctx) {
           root.querySelectorAll('[data-preset]').forEach(x => x.setAttribute('aria-pressed', x === b));
           saveDraft(); renderSetup(); return;
         }
+        if (b.dataset.add) { pre.end = se.pre.round + +b.dataset.add; renderSetup(); return; }
         if (b.dataset.step) {
           const [k, d] = b.dataset.step.split(':'), dir = +d;
           if (k === 'practiceRounds') { const i = PRACTICE.indexOf(fmt.practiceRounds); fmt.practiceRounds = PRACTICE[Math.max(0, Math.min(PRACTICE.length - 1, (i < 0 ? 4 : i) + dir))]; }
@@ -304,17 +358,33 @@ export function init(root, ctx) {
         else if (act === 'next-season') { await ctx.nextSeason(); this.refresh(); }
         else if (act === 'new-run') ctx.newRun();
         else if (act === 'check') { b.disabled = true; b.textContent = 'Checking…'; try { await ctx.checkReadiness(); } finally { renderSetup(); } }
-        else if (act === 'start') { $('.su-confirm-round').textContent = se.pre.round.toLocaleString(); $('.su-confirm').showModal(); return; }
+        else if (act === 'start') {
+          const eta = draftEta(), now = pre.end <= se.pre.round, n = picked.length;
+          $('.su-confirm-list').innerHTML = [
+            now ? 'The pre-season ends now.' : `The pre-season trains on to round ${pre.end.toLocaleString()}${eta ? `, about ${ctx.fmtDur(Math.max(1, eta.pre))}` : ''}.`,
+            'Then the race readiness check runs, and the drivers are frozen as they are: each weekend\'s practice starts again from them.',
+            `Then ${n === 1 ? 'the weekend runs' : `${n} weekends run one after the other`}${eta ? `, about ${ctx.fmtDur(eta.weekends)}` : ''}. Races are computed as it goes and stay hidden until you watch or skip them.`,
+            'You can pause at any time, and change the plan until the pre-season ends. Export the run first (Run menu, Live tab) to keep a copy you can train on.',
+          ].map(t => `<li>${esc(t)}</li>`).join('');
+          $('.su-confirm').showModal(); return;
+        }
+        else if (act === 'settings') { ctx.openSettings(); return; }
         this.refresh?.();
       });
       $('.ss-stop select').onchange = async e => { ctx.season.ui.stopBefore = e.target.value; await ctx.save(); };
       $('.su-reverse').onchange = e => { fmt.reverseTop = +e.target.value; };
+      // pre-season boxes: rounds shown from 1, stored from 0; the end round is a count of rounds
+      const num = (cls, f) => { $(cls).onchange = e => { const v = Math.round(+e.target.value); if (Number.isFinite(v)) f(v); renderSetup(); }; };
+      num('.su-end', v => { pre.end = Math.max(ctx.season.pre.round, v); });
+      num('.su-p2', v => { pre.damageFrom = Math.max(0, v - 1); });
+      num('.su-p3', v => { pre.racesFrom = Math.max(0, v - 1); });
+      num('.su-share', v => { pre.raceShare = Math.max(0, Math.min(100, v)) / 100; });
       $('.su-cars').onchange = e => { fmt.practiceCars = +e.target.value; renderSetup(); };
       $('.su-spread').onchange = e => { fmt.practiceSpread = e.target.value === 'any' ? 1e9 : 150; };
       $('.su-confirm').addEventListener('close', async () => {
         if ($('.su-confirm').returnValue !== 'ok') return;
-        await ctx.startSeason(picked.slice(), {...fmt});
-        picked = null; fmt = null;
+        await ctx.launch(preChanges(), {calendar: picked.slice(), preseasonRounds: pre.end, ...fmt});
+        picked = null; fmt = null; pre = null;
         location.hash = '#season';
       });
     },
