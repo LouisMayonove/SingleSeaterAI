@@ -40,7 +40,7 @@ step: what is in `web/` is exactly what the browser runs.
 | `worker.js` | Web Worker: trains one team for one round off the main thread |
 | `pool.js` | A pool of workers that runs a list of jobs in parallel and returns the results in order |
 | `session.js` | Runs a season on the worker threads step by step (`SeasonRunner`): stops before qualifying and races, saves after each step, readiness test races |
-| `store.js` | Saves the run in the browser (IndexedDB) after every round, and exports or imports it as a gzipped file |
+| `store.js` | Saved runs in the browser (IndexedDB): several runs, each saved after every step, listed with their progress (`listRuns`), loaded, renamed or deleted; export and import as a gzipped file |
 | `render.js` | Draws a track and cars on a canvas, with the whole-track and follow cameras; optionally a coloured centreline, a marked point and a thumbnail mode |
 | `util.js` | Small helpers shared by the page's modules (`esc`, HTML escaping) |
 | `chart.js` | The SVG line charts used everywhere, each in a panel: title, finding, end labels or legend, hover or tap crosshair (with a hook to link a map), "How to read it" and a table view |
