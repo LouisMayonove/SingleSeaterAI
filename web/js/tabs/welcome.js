@@ -5,10 +5,10 @@
 // the grid of the first track, close up; once rounds have run, where each team's timed run ended on
 // the latest round's track.
 import {TrackView} from '../render.js';
-import {TEAMS} from '../config.js';
+import {team} from '../config.js';
+import {esc} from '../util.js';
 
-const color = t => TEAMS[t % TEAMS.length].color, name = t => TEAMS[t % TEAMS.length].name;
-const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+const color = t => team(t).color, name = t => team(t).name;
 
 export function init(root, ctx) {
   const $ = sel => root.querySelector(sel);

@@ -396,13 +396,6 @@ export class Track {
     return o;
   }
 
-  // Nearest segment by global search (for placing cars).
-  locate(x, y) {
-    let best = Infinity, bi = 0;
-    for (let i = 0; i < this.n; i++) { const d = (this.px[i] - x) ** 2 + (this.py[i] - y) ** 2; if (d < best) { best = d; bi = i; } }
-    return bi;
-  }
-
   // Position and heading at distance s along the lap, lateral offset d.
   pointAt(s, d = 0) {
     s %= this.length; if (s < 0) s += this.length;
@@ -411,12 +404,4 @@ export class Track {
     const i = lo, t = s - this.cum[i];
     return {x: this.px[i] + this.tx[i] * t + this.nx[i] * d, y: this.py[i] + this.ty[i] * t + this.ny[i] * d, heading: this.heading[i], i};
   }
-
-  // Serializable form (for workers and saving)
-  toData() {
-    return {pts: Array.from({length: this.n}, (_, i) => [this.px[i], this.py[i]]), wallL: Array.from(this.wallL),
-      wallR: Array.from(this.wallR), meta: {...this.meta, name: this.name, seed: this.seed, real: this.real, widths: Array.from(this.hw),
-        surfL: Array.from(this.surfL), surfR: Array.from(this.surfR)}};
-  }
-  static fromSerialized(d) { return new Track(d.pts, d.wallL, d.wallR, d.meta); }
 }

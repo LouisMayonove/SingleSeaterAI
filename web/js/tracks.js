@@ -7,7 +7,6 @@
 import {Track} from './track.js';
 
 let circuits = [];
-let attribution = '';
 const cache = new Map();
 
 // The circuits of circuits.json (OpenStreetMap, ODbL) with the widths of tum-widths.json (TUM racetrack
@@ -22,11 +21,22 @@ export function withTum(data, tum) {
 
 export function setCircuits(data) {
   circuits = data.circuits || [];
-  attribution = data.attribution || '';
   for (const k of [...cache.keys()]) if (k.startsWith('real:')) cache.delete(k);
 }
+// In the page: fetches circuits.json and, if it is there, tum-widths.json from `base`, and sets them.
+export async function loadCircuits(base) {
+  const tum = await fetch(`${base}tum-widths.json`).then(r => r.ok ? r.json() : null).catch(() => null);
+  const data = withTum(await (await fetch(`${base}circuits.json`)).json(), tum);
+  setCircuits(data);
+  return data;
+}
+// A track's name for people: the circuit's name, or 'Generated #1003'; the short form drops '-Francorchamps'.
+export const trackName = key => {
+  const [kind, id] = key.split(':');
+  return kind === 'real' ? (circuits.find(c => c.id === id)?.name ?? id) : `Generated #${id}`;
+};
+export const shortTrackName = key => trackName(key).replace('-Francorchamps', '');
 export const circuitList = () => circuits.map(c => ({key: `real:${c.id}`, name: c.name, country: c.country}));
-export const circuitAttribution = () => attribution;
 
 export function getTrack(key) {
   if (cache.has(key)) return cache.get(key);

@@ -54,7 +54,6 @@ export class LineChart {
     new ResizeObserver(() => this.render()).observe(this.box);
   }
 
-  setTitle(t) { this.titleEl.textContent = t; }
   setFinding(html) { this.findingEl.innerHTML = html; this.findingEl.hidden = !html; }
   // end labels name the lines when there are 2 to 4 of them; otherwise a legend does
   get labelled() { return this.series.length > 1 && this.series.length <= 4; }

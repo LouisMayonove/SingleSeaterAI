@@ -5,14 +5,14 @@
 // Design: mockups/season.html (#race).
 
 import {TrackView, TrackFx} from '../render.js';
-import {TEAMS} from '../config.js';
+import {team} from '../config.js';
+import {esc} from '../util.js';
 import {RaceRunner} from '../rl/weekend.js';
 import {fmtLap} from '../rl/report.js';
 import {code, carCell, resultTable} from './season.js';
 
 const STEP = 0.05, SLICE = 400;          // s per control step; steps per frame while seeking
-const color = t => TEAMS[t % TEAMS.length].color;
-const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+const color = t => team(t).color;
 const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const KIND = {overtake: 'Overtake', contact: 'Contact', penalty: 'Penalty', retire: 'Retired', fastestLap: 'Fastest lap', finish: 'Finish'};
 const ICON = {
@@ -58,7 +58,7 @@ export function init(root, ctx) {
     $('.rp-missing').hidden = !!r?.result; $('.rp-main').hidden = !r?.result;
     if (!r?.result) { $('.rp-missing-text').textContent = w ? `Race ${race === 'race1' ? 1 : 2} at ${ctx.trackName(w.track)} has not run yet.` : 'There is no such race in this season.'; rr = null; return; }
     res = r.result; seen = r.seen; spec = se.raceSpec(wk, race); track = ctx.getTrack(w.track);
-    $('.rp-title').textContent = `${ctx.trackName(w.track).replace('-Francorchamps', '')} · Race ${race === 'race1' ? 1 : 2}`;
+    $('.rp-title').textContent = `${ctx.shortTrackName(w.track)} · Race ${race === 'race1' ? 1 : 2}`;
     $('.rp-sub').textContent = `Weekend ${wk + 1} · ${spec.laps} lap${spec.laps === 1 ? '' : 's'} · ${(track.length / 1000).toFixed(2)} km · ${race === 'race1' ? 'grid from qualifying' : `race 1 result, top ${w.cfg.reverseTop} reversed`}`;
     $('.rp-scrub').max = Math.round(res.duration * 10);
     $('.rp-laps').innerHTML = Array.from({length: spec.laps}, (_, l) => {

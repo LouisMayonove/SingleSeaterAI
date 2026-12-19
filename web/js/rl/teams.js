@@ -14,7 +14,7 @@ import {TRAINING_PARAMS, getParam, setParam, checkParam} from './params.js';
 import {trainRound, evaluate} from './rollout.js';
 import {OBS_SIZE, N_ACT} from '../brain.js';
 import {Rng} from '../rng.js';
-import {N_GENES, IDX, randomGenes} from '../setup.js';
+import {IDX, randomGenes} from '../setup.js';
 
 export function teamsConfig(over = {}) {
   return {
@@ -214,8 +214,6 @@ export function runTeamJob(job, getTrack) {
     stuckTimeout: job.cfg.env.stuckTimeout, repeat: job.cfg.env.repeat || 1, damage: job.cfg.evalDamage || 0});
   return {kind: 'team', team: job.team, ppo: ppo.state(), train, eval: ev, race};
 }
-
-export const N_TEAM_GENES = N_GENES;
 
 // training settings the user can change (params.js), by path
 const PARAMS_BY_PATH = Object.fromEntries(TRAINING_PARAMS.map(P => [P.path, P]));

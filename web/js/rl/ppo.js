@@ -11,6 +11,13 @@ import {Rng} from '../rng.js';
 
 const LOG2PI = Math.log(2 * Math.PI);
 
+// A decision without exploration noise: the policy's mean action, clipped to [-1, 1], written to out[oo...].
+// Exactly what act(..., true) gives, without the critic. ppo: a PPO, or a driver from driverFrom (pack.js).
+export function greedyAction(ppo, obs, o, out, oo) {
+  const mu = ppo.pi.forward(ppo.norm.apply(obs, ppo._x, o, 0));
+  for (let j = 0; j < ppo.pi.sizes.at(-1); j++) out[oo + j] = Math.max(-1, Math.min(1, mu[j]));
+}
+
 // ---------------------------------------------------------------- a fully connected tanh network
 // Parameters: one Float64Array, per layer W[in][out] row-major then the biases. Linear output.
 export class MLP {

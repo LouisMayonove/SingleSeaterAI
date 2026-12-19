@@ -3,16 +3,17 @@
 // Everything is read from the run's history, so it survives a reload. Rounds are 0-based in the data
 // and shown counting from 1 (round 1 is the first round played).
 
-import {TEAMS} from '../config.js';
+import {team} from '../config.js';
 
-export const teamName = t => TEAMS[t % TEAMS.length].name;
-export const fmtLap = s => {
+export const teamName = t => team(t).name;
+// m:ss.ss (or m:ss.s with digits 1); '–' when there is no time
+export const fmtLap = (s, digits = 2) => {
   if (!Number.isFinite(s)) return '–';
   const m = Math.floor(s / 60), r = s - 60 * m;
-  return `${m}:${r.toFixed(2).padStart(5, '0')}`;
+  return `${m}:${r.toFixed(digits).padStart(digits + 3, '0')}`;
 };
 export const fmtKm = m => `${(Math.max(0, m) / 1000).toFixed(2)} km`;
-const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
+export const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
 // simulated time behind a number of decisions
 export const simHours = (decisions, cfg) => decisions * (cfg.env.repeat || 1) * 0.05 / 3600;
 const bestLap = row => row.laps.length ? Math.min(...row.laps) : Infinity;

@@ -20,7 +20,6 @@ async function tx(mode, fn) {
 }
 export const saveRun = state => tx('readwrite', s => s.put(state, KEY));
 export const loadRun = () => tx('readonly', s => s.get(KEY));
-export const clearRun = () => tx('readwrite', s => s.delete(KEY));
 
 // ---------------------------------------------------------------- file export / import
 const TYPES = {f32: Float32Array, f64: Float64Array, i32: Int32Array};

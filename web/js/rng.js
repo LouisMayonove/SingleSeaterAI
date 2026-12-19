@@ -40,11 +40,6 @@ export class Rng {
     this._spare = v * k;
     return mu + sigma * u * k;
   }
-  permutation(n) {
-    const p = Array.from({length: n}, (_, i) => i);
-    for (let i = n - 1; i > 0; i--) { const j = Math.floor(this.random() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
-    return p;
-  }
   choice(arr) { return arr[Math.floor(this.random() * arr.length)]; }
   state() { return this.s.slice(); }
   static fromState(s) { const r = new Rng(1); r.s = s.slice(); return r; }

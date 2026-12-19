@@ -15,7 +15,7 @@ import {OBS_SIZE, N_ACT, observe} from '../brain.js';
 import {walls} from '../physics.js';
 import {speedProfile} from '../limits.js';
 import {ENV_DEFAULTS} from './env.js';
-import {MLP, RunningNorm} from './ppo.js';
+import {MLP, RunningNorm, greedyAction} from './ppo.js';
 
 export const PACK_DEFAULTS = {
   cars: 5,               // learner + rivals in one race (at most 1 + the rivals given)
@@ -39,10 +39,7 @@ export function driverFrom(d) {
   return {pi, norm, _x: new Float64Array(d.sizes[0])};
 }
 
-export function rivalAction(ppo, obs, o, out, oo) {
-  const mu = ppo.pi.forward(ppo.norm.apply(obs, ppo._x, o, 0));
-  for (let j = 0; j < N_ACT; j++) out[oo + j] = Math.max(-1, Math.min(1, mu[j]));
-}
+
 
 export class PackEnv {
   // rivals: [{ppo, genes}] (PPO objects, not trained here)
@@ -102,7 +99,7 @@ export class PackEnv {
   step(a) {
     const c = this.cfg, race = this.race, S = OBS_SIZE;
     for (let j = 0; j < N_ACT; j++) this.acts[j] = Math.max(-1, Math.min(1, a[j]));
-    for (let i = 1; i < this.n; i++) rivalAction(this.rivals[this.lineup[i - 1]].ppo, this.obsAll, i * S, this.acts, i * N_ACT);
+    for (let i = 1; i < this.n; i++) greedyAction(this.rivals[this.lineup[i - 1]].ppo, this.obsAll, i * S, this.acts, i * N_ACT);
     let finished = false, stuck = false;
     for (let k = 0; k < c.repeat && !finished; k++) {
       finished = race.step(this.acts);
@@ -143,7 +140,7 @@ export function raceRun(track, drivers, {laps = 2, timeCap = 300, stuckTimeout =
   let done = false;
   while (!done) {
     observe(race, obs);
-    for (let i = 0; i < n; i++) rivalAction(drivers[i].ppo, obs, i * OBS_SIZE, acts, i * N_ACT);
+    for (let i = 0; i < n; i++) greedyAction(drivers[i].ppo, obs, i * OBS_SIZE, acts, i * N_ACT);
     for (let k = 0; k < repeat && !done; k++) done = race.step(acts);
   }
   const stuckOut = new Set(race.events.filter(e => / retires - stuck/.test(e[2])).map(e => e[2].split(' ')[0]));

@@ -35,7 +35,7 @@ export const COMPOUNDS = [
   {name: 'medium', letter: 'M', grip: 0.975, wearRate: 1.00, tOpt: 100.0, color: '#fad228'},
   {name: 'hard', letter: 'H', grip: 0.950, wearRate: 0.60, tOpt: 105.0, color: '#f0f0f0'},
 ];
-export const SOFT = 0, MEDIUM = 1, HARD = 2;
+export const MEDIUM = 1;
 
 export function raceConfig(overrides = {}) {
   return {
@@ -59,6 +59,8 @@ export function raceConfig(overrides = {}) {
 
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 
+// Team t's name and colour (team numbers past the list wrap round).
+export const team = t => TEAMS[t % TEAMS.length];
 export const TEAMS = [
   {name: 'Vortex', color: '#00a0ff'},
   {name: 'Apex', color: '#ff7800'},
@@ -71,5 +73,3 @@ export const TEAMS = [
   {name: 'Zenith', color: '#aaaaaa'},
   {name: 'Brava', color: '#78dc28'},
 ];
-
-export const driverName = (team, idx) => TEAMS[team % TEAMS.length].name.slice(0, 3).toUpperCase() + String(idx).padStart(2, '0');

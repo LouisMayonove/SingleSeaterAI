@@ -4,6 +4,7 @@ import {LineChart} from '../chart.js';
 import {reachableSpeed} from '../limits.js';
 import {defaultPool} from '../tracks.js';
 import {SLOTS, speedColor} from './colors.js';
+import {esc} from '../util.js';
 
 // Where the track width comes from, in three kinds, always in this order: measured (the TUM racetrack
 // database, the track's outline or a width tag on OpenStreetMap), estimated (from the number of lanes,
@@ -99,7 +100,6 @@ export function init(root, ctx) {
     if (meta?.runoffSources) kv.push(['Barriers mapped', `${parseFloat(meta.runoffSources.barriers)}% of the lap`],
       ['Run-off mapped', `${parseFloat(meta.runoffSources.surfaces)}% of the lap`]);
     if (meta?.startSource) kv.push(['Start line', meta.startSource === 'pit straight' ? 'Estimated, by the pits' : 'Mapped']);
-    const esc = v => String(v).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
     q('.kv').innerHTML = kv.map(([k, v]) => `<div><span>${esc(k)}</span><b class="${String(v).length > 30 ? 'long' : v === 'Yes' ? 'yes' : ''}">${esc(v)}</b></div>`).join('');
     const step = Math.max(1, Math.round(tr.n / 400));
     const rows = [];

@@ -8,14 +8,17 @@
 
 import {TeamTrainer, teamsConfig, timeEstimate} from './rl/teams.js';
 import {applyParams, getParam} from './rl/params.js';
-import {status as runStatus, tiles as runTiles, teamRows, records, timeline, diagnostics, fmtLap, fmtKm, teamName} from './rl/report.js';
-import {setCircuits, withTum, getTrack, defaultPool, circuitList} from './tracks.js';
+import {status as runStatus, tiles as runTiles, teamRows, records, timeline, diagnostics, fmtLap, fmtKm, teamName, median} from './rl/report.js';
+import {loadCircuits, getTrack, defaultPool, circuitList, trackName, shortTrackName} from './tracks.js';
 import {WorkerPool} from './pool.js';
 import {saveRun, loadRun, exportRun, importRun} from './store.js';
 import {TrackView, TrackFx} from './render.js';
 import {LineChart} from './chart.js';
 import {Race} from './race.js';
-import {raceConfig, TEAMS} from './config.js';
+import {team} from './config.js';
+import {timedRunConfig} from './rl/rollout.js';
+import {greedyAction} from './rl/ppo.js';
+import {esc} from './util.js';
 import {observe, OBS_SIZE, N_ACT} from './brain.js';
 import {SERIES} from './tabs/colors.js';
 import * as tracksTab from './tabs/tracks.js';
@@ -46,24 +49,14 @@ let driver = null, wantDriver = false;      // the driver's view (tabs/brain.js)
 let currentTab = 'train';
 
 // ---------------------------------------------------------------- helpers
-const trackName = key => {
-  const [kind, id] = key.split(':');
-  return kind === 'real' ? (circuits.circuits.find(c => c.id === id)?.name ?? id) : `Generated #${id}`;
-};
 const trackLen = key => getTrack(key).length;
-const fmtTime = s => {
-  if (!Number.isFinite(s)) return '–';
-  const m = Math.floor(s / 60), r = s - 60 * m;
-  return `${m}:${r.toFixed(1).padStart(4, '0')}`;
-};
 function poolFor(choice) {
   if (choice === 'all') return defaultPool();
   if (choice === 'real') return circuitList().map(c => c.key);
   if (choice === 'gen') return defaultPool().filter(k => k.startsWith('gen:'));
   return [choice];
 }
-const esc = s => String(s).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
-const teamColor = t => TEAMS[t % TEAMS.length].color;
+const teamColor = t => team(t).color;
 const pct = v => `${Math.round(100 * v)}%`;
 
 // The timeline: milestones read from the run's history (so they survive a reload), plus this
@@ -132,7 +125,7 @@ function ensurePool() {
 function seasonLabel(info) {
   if (!info.weekend) return info.label;
   const [w, ...rest] = info.label.split(' · ');
-  return [w, trackName(info.weekend.track).replace('-Francorchamps', ''), ...rest].join(' · ');
+  return [w, shortTrackName(info.weekend.track), ...rest].join(' · ');
 }
 // what the progress bar says while a step runs
 function stepText(info) {
@@ -199,11 +192,10 @@ function refreshStats() {
   renderGuide();
   renderTimeline();
   renderTables();
-  const med = a => { const q = [...a].sort((x, y) => x - y); return q[q.length >> 1]; };
   const note = r => trackName(r.track) + ((r.phase ?? 1) === 3 ? ' · practice races' : '') + ((r.phase ?? 1) >= 2 ? ` · damage ${Math.round(100 * (r.damage ?? 0))}%` : '');
   const dist = h.map(r => {
     const L = trackLen(r.track), d = r.teams.map(x => Math.max(0, x.dist) / L);      // share of a lap
-    return {x: r.round + 1, a: Math.max(...d), b: med(d), note: note(r)};
+    return {x: r.round + 1, a: Math.max(...d), b: median(d), note: note(r)};
   });
   const bands = phaseBands(h);
   ui.distChart.update(dist, bands);
@@ -345,7 +337,7 @@ function updateControls() {
 // ghosts), without exploration noise: the same test as the timed run.
 const show = {fx: new TrackFx(), race: null, speed: 1, acc: 0, last: 0, doneAt: 0, focus: -1, lbAt: 0, ccAt: 0};
 // what the tab modules can see
-const ctx = {get trainer() { return trainer; }, get season() { return season; }, get circuits() { return circuits; }, show, trackName, getTrack, frameHooks: [], brainPick: -1,
+const ctx = {get trainer() { return trainer; }, get season() { return season; }, get circuits() { return circuits; }, show, trackName, shortTrackName, getTrack, frameHooks: [], brainPick: -1,
   circuitList, defaultPool, fmtDur: s => fmtDur(s), running: () => running,
   runNext: () => { if (!running) trainLoop(); },
   pause: () => { runner.pause(); setProgress(0, 0, ''); tabs.season?.refresh(); },
@@ -379,8 +371,7 @@ const ctx = {get trainer() { return trainer; }, get season() { return season; },
 function newShow() {
   const n = trainer.teams.length, key = trainer.trackFor(Math.max(0, trainer.round - 1)), tr = getTrack(key), cfg = trainer.cfg;
   const ph = trainer.phase(Math.max(0, trainer.round - 1));          // the timed run had that round's damage
-  const rc = raceConfig({mode: 'laps', nLaps: cfg.evalLaps, timeLimit: cfg.evalCap, collisions: false, dirtyAir: false, tyreWear: 0, fuelKg: 0,
-    pitstops: false, damageScale: ph.damage, stuckTimeout: cfg.env.stuckTimeout});
+  const rc = timedRunConfig({laps: cfg.evalLaps, timeCap: cfg.evalCap, damage: ph.damage, stuckTimeout: cfg.env.stuckTimeout});
   const race = new Race(tr, n, 1, rc, {genes: trainer.teams.map(t => t.genes), seed: 1, names: trainer.teams.map(t => teamName(t.id)), timing: true});
   Object.assign(show, {of: trainer, race, key, round: trainer.round, teams: trainer.teams.map(t => t.id), ppos: trainer.teams.map(t => t.ppo),
     obs: new Float32Array(n * OBS_SIZE), out: new Float32Array(N_ACT * n), repeat: cfg.env.repeat || 1, tick: 0, prev: null, acc: 0, doneAt: 0});
@@ -396,10 +387,7 @@ function stepShow() {
   show.prev = {x: Float64Array.from(c.x), y: Float64Array.from(c.y), yaw: Float64Array.from(c.yaw)};
   if (show.tick++ % show.repeat === 0) {          // drivers decide every `repeat` control steps, as in training
     observe(r, show.obs);
-    for (let i = 0; i < n; i++) {
-      const d = show.ppos[i].act(show.obs, i * OBS_SIZE, null, 0, true);
-      for (let j = 0; j < N_ACT; j++) show.out[N_ACT * i + j] = Math.max(-1, Math.min(1, d.a[j]));
-    }
+    for (let i = 0; i < n; i++) greedyAction(show.ppos[i], show.obs, i * OBS_SIZE, show.out, N_ACT * i);
   }
   r.step(show.out);
   show.fx.step(r);
@@ -457,7 +445,7 @@ const stateOf = (r, i) => r.c.dnf[i] ? 'Retired' : r.finished[i] ? 'Finished' : 
 // The timing tower: position, team, distance (the first car still running) or gap to it, best lap.
 function drawBoard(order) {
   const r = show.race, c = r.c;
-  const clock = `${fmtTime(r.t)}${r.done ? ' · done' : ''}`;
+  const clock = `${fmtLap(r.t, 1)}${r.done ? ' · done' : ''}`;
   ui.clock.textContent = clock; ui.towerClock.textContent = clock;
   const best = Math.min(...order.map(i => r.bestLap[i]));
   const ref = order.find(i => !r.finished[i] && !r.stopped[i] && !c.dnf[i]);
@@ -529,9 +517,7 @@ async function boot() {
     'everyGen', 'copyDiag', 'copyNote', 'diagText', 'start', 'reset', 'exportBtn', 'exportName', 'importBtn', 'importFile', 'threads', 'trackChoice', 'board', 'clock', 'towerClock',
     'towerFoot', 'showTitle', 'showSub', 'carCard', 'ccPos', 'ccTeam', 'ccName', 'ccState', 'ccSpeed', 'ccBrain', 'details', 'detailsBtn', 'detailsPhone', 'runBtn', 'runMenu',
     'infoBtn', 'infoPop', 'newRun', 'nrTracks', 'nrText', 'phases', 'stageEmpty', 'seTitle', 'seText', 'expect', 'driverView', 'settingsBtn', 'settingsSub', 'settingsDlg', 'nrTeams', 'nrKeep', 'nrKeepRow', 'nrKeepText', 'pace']) ui[id] = $(id);
-  const tum = await fetch('tracks/tum-widths.json').then(r => r.ok ? r.json() : null).catch(() => null);
-  circuits = withTum(await (await fetch('tracks/circuits.json')).json(), tum);
-  setCircuits(circuits);
+  circuits = await loadCircuits('tracks/');
   $('attribution').textContent = circuits.attribution;
 
   const hc = navigator.hardwareConcurrency || 4;

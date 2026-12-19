@@ -9,7 +9,7 @@
 // simulation itself uses (physics.js), so they cannot drift from it.
 import {G, RHO, CAR, COMPOUNDS} from '../config.js';
 import {WEAR_K, HEAT_K, COOL_K, T_AMBIENT, T_BLANKET, wearGrip, tempGrip, wakeOf, damageFromHit, WAKE_DOWNFORCE, WAKE_DRAG, WAKE_HEAT} from '../physics.js';
-import {TEAMS} from '../config.js';
+import {team} from '../config.js';
 import {LineChart} from '../chart.js';
 import {SLOTS, WINGS} from './colors.js';
 import {createCarView} from './carview.js';
@@ -79,8 +79,8 @@ export function init(root, ctx) {
   function drawCar() {
     const a = aero(setup.fw, setup.rw), Q = q(setup.kmh);
     const front = Q * a.clf / 1000, rear = Q * a.clr / 1000, drag = Q * a.cda / 1000;       // kN
-    const team = setup.team != null && setup.team !== 'mid' ? TEAMS[+setup.team % TEAMS.length].color : null;
-    car.update({fw: setup.fw, rw: setup.rw, kmh: setup.kmh, front, rear, drag, color: team});
+    const teamCol = setup.team != null && setup.team !== 'mid' ? team(+setup.team).color : null;
+    car.update({fw: setup.fw, rw: setup.rw, kmh: setup.kmh, front, rear, drag, color: teamCol});
     const top = topSpeed(a);
     $('.lab-read').innerHTML = [
       ['Top speed', top.toFixed(0), 'km/h', 'where drag uses all the power'],
@@ -179,7 +179,7 @@ export function init(root, ctx) {
     const t = ctx?.trainer;
     const btn = (id, label, color, fw, rw) => `<button class="pick" data-team="${id}" data-fw="${fw}" data-rw="${rw}" aria-pressed="false">${color ? `<i style="background:${color}"></i>` : ''}${label}</button>`;
     teamsEl.innerHTML = btn('mid', 'Mid wings', '', 0.5, 0.5)
-      + (t ? t.teams.map(tm => btn(tm.id, TEAMS[tm.id % TEAMS.length].name, TEAMS[tm.id % TEAMS.length].color, tm.genes[0], tm.genes[1])).join('') : '');
+      + (t ? t.teams.map(tm => btn(tm.id, team(tm.id).name, team(tm.id).color, tm.genes[0], tm.genes[1])).join('') : '');
     for (const b of teamsEl.querySelectorAll('button')) b.onclick = () => {
       setup.fw = +b.dataset.fw; setup.rw = +b.dataset.rw; setup.team = b.dataset.team;
       fwIn.value = Math.round(100 * setup.fw); rwIn.value = Math.round(100 * setup.rw);

@@ -8,13 +8,12 @@
 // ctx (from app.js): season, running(), runNext(), pause(), checkReadiness(), launch(preChanges, plan), openSettings(),
 // nextSeason(), newRun(), save(), trackName, getTrack, circuitList, defaultPool, fmtDur.
 
-import {TEAMS} from '../config.js';
+import {team} from '../config.js';
+import {esc} from '../util.js';
 import {fmtLap} from '../rl/report.js';
 import {SESSIONS, SESSION_NAMES} from '../rl/season.js';
 import {timeEstimate} from '../rl/teams.js';
 
-const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
-const team = t => TEAMS[t % TEAMS.length];
 export const code = t => team(t).name.slice(0, 3).toUpperCase();
 export const carCell = (t, long = false) => `<span class="code"><i style="background:${team(t).color}"></i>${code(t)}${long ? `<small>${esc(team(t).name)}</small>` : ''}</span>`;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -46,7 +45,7 @@ export function unseenRace(se) {
   for (const w of se.weekends) for (const which of RACES) if (w[which]?.result && !w[which].seen) return {k: w.index, which};
   return null;
 }
-const shortName = (ctx, key) => ctx.trackName(key).replace('-Francorchamps', '');
+const shortName = (ctx, key) => ctx.shortTrackName(key);
 
 export function init(root, ctx) {
   const $ = sel => root.querySelector(sel);

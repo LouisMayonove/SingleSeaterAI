@@ -4,7 +4,8 @@
 // colour, shared by the drawing, the network and the full list; hovering (or tapping) any of them lights
 // up that group everywhere.
 import {OBS_LABELS, OBS_SIZE, PREVIEW, SIDE_PREVIEW, N_OPP, CORNER_WINDOWS} from '../brain.js';
-import {TEAMS, COMPOUNDS} from '../config.js';
+import {team, COMPOUNDS} from '../config.js';
+import {esc} from '../util.js';
 import {TrackView} from '../render.js';
 import {diverging} from './colors.js';
 
@@ -31,7 +32,6 @@ const OUTS = ['Steer', 'Pedal', 'Reverse'];
 const nice = l => l.replace(/^preview(\d+)_x$/, 'line $1 m ahead, forward').replace(/^preview(\d+)_y$/, 'line $1 m ahead, sideways')
   .replace(/^ahead(\d+)_(\w+)_(left|right)$/, '$2 $3, $1 m ahead').replace(/^room_/, 'wall ').replace(/^opp(\d)_(\w+)$/, (_, k, f) => `rival ${+k + 1} ${({x: 'ahead', y: 'beside', vx: 'closing', vy: 'sideways speed', present: 'present'})[f]}`)
   .replace(/^corner(\d+)_(\d+)$/, 'tightest corner $1–$2 m ahead').replace(/^setup_/, 'setup: ').replace(/_/g, ' ');
-const esc = s => String(s).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
 
 // The driver's network on one observation: inputs (normalised as the network sees them), hidden
 // layers (tanh) and the three outputs (steering, pedal, reverse request; clipped to -1..1 when applied).
@@ -83,10 +83,10 @@ export function init(root, ctx) {
     const s = ctx.show;
     raceSeen = s.race;
     sel = Math.min(sel, s.race.n - 1);
-    if (pick) pick.innerHTML = s.race.names.map((nm, i) => `<button data-i="${i}" aria-pressed="${i === sel}"><i style="background:${TEAMS[s.teams[i] % TEAMS.length].color}"></i>${esc(nm)}</button>`).join('');
+    if (pick) pick.innerHTML = s.race.names.map((nm, i) => `<button data-i="${i}" aria-pressed="${i === sel}"><i style="background:${team(s.teams[i]).color}"></i>${esc(nm)}</button>`).join('');
     q('.brain-title').textContent = `${s.race.names[sel]} · ${ctx.trackName(s.key)}`;
     q('.brain-net').textContent = `Network ${s.ppos[0].pi.sizes.join(' → ')}${s.repeat ? ` · decides ${20 / s.repeat} times a second` : ''}`;   // 20 control steps a second, each decision held for `repeat`
-    q('.hud-who .team').style.background = TEAMS[s.teams[sel] % TEAMS.length].color;
+    q('.hud-who .team').style.background = team(s.teams[sel]).color;
     q('.who-name').textContent = s.race.names[sel];
   }
   if (pick) pick.onclick = e => { const b = e.target.closest('button'); if (!b) return; sel = +b.dataset.i; buildPick(); update(); };
@@ -107,7 +107,7 @@ export function init(root, ctx) {
   const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
   // where each car is drawn this frame: the Train tab's smoothed positions when it shares them, else the simulation's
   const carsNow = s => s.cars ?? Array.from({length: s.race.n}, (_, k) => ({x: s.race.c.x[k], y: s.race.c.y[k], yaw: s.race.c.yaw[k],
-    color: TEAMS[s.teams[k] % TEAMS.length].color, ghost: true, out: s.race.c.dnf[k] || s.race.finished[k] || s.race.stopped[k], label: ''}));
+    color: team(s.teams[k]).color, ghost: true, out: s.race.c.dnf[k] || s.race.finished[k] || s.race.stopped[k], label: ''}));
 
   function drawSee(o, i) {
     const s = ctx.show, r = s.race, tr = r.track, dpr = fitCanvas(see), g = see.getContext('2d'), W = see.width, H = see.height;
@@ -225,7 +225,7 @@ export function init(root, ctx) {
       g.save(); g.translate(x, y); g.rotate(-Math.PI / 2); g.scale(5.6 * dpr, 5.6 * dpr);
       g.fillStyle = '#0c0d0f';
       for (const [wx, wy] of [[1.6, 0.85], [1.6, -0.85], [-1.9, 0.85], [-1.9, -0.85]]) g.fillRect(wx - 0.36, wy - 0.3, 0.72, 0.6);
-      g.fillStyle = TEAMS[s.teams[i] % TEAMS.length].color;
+      g.fillStyle = team(s.teams[i]).color;
       g.beginPath(); g.moveTo(2.8, 0); g.lineTo(1.2, 0.45); g.lineTo(-1.4, 0.75); g.lineTo(-2.4, 0.6); g.lineTo(-2.4, -0.6); g.lineTo(-1.4, -0.75); g.lineTo(1.2, -0.45); g.closePath(); g.fill();
       g.fillRect(2.35, -1, 0.45, 2); g.fillRect(-2.8, -0.85, 0.45, 1.7);
       g.restore();

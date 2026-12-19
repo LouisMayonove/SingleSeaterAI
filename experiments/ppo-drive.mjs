@@ -39,7 +39,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const load = m => import(pathToFileURL(path.join(ROOT, 'web', 'js', m)).href);
 const T = await load('tracks.js'), {OBS_SIZE, N_ACT, OBS_LABELS} = await load('brain.js'), {teamsConfig} = await load('rl/teams.js');
 const {PPO} = await load('rl/ppo.js'), {DriveEnv} = await load('rl/env.js'), {trainRound, evaluate} = await load('rl/rollout.js');
-const {PackEnv, raceRun} = await load('rl/pack.js');
+const {PackEnv, raceRun} = await load('rl/pack.js'), {fmtLap} = await load('rl/report.js');
 const {Rng} = await load('rng.js'), {N_GENES, IDX, randomGenes} = await load('setup.js');
 const readJson = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
 T.setCircuits(T.withTum(readJson(path.join(ROOT, 'web', 'tracks', 'circuits.json')), readJson(path.join(ROOT, 'web', 'tracks', 'tum-widths.json'))));
@@ -126,7 +126,6 @@ const timedOpts = {laps: app.evalLaps, timeCap: app.evalCap, stuckTimeout: args.
 const fmtEnd = r => `${(r.dist / 1000).toFixed(2)} km${r.dnf ? ' retired' : r.stuck ? ' stopped' : ''}`;
 const fmtRun = r => r.laps.length >= app.evalLaps ? r.laps.map(fmtLap).join(' / ') : r.laps.length ? `${r.laps.map(fmtLap).join(' / ')}, then ${fmtEnd(r)}` : fmtEnd(r);
 const damageAt = it => { if (!args.damageRamp) return args.env.damage ?? 0; const [a, b, max = 1] = args.damageRamp; return max * Math.min(1, Math.max(0, (it - a) / (b - a))); };
-const fmtLap = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
 const plain = x => JSON.stringify(x, (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v);
 
 if (args.pack && !saved) {

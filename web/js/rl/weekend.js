@@ -12,7 +12,8 @@
 import {Race} from '../race.js';
 import {raceConfig} from '../config.js';
 import {observe, OBS_SIZE, N_ACT} from '../brain.js';
-import {driverFrom, rivalAction} from './pack.js';
+import {driverFrom} from './pack.js';
+import {greedyAction} from './ppo.js';
 
 export const WEEKEND_DEFAULTS = {
   raceLaps: 5,          // laps of each race
@@ -32,7 +33,6 @@ export const WEEKEND_DEFAULTS = {
   readyTracks: ['real:monza', 'real:silverstone', 'real:monaco'],
   readyWarn: 0.6,       // warn below this share of cars finishing the test races (a first guess)
 };
-export const DECISIONS_PER_S = 10;   // drivers decide every 2nd control step of 20 Hz, as in training
 const REPEAT = 2;
 const PASS_HOLD = 4;                 // s a pass must hold to count as an overtake (side by side swaps do not)
 const PASS_COOLDOWN = 15;            // s before the same two cars can be in the feed for an overtake again
@@ -74,7 +74,7 @@ export class RaceRunner {
     if (r.done) return true;
     if (this.tick++ % REPEAT === 0) {
       observe(r, this.obs);
-      for (let i = 0; i < n; i++) rivalAction(this.drivers[i], this.obs, i * OBS_SIZE, this.acts, i * N_ACT);
+      for (let i = 0; i < n; i++) greedyAction(this.drivers[i], this.obs, i * OBS_SIZE, this.acts, i * N_ACT);
     }
     r.step(this.acts);
     this.after();
@@ -197,7 +197,7 @@ export function qualify({team, driver, track, laps, base = false}, getTrack) {
   const obs = new Float32Array(OBS_SIZE), a = new Float32Array(N_ACT), times = [];
   let seen = 0, tick = 0;
   while (!race.done) {
-    if (tick++ % REPEAT === 0) { observe(race, obs); rivalAction(d, obs, 0, a, 0); }
+    if (tick++ % REPEAT === 0) { observe(race, obs); greedyAction(d, obs, 0, a, 0); }
     race.step(a);
     if (race.laps[0] > seen) { seen = race.laps[0]; times.push(+race.lastLap[0].toFixed(3)); }
   }

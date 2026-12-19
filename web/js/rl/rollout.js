@@ -8,7 +8,11 @@
 import {Race} from '../race.js';
 import {raceConfig} from '../config.js';
 import {OBS_SIZE, N_ACT, observe} from '../brain.js';
-import {gae} from './ppo.js';
+import {gae, greedyAction} from './ppo.js';
+
+// The race settings of a timed run: one car alone (no collisions, no dirty air), no tyre wear, fuel or stops.
+export const timedRunConfig = ({laps = 2, timeCap = 300, damage = 0, stuckTimeout = 3} = {}) => raceConfig({mode: 'laps', nLaps: laps,
+  timeLimit: timeCap, collisions: false, dirtyAir: false, tyreWear: 0, fuelKg: 0, pitstops: false, damageScale: damage, stuckTimeout});
 
 // envs: DriveEnv[]; steps per env. Returns statistics of the round.
 export function trainRound(ppo, envs, steps) {
@@ -43,15 +47,12 @@ export function trainRound(ppo, envs, steps) {
 // damage: damage scale (0 = indestructible, as in training so far; 1 = a race). dnf in the result: retired
 // with race-ending damage.
 export function evaluate(ppo, track, genes, {laps = 2, timeCap = 300, stuckTimeout = 3, repeat = 1, onStep = null, damage = 0} = {}) {
-  const rc = raceConfig({mode: 'laps', nLaps: laps, timeLimit: timeCap, collisions: false, dirtyAir: false, tyreWear: 0, fuelKg: 0,
-    pitstops: false, damageScale: damage, stuckTimeout});
-  const race = new Race(track, 1, 1, rc, {genes: [genes], seed: 1});
+  const race = new Race(track, 1, 1, timedRunConfig({laps, timeCap, damage, stuckTimeout}), {genes: [genes], seed: 1});
   const obs = new Float32Array(OBS_SIZE), a = new Float32Array(N_ACT), times = [];
   let lapsSeen = 0, done = false;
   while (!done) {
     observe(race, obs);
-    const d = ppo.act(obs, 0, null, 0, true);
-    for (let j = 0; j < N_ACT; j++) a[j] = Math.max(-1, Math.min(1, d.a[j]));
+    greedyAction(ppo, obs, 0, a, 0);
     for (let k = 0; k < repeat && !done; k++) {
       done = race.step(a);
       if (race.laps[0] > lapsSeen) { lapsSeen = race.laps[0]; times.push(+race.lastLap[0].toFixed(3)); }

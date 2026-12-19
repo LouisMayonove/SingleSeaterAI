@@ -4,8 +4,8 @@
 // (TeamTrainer.setParams); the number of teams is only set in New run.
 import {PARAM_GROUPS, TRAINING_PARAMS, getParam, checkParam} from '../rl/params.js';
 import {teamsConfig} from '../rl/teams.js';
+import {esc} from '../util.js';
 
-const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
 export const DEFAULTS = teamsConfig();
 export const byPath = Object.fromEntries(TRAINING_PARAMS.map(P => [P.path, P]));
 
