@@ -1009,6 +1009,7 @@ body:not(.expert) .x-only { display: none !important; }
 .mom.good b { color: var(--green); }
 .mom.record b { color: var(--purple); }
 .mom.season b { color: var(--yellow); }
+.mom.error b, .mom.error .t { color: var(--red-text); }
 .mom .btn { height: 28px; }
 .mom.new { animation: mom-new 2.5s ease-out; }
 @keyframes mom-new { from { background: rgba(245,197,24,.16); } to { background: transparent; } }

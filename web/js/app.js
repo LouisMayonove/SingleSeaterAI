@@ -77,6 +77,8 @@ function log(text, cls = 'session') {
   session.push({gen: trainer ? trainer.round : 0, text, cls, session: true, t: new Date()});
   if (session.length > 50) session.shift();
   if (ui.log && trainer) renderTimeline();
+  // seen without Expert mode; the same error again (a fault every round) is not repeated
+  if (cls === 'error' && ui.moments && !moments.some(m => m.cls === 'error' && m.text === text)) moment({kind: 'Error', cls: 'error', text, round: trainer?.round ?? null});
 }
 function renderTimeline() {
   const events = [...timeline(trainer, trackName, ui.everyGen.checked), ...session.map(e => ({...e}))]
@@ -211,29 +213,33 @@ function setSeason(se) {
     save: st => persist(se, st),
     onError: err => { log('Stopped by an error: ' + err.message, 'error'); console.error(err); },
     onProgress: (d, n, info) => setProgress(d, n, stepText(info)),
-    onStep: ({kind, info}) => {
-      const was = trainer;
-      trainer = season.practice ?? season.pre;
-      if (kind === 'practice' && !season.practice) log(`Practice at ${trackName(season.weekend.track)} done after ${season.weekend.practice.rounds} rounds. Qualifying is next.`);
-      if (kind === 'readiness' && season.readiness && season.stage === 'season') moment({kind: 'The season begins', cls: 'season', text: `${season.cfg.calendar.length} race weekends, starting at ${trackName(season.cfg.calendar[0])}.`, href: '#season'});
-      if (kind === 'readiness' && season.readiness) log(`Pre-season over after round ${season.pre.round.toLocaleString()}. Race readiness: ${Math.round(100 * season.readiness.finishShare)}% of cars finished the test races${season.readiness.warn ? ' (low: most races may end in crashes)' : ''}. The drivers are frozen; the season starts.`, season.readiness.warn ? 'error' : 'session');
-      if (kind === 'qualifying') {
-        log(`Qualifying at ${trackName(season.weekend.track)}: pole for ${teamName(season.weekend.race1.grid[0])}.`);
-        moment({kind: 'Pole position', cls: 'season', text: `${teamName(season.weekend.race1.grid[0])} starts first at ${trackName(season.weekend.track)}.`, href: `#season/w${season.weekend.index + 1}`});
-      }
-      if (kind === 'race') {
-        const w = season.weekend, which = w.race2?.result && w.session === 'done' ? 'race2' : 'race1';
-        log(`Race ${which === 'race1' ? 1 : 2} at ${trackName(w.track)} is ready to watch.`);
-        moment({kind: 'Race ready', cls: 'season', text: `Race ${which === 'race1' ? 1 : 2} at ${trackName(w.track)}.`, href: `#race/${w.index + 1}/${which === 'race1' ? 1 : 2}`});
-        if (season.stage === 'finished') moment({kind: 'Season over', cls: 'season', text: `Season ${season.number} is decided. Watch the races to find out who is champion.`, href: '#season'});
-        if ((season.ui.stopBefore || 'races') !== 'nothing') location.hash = `#race/${w.index + 1}/${which === 'race1' ? 1 : 2}`;
-      }
-      if (was !== trainer) { newShow(); momSeen.clear(); momLapped = -1; trainingMoments(true); }
-      else trainingMoments();
-      refreshStats();
-      tabs.season?.refresh(); tabs.teams?.refresh();
-    },
+    // a fault in the screens must not stop training (it once did, silently, in phase 3): it is reported, and
+    // the season goes on
+    onStep: step => { try { afterStep(step); } catch (err) { console.error(err); log(`Could not update the screens after a step (training goes on): ${err.message}`, 'error'); } },
   });
+}
+// what the screens do after each step of the season
+function afterStep({kind}) {
+  const was = trainer;
+  trainer = season.practice ?? season.pre;
+  if (kind === 'practice' && !season.practice) log(`Practice at ${trackName(season.weekend.track)} done after ${season.weekend.practice.rounds} rounds. Qualifying is next.`);
+  if (kind === 'readiness' && season.readiness && season.stage === 'season') moment({kind: 'The season begins', cls: 'season', text: `${season.cfg.calendar.length} race weekends, starting at ${trackName(season.cfg.calendar[0])}.`, href: '#season'});
+  if (kind === 'readiness' && season.readiness) log(`Pre-season over after round ${season.pre.round.toLocaleString()}. Race readiness: ${Math.round(100 * season.readiness.finishShare)}% of cars finished the test races${season.readiness.warn ? ' (low: most races may end in crashes)' : ''}. The drivers are frozen; the season starts.`, season.readiness.warn ? 'error' : 'session');
+  if (kind === 'qualifying') {
+    log(`Qualifying at ${trackName(season.weekend.track)}: pole for ${teamName(season.weekend.race1.grid[0])}.`);
+    moment({kind: 'Pole position', cls: 'season', text: `${teamName(season.weekend.race1.grid[0])} starts first at ${trackName(season.weekend.track)}.`, href: `#season/w${season.weekend.index + 1}`});
+  }
+  if (kind === 'race') {
+    const w = season.weekend, which = w.race2?.result && w.session === 'done' ? 'race2' : 'race1';
+    log(`Race ${which === 'race1' ? 1 : 2} at ${trackName(w.track)} is ready to watch.`);
+    moment({kind: 'Race ready', cls: 'season', text: `Race ${which === 'race1' ? 1 : 2} at ${trackName(w.track)}.`, href: `#race/${w.index + 1}/${which === 'race1' ? 1 : 2}`});
+    if (season.stage === 'finished') moment({kind: 'Season over', cls: 'season', text: `Season ${season.number} is decided. Watch the races to find out who is champion.`, href: '#season'});
+    if ((season.ui.stopBefore || 'races') !== 'nothing') location.hash = `#race/${w.index + 1}/${which === 'race1' ? 1 : 2}`;
+  }
+  if (was !== trainer) { newShow(); momSeen.clear(); momLapped = -1; trainingMoments(true); }
+  else trainingMoments();
+  refreshStats();
+  tabs.season?.refresh(); tabs.teams?.refresh();
 }
 function ensurePool() {
   const threads = +ui.threads.value;
@@ -323,6 +329,7 @@ async function trainLoop() {
   log(`${seasonLabel(season.info())}: started on ${pool.size} thread${pool.size > 1 ? 's' : ''}.`);
   tabs.season?.refresh();
   try { await runner.run({stopBefore: season.ui.stopBefore || 'races'}); }
+  catch (err) { console.error(err); log('Stopped by an error: ' + err.message, 'error'); }
   finally {
     running = false;
     log(season.stage === 'finished' ? `Season ${season.number} finished. Saved in this browser.` : `Stopped before ${seasonLabel(season.info())}. Saved in this browser.`);
