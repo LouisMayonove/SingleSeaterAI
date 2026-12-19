@@ -770,3 +770,33 @@ In order of priority (20 December):
    with 8-10 seeds; curriculum by track difficulty.
 10. **Smaller items:** steering sawing on straights; track limits (running wide on tarmac run-off on
     purpose); asymmetric track edges; the cause of the Firefox freezes (watch the session log for restarts).
+
+## Training fixes from the ML review, short tests (20 December 2026, `experiments` branch)
+
+Each fix was tested with `experiments/quick.mjs`: from the 5,769-round run (phase 3), all 10 teams train
+15 rounds per arm, then greedy tests score them: solo timed runs (2 laps, damage 1) and 10-car grid races
+(2 laps, damage 1) on Monza, Silverstone, Monaco and Spa. 2-4 seeds per arm, so only large effects count.
+Logs: `experiments/logs/quick-*.json`.
+
+| Change | Result | Kept |
+|---|---|---|
+| Warm start: each round drives every car 0-40 s into its episode first | practice covers whole episodes; race.out 1.00 → 0.37 | yes |
+| Input scaling: a count per input, restarted when the input first varies | from unseen rival inputs: race finish 5% → 9%, contact −15% | yes |
+| Stopping does not end a practice episode (`stopEnds: false`), idle cost 0.05 → 0.2 | solo 2-lap runs 26% → 33%, race finish 9% → 13%, contact −30% | yes |
+| Stuck timeout 2 s; idle cost 0.2 alone; stuck cost 15 | no clear change | no |
+| KL as (r − 1) − log r, checked per minibatch (`klK3`) | solo 33% → 36%, race finish 9% → 11% | yes |
+| Reverse left out of the ratio when moving (`reverseMask`) | solo worse (33% → 28%) | no (option) |
+| Noise floor 0.10 instead of 0.18 | no clear change | no |
+| Pull policy means into [−1, 1] (`muBound`) | contact ×4 | no (option) |
+| race_progress set to 0 (`OBS_OPTS.raceProgress`; its scale differed between practice and races) | solo 36% → 59%, race finish 11% → 14% | yes |
+| Return normalisation (`retNorm`) | worse in 15 rounds (the critic must relearn its scale); needs a run from scratch | no (option) |
+| 10-car practice races | worse in 15 rounds | no |
+
+All kept changes together against the old code, 4 new seeds: solo 2-lap runs 25% → 64%, solo stops
+44% → 21%, race finishes 9% → 21%, contact 113 → 56 m/s per car. Every seed with the changes beat every
+seed without them on solo laps and race finishes.
+
+Not done: several seeds inside each team (conflicts with "teams never copy each other" and triples the
+cost), rivals from a pool of older snapshots (its benefit, avoiding drivers that only beat today's rivals,
+cannot show in 15 rounds). Short tests started from one trained run; a run from scratch is the next check,
+also for return normalisation and the lower noise floor.

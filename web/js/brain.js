@@ -14,6 +14,10 @@ export const CORNER_WINDOWS = [[0, 50], [50, 100], [100, 175], [175, 300]];
 // the reverse-gear request (see physics.js: held above 0.5 for 1 s at a standstill)
 export const ACTIONS = ['steer', 'pedal', 'reverse'];
 export const N_ACT = ACTIONS.length;
+// raceProgress: whether race_progress is filled in. Its scale differs between practice (distance / (episode
+// time x 70 m/s)) and timed runs or races (share of the race distance), so a driver would read the same moment
+// of a race differently in training and in a race; 0 until strategy needs it.
+export const OBS_OPTS = {raceProgress: false};
 export const N_OPP = 3;            // nearest opponents sensed
 export const OPP_RANGE = 80;
 
@@ -100,7 +104,7 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
       }
     }
     k += N_OPP * 5;
-    obs[k++] = clip(race.progress[i] / total, 0, 1);
+    obs[k++] = OBS_OPTS.raceProgress ? clip(race.progress[i] / total, 0, 1) : 0;
     obs[k++] = Math.min(race.lapsToPit(i), 5) / 5;
     const genes = race.genes[i];
     for (let g = 0; g < N_SETUP; g++) obs[k++] = genes[g] - 0.5;

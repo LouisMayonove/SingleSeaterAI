@@ -30,28 +30,32 @@ export function warmUp(ppo, envs, rng) {
 export function trainRound(ppo, envs, steps) {
   const S = OBS_SIZE, Ne = envs.length, N = Ne * steps;
   const X = new Float32Array(N * S), RAW = new Float32Array(N * S), A = new Float64Array(N * N_ACT), LOGP = new Float64Array(N),
-    V = new Float64Array(N), R = new Float64Array(N), DONE = new Uint8Array(N);
+    V = new Float64Array(N), R = new Float64Array(N), BOOT = new Float64Array(N), DONE = new Uint8Array(N), MASK = new Uint8Array(N);
   const episodes = [];
   for (let t = 0; t < steps; t++) for (let e = 0; e < Ne; e++) {
     const i = t * Ne + e, env = envs[e];
     RAW.set(env.obs, i * S);
     const d = ppo.act(env.obs, 0, X, i * S);
     for (let j = 0; j < N_ACT; j++) A[i * N_ACT + j] = d.a[j];
-    LOGP[i] = d.logp; V[i] = d.v;
+    LOGP[i] = d.logp; V[i] = d.v; MASK[i] = d.mask ? 1 : 0;
     const r = env.step(d.a);
     R[i] = r.reward;
     if (r.done) {
       DONE[i] = 1; episodes.push(r.info);
-      if (r.truncated) R[i] += ppo.cfg.gamma * ppo.value(env.termObs);   // cut off, not failed: the critic estimates the rest
+      if (r.truncated) BOOT[i] = ppo.cfg.gamma * ppo.value(env.termObs);   // cut off, not failed: the critic estimates the rest
     }
   }
+  const rewardPerStep = R.reduce((a, b) => a + b, 0) / N;
+  // retNorm: rewards in units of the running sd of the discounted return (the critic learns those units)
+  const sd = ppo.cfg.retNorm ? ppo.returnScale(R, DONE, steps, Ne) : 1;
+  for (let i = 0; i < N; i++) R[i] = R[i] / sd + BOOT[i];
   const lastV = envs.map(env => ppo.value(env.obs));
   const {ADV, RET} = gae(R, DONE, V, lastV, steps, Ne, ppo.cfg.gamma, ppo.cfg.lam);
-  const st = ppo.update({X, A, LOGP, ADV, RET, rows: N});
+  const st = ppo.update({X, A, LOGP, ADV, RET, MASK, rows: N});
   ppo.norm.update(RAW, N);
   const mean = k => episodes.length ? episodes.reduce((s, e) => s + +e[k], 0) / episodes.length : NaN;
   return {decisions: N, episodes: episodes.length, epDist: mean('dist'), epStuck: mean('failed'), epWall: mean('impact'),
-    rewardPerStep: R.reduce((a, b) => a + b, 0) / N, std: st.std, kl: st.kl, clipFrac: st.clipFrac, vLoss: st.vLoss};
+    rewardPerStep, std: st.std, kl: st.kl, clipFrac: st.clipFrac, vLoss: st.vLoss};
 }
 
 // A race driven by networks, without exploration noise: every `repeat` control steps each car's driver

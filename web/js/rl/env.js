@@ -14,7 +14,10 @@ import {walls} from '../physics.js';
 
 export const ENV_DEFAULTS = {
   episodeTime: 40,        // s; then the episode is cut off (not a failure: the critic estimates the rest)
-  stuckTimeout: 3,        // s without progress ends the episode
+  stuckTimeout: 3,        // s without progress ends the episode (with stopEnds)
+  stopEnds: false,        // whether stopping (no progress for stuckTimeout) ends a practice episode. Off: a stopped car keeps
+                          // paying idleCost until it moves again or the episode ends, so giving up is never cheaper than
+                          // carrying on (short tests of 20 December: more laps and fewer stops; experiments/quick.mjs)
   warmStart: true,        // each round, every car first drives a random 0 to episodeTime s into its episode (not trained on), so
                           // training sees every part of an episode, not only the first round's length (steps x repeat / 20 s)
   progressScale: 0.05,    // reward per metre of progress (20 m = 1)
@@ -84,7 +87,7 @@ export class DriveEnv extends LearnerEnv {
     this.obs = new Float32Array(OBS_SIZE);
     this.act = new Float32Array(N_ACT);
     this.rc = drivingRace({solo: true, mode: 'time', timeLimit: this.cfg.episodeTime, tyreWear: this.cfg.tyreWear,
-      damageScale: this.cfg.damage, stuckTimeout: this.cfg.stuckTimeout});
+      damageScale: this.cfg.damage, stuckTimeout: this.cfg.stopEnds ? this.cfg.stuckTimeout : 1e9});
     this.episodes = 0;
     // every hard corner of the pool, so tracks with more of them get more of these starts
     const r = this.cfg.cornerRadius;

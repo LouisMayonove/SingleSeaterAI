@@ -53,7 +53,7 @@ export class PackEnv extends LearnerEnv {
     this.obs = this.obsAll.subarray(0, OBS_SIZE);
     this.acts = new Float32Array(this.n * N_ACT);
     this.rc = drivingRace({mode: 'time', timeLimit: this.cfg.episodeTime, stewards: false, tyreWear: this.cfg.tyreWear,
-      damageScale: this.cfg.damage, stuckTimeout: this.cfg.stuckTimeout});
+      damageScale: this.cfg.damage, stuckTimeout: this.cfg.stopEnds ? this.cfg.stuckTimeout : 1e9});
     this.episodes = 0;
     this.reset();
   }

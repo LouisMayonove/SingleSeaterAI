@@ -211,6 +211,11 @@ export const PPO_DEFAULTS = {
   hidden: [64, 64], vfHidden: null, lr: 3e-4,           // vfHidden: the critic's hidden layers (null: same as the policy's)
   gamma: 0.99, lam: 0.95, clip: 0.2, epochs: 6, minibatch: 256,
   entCoef: 0, vfCoef: 0.5, maxGradNorm: 0.5, logStdInit: -0.5, logStdMin: -3, targetKL: 0.03,
+  // reverseMask: the reverse request (action 2) counts in the probability ratio only near a standstill (speed
+  // input under reverseSpeed), where it can matter; klK3: KL estimate (r - 1) - log r, checked per minibatch;
+  // retNorm: rewards divided by a running sd of the discounted return; muBound: pulls policy means back into
+  // [-1, 1] (a mean past the clip no longer explores).
+  reverseMask: false, reverseSpeed: 0.03, klK3: true, retNorm: false, muBound: 0,
 };
 
 export class PPO {
@@ -243,13 +248,32 @@ export class PPO {
     const mu = Float64Array.from(this.pi.forward(x)), v = this.vf.forward(x)[0];
     const a = new Float64Array(this.actSize);
     let logp = 0;
+    const mask = this.revMasked(raw, ro);
     for (let j = 0; j < this.actSize; j++) {
       const std = Math.exp(this.logStd[j]), e = deterministic ? 0 : this.rng.normal(0, 1);
       a[j] = mu[j] + std * e;
+      if (j === 2 && mask) continue;
       logp += -0.5 * e * e - this.logStd[j] - 0.5 * LOG2PI;
     }
-    return {a, mu, logp, v};
+    return {a, mu, logp, v, mask};
   }
+  // retNorm: updates the running variance of the discounted return with this round's rewards R (rows t * Ne + e)
+  // and returns its sd, by which the rewards are divided.
+  returnScale(R, DONE, steps, Ne) {
+    const g = this.cfg.gamma, G = new Float64Array(Ne), st = this.ret ??= {var: 0, count: 0};
+    let q = 0;
+    for (let t = 0; t < steps; t++) for (let e = 0; e < Ne; e++) {
+      const i = t * Ne + e;
+      G[e] = g * G[e] + R[i]; q += G[e] * G[e];
+      if (DONE[i]) G[e] = 0;
+    }
+    const m = q / (steps * Ne);
+    const old = Math.min(st.count, 1e6), tot = old + steps * Ne;     // capped: follows reward changes between phases
+    st.var = (st.var * old + m * steps * Ne) / tot; st.count = tot;
+    return Math.sqrt(st.var) + 1e-8;
+  }
+  // whether this decision's reverse request is left out of the probability ratio (reverseMask, moving)
+  revMasked(raw, ro = 0) { return this.cfg.reverseMask && this.actSize > 2 && Math.abs(raw[ro]) > this.cfg.reverseSpeed; }
   value(raw, ro = 0) { return this.vf.forward(this.norm.apply(raw, this._x, ro, 0))[0]; }
 
   // buf: {X (normalised obs), A (actions), LOGP, ADV, RET, rows}. Returns training statistics.
@@ -273,17 +297,20 @@ export class PPO {
         for (let q = 0; q < bn; q++) {
           const r = rows[q];
           let logp = 0;
-          for (let j = 0; j < M; j++) { const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - MU[q * M + j]) / std; logp += -0.5 * z * z - this.logStd[j] - 0.5 * LOG2PI; }
+          const masked = buf.MASK?.[r];
+          for (let j = 0; j < M; j++) { if (masked && j === 2) continue; const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - MU[q * M + j]) / std; logp += -0.5 * z * z - this.logStd[j] - 0.5 * LOG2PI; }
           const adv = (buf.ADV[r] - am) / as, ratio = Math.exp(logp - buf.LOGP[r]);
           const clipped = (adv > 0 && ratio > 1 + c.clip) || (adv < 0 && ratio < 1 - c.clip);
           piLoss -= Math.min(ratio * adv, Math.max(1 - c.clip, Math.min(1 + c.clip, ratio)) * adv) / n;
-          kl += (buf.LOGP[r] - logp) / n; epKl += buf.LOGP[r] - logp; epCount++;
+          const lr = logp - buf.LOGP[r], k = c.klK3 ? Math.expm1(lr) - lr : -lr;
+          kl += k / n; epKl += k; epCount++;
           if (clipped) clipFrac += 1 / n;
           const dLogp = clipped ? 0 : -ratio * adv / bn;       // d(policy loss)/d(log prob)
           for (let j = 0; j < M; j++) {
-            const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - MU[q * M + j]) / std;
-            dMu[q * M + j] = dLogp * z / std;
-            gPi[nPi + j] += dLogp * (z * z - 1) - c.entCoef / bn;   // entropy bonus raises log std
+            const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - MU[q * M + j]) / std, mu = MU[q * M + j];
+            const on = !(masked && j === 2);
+            dMu[q * M + j] = (on ? dLogp * z / std : 0) + (c.muBound ? c.muBound * (mu - Math.max(-1, Math.min(1, mu))) / bn : 0);
+            gPi[nPi + j] += (on ? dLogp * (z * z - 1) : 0) - c.entCoef / bn;   // entropy bonus raises log std
           }
           count++;
         }
@@ -301,6 +328,7 @@ export class PPO {
         this.pi.p.set(both.subarray(0, nPi));
         for (let j = 0; j < M; j++) this.logStd[j] = Math.max(c.logStdMin, both[nPi + j]);
         this.optV.step(this.vf.p, gV);
+        if (c.klK3 && c.targetKL && epKl / epCount > c.targetKL) { stopped = true; break; }   // per minibatch
       }
       if (c.targetKL && epKl / epCount > c.targetKL) stopped = true;   // policy moved enough: stop early
     }
@@ -315,7 +343,7 @@ export class PPO {
     const f = a => Float32Array.from(a), adam = o => ({m: f(o.m), v: f(o.v), t: o.t});
     return {cfg: this.cfg, obsSize: this.obsSize, actSize: this.actSize, pi: f(this.pi.p), vf: f(this.vf.p), logStd: f(this.logStd),
       norm: {mean: f(this.norm.mean), var: f(this.norm.var), count: this.norm.count, counts: f(this.norm.counts)}, optPi: adam(this.optPi), optV: adam(this.optV),
-      updates: this.updates, rng: this.rng.state()};
+      updates: this.updates, rng: this.rng.state(), ...(this.ret ? {ret: {...this.ret}} : {})};
   }
   static fromState(s) {
     const p = new PPO(s.obsSize, s.actSize, s.cfg);
@@ -323,7 +351,7 @@ export class PPO {
     p.norm.mean.set(s.norm.mean); p.norm.var.set(s.norm.var); p.norm.count = s.norm.count;
     if (s.norm.counts) p.norm.counts.set(s.norm.counts); else p.norm.counts.fill(s.norm.count);   // saved before counts per input
     for (const k of ['optPi', 'optV']) if (s[k]) { p[k].m.set(s[k].m); p[k].v.set(s[k].v); p[k].t = s[k].t; }
-    p.updates = s.updates; p.rng = Rng.fromState(s.rng);
+    p.updates = s.updates; p.rng = Rng.fromState(s.rng); if (s.ret) p.ret = {...s.ret};
     return p;
   }
 }
