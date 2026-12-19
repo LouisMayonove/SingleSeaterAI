@@ -18,6 +18,8 @@ export const code = t => team(t).name.slice(0, 3).toUpperCase();
 export const carCell = (t, long = false) => `<span class="code"><i style="background:${team(t).color}"></i>${code(t)}${long ? `<small>${esc(team(t).name)}</small>` : ''}</span>`;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const RACES = ['race1', 'race2'];
+// the winner: first and classified (at least 90% of the race distance), or null when nobody got that far
+export const winnerOf = res => { const c = res.cars.find(x => x.pos === 1); return c && c.classified ? c.team : null; };
 const raceNo = which => which === 'race1' ? 1 : 2;
 const sign = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(1);
 
@@ -61,7 +63,7 @@ export function init(root, ctx) {
       if (s === 'qualifying') sub = done && w.race1 ? `Pole <b>${code(w.race1.grid[0])}</b>` : `Best of ${plural((w?.cfg ?? se.cfg).qualiLaps, 'lap')}`;
       if (s.startsWith('race')) {
         const r = w?.[s];
-        if (r?.result && r.seen) sub = `Winner <b>${code(r.result.order[0])}</b>`;
+        if (r?.result && r.seen) sub = winnerOf(r.result) != null ? `Winner <b>${code(winnerOf(r.result))}</b>` : 'No classified finisher';
         else if (r?.result) { cls = 'ready'; sub = 'Ready to watch'; }
         else sub = s === 'race2' ? `Top ${(w?.cfg ?? se.cfg).reverseTop} of race 1 reversed` : 'From the qualifying grid';
       }
@@ -129,7 +131,7 @@ export function init(root, ctx) {
       $('.ss-calendar').innerHTML = cal.map((key, i) => {
         const cw = se.weekends[i], now = se.stage === 'season' && info.weekend?.index === i;
         let res = '';
-        if (cw) res = RACES.map(r => cw[r]?.result ? (cw[r].seen ? `<i style="background:${team(cw[r].result.order[0]).color}"></i>${code(cw[r].result.order[0])}` : '<span class="hidden-res">?</span>') : '').filter(Boolean).join(' · ');
+        if (cw) res = RACES.map(r => cw[r]?.result ? (cw[r].seen ? (winnerOf(cw[r].result) != null ? `<i style="background:${team(winnerOf(cw[r].result)).color}"></i>${code(winnerOf(cw[r].result))}` : '<span class="muted">None</span>') : '<span class="hidden-res">?</span>') : '').filter(Boolean).join(' · ');
         if (now && !res) res = `<span class="now-res">${SESSION_NAMES[info.session]}</span>`;
         const cls = now ? 'now' : cw?.session === 'done' ? '' : 'later', inner = `<span class="label">Weekend ${i + 1}</span><b>${esc(shortName(ctx, key))}</b><span class="res">${res}</span>`;
         return `<li>${cw?.quali ? `<a class="wk ${cls}" href="#season/w${i + 1}">${thumb(ctx, key)}${inner}</a>` : `<div class="wk ${cls}">${thumb(ctx, key)}${inner}</div>`}</li>`;
@@ -341,7 +343,7 @@ export function lapChart(svg, res) {
       (out ? `<text x="${X(ll) + 6}" y="${Y(lp) + 4}" style="fill:${team(c.team).color}">✕ ${code(c.team)}</text>` : `<text x="${R + 6}" y="${Y(c.pos) + 4}" class="end">${code(c.team)}</text>`) + '</g>';
   }
   svg.innerHTML = s;
-  svg.setAttribute('aria-label', `Lap chart: position of every car at the end of each lap. ${code(res.order[0])} won.`);
+  svg.setAttribute('aria-label', `Lap chart: position of every car at the end of each lap. ${winnerOf(res) != null ? code(winnerOf(res)) + ' won.' : 'No car was classified.'}`);
   const groups = [...svg.querySelectorAll('.lc')];
   groups.forEach(g => { g.onpointerenter = () => groups.forEach(x => x.style.opacity = x === g ? 1 : 0.2); });
   svg.onpointerleave = () => groups.forEach(x => x.style.opacity = 1);

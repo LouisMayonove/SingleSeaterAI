@@ -138,14 +138,13 @@ export function init(root, ctx) {
     $('.rp-play').innerHTML = playing ? ICON.pause : ICON.play;
     $('.rp-play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
     if (document.activeElement !== $('.rp-scrub')) $('.rp-scrub').value = Math.round(r.t * 10);
-    const fl = rr.fastest.car, gaps = order.map(i => r.gap(i));
-    $('.rp-board').innerHTML = order.map((i, p) => {
-      const out = c.dnf[i], fin = r.finished[i];
-      const g = gaps[p], iv = p ? g - gaps[p - 1] : 0;
-      const gap = out ? '' : p === 0 ? (fin ? 'Winner' : 'Leader') : Number.isFinite(g) ? `+${g.toFixed(1)}` : '';
-      const ivs = out ? '' : p === 0 ? '' : Number.isFinite(iv) ? `+${Math.max(0, iv).toFixed(1)}` : '';
-      const chips = (out ? '<span class="chip out">DNF</span>' : '') + (r.penalty[i] ? ` <span class="chip pen">+${r.penalty[i]}s</span>` : '') + (fin && !out ? ' <span class="chip">Fin</span>' : '') + (i === fl ? ' <span class="chip fl">FL</span>' : '');
-      return `<tr data-i="${i}" class="${out ? 'out' : ''}${i === focus ? ' focus' : ''}"><td class="p num">${p + 1}</td><td class="code">${carCell(rr.teams[i])}</td><td class="gap num">${p ? ivs : gap}</td><td class="gap num wcol">${p ? gap : ''}</td><td class="chips">${chips}</td></tr>`;
+    // interval and gap from rr.timing(): measured where each car is now, so the gap grows down the order
+    const fl = rr.fastest.car, s1 = v => v == null ? '' : `+${v.toFixed(1)}`;
+    $('.rp-board').innerHTML = rr.timing().map((x, p) => {
+      const i = x.car, out = x.status === 'retired', fin = x.status === 'finished';
+      const first = p === 0 ? (fin ? 'Winner' : 'Leader') : s1(x.interval);
+      const chips = (out ? '<span class="chip out">DNF</span>' : '') + (r.penalty[i] ? ` <span class="chip pen">+${r.penalty[i]}s</span>` : '') + (fin ? ' <span class="chip">Fin</span>' : '') + (i === fl ? ' <span class="chip fl">FL</span>' : '');
+      return `<tr data-i="${i}" class="${out ? 'out' : ''}${i === focus ? ' focus' : ''}"><td class="p num">${x.pos}</td><td class="code">${carCell(x.team)}</td><td class="gap num">${out ? '' : first}</td><td class="gap num wcol">${p && !out ? s1(x.gap) : ''}</td><td class="chips">${chips}</td></tr>`;
     }).join('');
     const ev = rr.events();
     if (ev.length !== nEvents) {
