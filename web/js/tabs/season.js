@@ -160,7 +160,7 @@ export function init(root, ctx) {
     const base = se.base?.round ?? se.pre.round, rd = se.readiness;
     $('.ss-pre-rounds').textContent = base.toLocaleString();
     $('.ss-pre-ready').innerHTML = rd ? `${Math.round(100 * rd.finishShare)}<small>%</small>` : '–';
-    $('.ss-pre-ready').className = 'num ss-pre-ready ' + (rd ? (rd.warn ? 'warn' : 'good') : '');
+    $('.ss-pre-ready').className = 'num ss-pre-ready ' + (rd ? (rd.warn ? 'tx-warn' : 'tx-good') : '');
     $('.ss-pre-text').textContent = se.base ? `The drivers were frozen after round ${base.toLocaleString()}. Each weekend's practice starts from them.`
       : rd ? `Readiness measured at round ${rd.round.toLocaleString()}.` : 'Readiness is measured in the season setup.';
   }
@@ -232,7 +232,7 @@ export function init(root, ctx) {
     } else {
       const n = p.teams.length;
       $('.su-verdict').innerHTML = `<span class="label">Race readiness at round ${rd.round.toLocaleString()} · cars that finished</span>
-        <span class="num ${rd.warn ? 'warn' : 'good'}">${Math.round(100 * rd.finishShare)}<small>%</small></span>` +
+        <span class="num ${rd.warn ? 'tx-warn' : 'tx-good'}">${Math.round(100 * rd.finishShare)}<small>%</small></span>` +
         (rd.warn ? `<div class="alert"><b>Most cars crash out of races.</b> Racing is learnt in the pre-season's practice races (phase 3), not in a weekend's practice: plan more of them.</div>`
           : `<p>Most cars get to the flag. Contact: ${rd.contactPerCar.toFixed(1)} m/s of impact per car per race, ${rd.atFaultPerCar.toFixed(1)} of it the car's own fault.</p>`);
       $('.su-by').innerHTML = rd.byTrack.map(b => `<div><span>${esc(shortName(ctx, b.track))}</span><meter min="0" max="1" low="0.4" high="${se.cfg.readyWarn}" optimum="1" value="${b.finished / n}"></meter><span class="num">${Math.round(100 * b.finished / n)}%</span></div>`).join('');
@@ -283,13 +283,13 @@ export function init(root, ctx) {
     $('.sw-gain').hidden = gain === null;
     if (gain !== null) {
       const better = both.filter(r => r.best < r.base).length;
-      $('.sw-gain-v').textContent = `${sign(gain)} s`; $('.sw-gain-v').className = 'num sw-gain-v ' + (gain < 0 ? 'good' : 'warn');
+      $('.sw-gain-v').textContent = `${sign(gain)} s`; $('.sw-gain-v').className = 'num sw-gain-v ' + (gain < 0 ? 'tx-good' : 'tx-warn');
       $('.sw-gain-t').textContent = `Qualifying laps were ${Math.abs(gain).toFixed(1)} s ${gain < 0 ? 'quicker' : 'slower'} on average than the same drivers before practice. ${better} of ${both.length} teams improved.`;
     }
     const pole = q[0]?.best;
     $('.sw-quali').innerHTML = q.length ? `<thead><tr><th class="num">P</th><th>Car</th><th class="num">Best lap</th><th class="num">Gap</th><th class="num">Vs pre-season</th></tr></thead><tbody>` +
       q.map((r, i) => `<tr><td class="num">${i + 1}</td><td class="team">${carCell(r.team)}</td><td class="num"${i === 0 && r.best != null ? ' style="color:var(--purple)"' : ''}>${r.best != null ? fmtLap(r.best) : `<span class="muted">No lap · ${(r.dist / 1000).toFixed(2)} km</span>`}</td>
-        <td class="num">${i && r.best != null ? '+' + (r.best - pole).toFixed(2) : ''}</td><td class="num ${r.best != null && r.base != null ? (r.best < r.base ? 'good' : 'warn') : 'muted'}">${r.best != null && r.base != null ? sign(r.best - r.base) + ' s' : r.base == null ? 'no lap before' : '–'}</td></tr>`).join('') + '</tbody>'
+        <td class="num">${i && r.best != null ? '+' + (r.best - pole).toFixed(2) : ''}</td><td class="num ${r.best != null && r.base != null ? (r.best < r.base ? 'tx-good' : 'tx-warn') : 'muted'}">${r.best != null && r.base != null ? sign(r.best - r.base) + ' s' : r.base == null ? 'no lap before' : '–'}</td></tr>`).join('') + '</tbody>'
       : '<tbody><tr class="empty-row"><td>Qualifying has not run yet.</td></tr></tbody>';
     renderRace(w);
   }
