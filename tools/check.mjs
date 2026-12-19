@@ -238,12 +238,13 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   const hidden = se.standings().every(s => s.points === 0);
   se.markSeen(0, 'race1');
   const pts = se.standings().reduce((a, s) => a + s.points, 0), want = r1.cars.reduce((a, c) => a + c.points, 0);
+  const wins = se.standings().reduce((a, s) => a + s.wins, 0), wantWins = r1.cars.filter(c => c.pos === 1 && c.classified).length;
   // replay: the page steps the same race from its saved spec
   const spec = trip(se.raceSpec(0, 'race1')), rr = new W.RaceRunner(spec, T.getTrack(spec.track));
   while (!rr.step());
   const replayOk = JSON.stringify(rr.result()) === JSON.stringify(r1);
   check('season: readiness, practice, qualifying, two races, reversed grid, hidden results, save mid-weekend; replay = worker result',
-    oldOk && refused && Number.isFinite(ready.finishShare) && flowOk && hidden && pts === want && replayOk,
+    oldOk && refused && Number.isFinite(ready.finishShare) && flowOk && hidden && pts === want && wins === wantWins && replayOk,
     `readiness ${ready.finishShare}; race 1 order ${r1.order.join(',')}, race 2 grid ${w.race2.grid.join(',')}; ${r1.events.length} events`);
 }
 

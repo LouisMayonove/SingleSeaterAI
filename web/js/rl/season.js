@@ -194,7 +194,7 @@ export class Season {
   markSeen(k, which) { const r = this.weekends[k]?.[which]; if (r?.result) r.seen = true; }
 
   // Team standings, leader first: [{team, points, wins, podiums, poles, best (finish), races, dnfs, places}],
-  // places[k] = finishes in position k + 1. Ties on points are split by countback: most wins, then most
+  // places[k] = classified finishes in position k + 1 (wins, podiums and best count classified cars only). Ties on points are split by countback: most wins, then most
   // second places, and so on; then team order.
   // seenOnly: count only races the user has watched or skipped (spoiler protection).
   standings({seenOnly = true} = {}) {
@@ -206,9 +206,11 @@ export class Season {
         if (!r?.result || (seenOnly && !r.seen)) continue;
         for (const c of r.result.cars) {
           const s = rows.get(c.team); s.points += c.points; s.races++;
-          if (c.pos === 1) s.wins++; if (c.pos <= 3) s.podiums++; if (c.status === 'retired') s.dnfs++;
+          if (c.status === 'retired') s.dnfs++;
+          if (!c.classified) continue;            // wins, podiums, best finish and countback: classified cars only
+          if (c.pos === 1) s.wins++; if (c.pos <= 3) s.podiums++;
           s.best = s.best === null ? c.pos : Math.min(s.best, c.pos);
-          if (c.status !== 'retired' && c.pos <= n) s.places[c.pos - 1]++;
+          if (c.pos <= n) s.places[c.pos - 1]++;
         }
         if (which === 'race1' && (!seenOnly || r.seen)) rows.get(r.grid[0]).poles++;
       }
