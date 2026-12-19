@@ -7,9 +7,9 @@
 // line of the round's track, without noise. The measures are the distance it covers before it stops
 // and, once it completes laps, its lap times.
 
-import {PPO, PPO_DEFAULTS, MLP, RunningNorm} from './ppo.js';
+import {PPO, PPO_DEFAULTS} from './ppo.js';
 import {DriveEnv, ENV_DEFAULTS} from './env.js';
-import {PackEnv} from './pack.js';
+import {PackEnv, driverState, driverFrom} from './pack.js';
 import {TRAINING_PARAMS, getParam, setParam, checkParam} from './params.js';
 import {trainRound, evaluate} from './rollout.js';
 import {OBS_SIZE, N_ACT} from '../brain.js';
@@ -81,16 +81,6 @@ export function timeEstimate(tt, window = 30) {
   return {perRound: per(tt.round), phase2: toRound(p.damageFrom), phase3: toRound(p.racesFrom), toRound, rounds: rows.length};
 }
 
-// What a rival needs to drive (PackEnv's rivalAction): its policy network and input scaling, as plain
-// arrays for a worker; and back.
-function driverState(ppo) {
-  return {sizes: ppo.pi.sizes, pi: Float32Array.from(ppo.pi.p), mean: Float32Array.from(ppo.norm.mean), var: Float32Array.from(ppo.norm.var)};
-}
-function driverFrom(d) {
-  const pi = new MLP(d.sizes, null); pi.p.set(d.pi);
-  const norm = new RunningNorm(d.sizes[0]); norm.mean.set(d.mean); norm.var.set(d.var);
-  return {pi, norm, _x: new Float64Array(d.sizes[0])};
-}
 
 // A team's car: its own random setup; strategy genes stay neutral until strategy matters (pit stops).
 function teamGenes(rng) {

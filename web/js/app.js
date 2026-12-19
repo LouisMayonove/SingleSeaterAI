@@ -97,6 +97,7 @@ async function trainLoop() {
   running = true; updateControls();
   const threads = +ui.threads.value;
   if (!pool) pool = new WorkerPool(threads, circuits); else pool.resize(threads);
+  pool.onRestart = (id, s) => log(`A team's round got no answer from its thread for ${Math.round(s)} s; started again on a fresh thread.`, 'error');
   log(`Training started on ${pool.size} thread${pool.size > 1 ? 's' : ''}.`);
   while (running) {
     const jobs = trainer.jobs(), t0 = performance.now(), round = trainer.round;

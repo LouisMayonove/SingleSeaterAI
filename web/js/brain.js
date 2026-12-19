@@ -106,8 +106,11 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
     for (let g = 0; g < N_SETUP; g++) obs[k++] = genes[g] - 0.5;
     // corners ahead, on a square-root scale like corner speed: 1 = a 40 m radius bend, 2 = 10 m
     {
-      let j = c.seg[i], ahead = -(c.s[i] - tr.cum[j]), w = 0, mx = 0;
+      // (at most two laps of segments: a position that is not a number must not stop the program)
+      let j = c.seg[i], ahead = -(c.s[i] - tr.cum[j]), w = 0, mx = 0, guard = 2 * tr.n;
+      if (!Number.isFinite(ahead)) ahead = 0;
       while (w < CORNER_WINDOWS.length) {
+        if (--guard < 0) { obs[k++] = 0; w++; continue; }
         if (ahead >= CORNER_WINDOWS[w][1]) { obs[k++] = Math.min(3, Math.sqrt(mx * 40)); w++; mx = 0; continue; }
         if (ahead >= CORNER_WINDOWS[w][0]) mx = Math.max(mx, Math.abs(tr.curv[j]));
         ahead += tr.segLen[j]; j = (j + 1) % tr.n;

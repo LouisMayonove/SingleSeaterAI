@@ -1,0 +1,243 @@
+// A championship season (plan agreed 19 December 2026, docs/status.md):
+//   pre-season  training on every track (TeamTrainer, phases 1-3); ended by the user, which freezes each
+//               team's network as its base driver;
+//   weekends    on a calendar: practice (training on that circuit only, from the base driver, the cars
+//               racing each other in part of it), qualifying (alone, best of a few laps sets the grid),
+//               race 1 from that grid, race 2 from race 1's result with the top 8 reversed;
+//   standings   points 25-18-15-12-10-8-6-4-2-1 per race (no fastest-lap point).
+//
+// The season hands out jobs for the next step (next()) and takes their results (complete()), as
+// TeamTrainer does for rounds; the page runs them on its workers (session.js). Everything is saved in one
+// season file (state()). A run saved before seasons existed loads as a season in pre-season.
+
+import {TeamTrainer, timeEstimate, RACE_ROUND_COST} from './teams.js';
+import {driverState} from './pack.js';
+import {WEEKEND_DEFAULTS, gridFrom, reverseGrid} from './weekend.js';
+import {Rng} from '../rng.js';
+
+export const SESSIONS = ['practice', 'qualifying', 'race1', 'race2'];
+export const SESSION_NAMES = {practice: 'Practice', qualifying: 'Qualifying', race1: 'Race 1', race2: 'Race 2'};
+
+// The weekend settings of a season: WEEKEND_DEFAULTS plus practiceRaceShare (share of practice cars racing
+// each other; more than in the pre-season, since every car is on track together).
+export function seasonConfig(over = {}) {
+  return {...WEEKEND_DEFAULTS, practiceRaceShare: 0.5, calendar: [], ...over};
+}
+
+const driversOf = tt => Object.fromEntries(tt.teams.map(t => [t.id, {...driverState(t.ppo), genes: Array.from(t.genes)}]));
+const seedOf = (...k) => k.reduce((h, v) => (Math.imul(h ^ v, 2654435761) >>> 0) % 1e9, 12345);
+
+export class Season {
+  // pre: the pre-season's TeamTrainer
+  constructor(pre, cfg = seasonConfig()) {
+    // ui: the screens' own saved state (for example what has been shown); saved with the season, never read here
+    Object.assign(this, {pre, cfg, stage: 'preseason', weekends: [], practice: null, readiness: null, changes: [], past: [], number: 1, ui: {}});
+  }
+
+  // ------------------------------------------------------------------ where the season is
+  get weekend() { return this.weekends.at(-1) ?? null; }
+  get session() {
+    if (this.stage !== 'season') return null;
+    const w = this.weekend;
+    return !w || w.session === 'done' ? 'practice' : w.session;
+  }
+  // What is under way and what comes next, for the screens:
+  // {stage, weekend: {index (0-), of, track} | null, session, round, rounds, label, button, stop,
+  //  eta (s until practice ends, or null), perRound (s per training round, from recent rounds, or null)}
+  // `stop`: the next step is one the season stops before by default (qualifying and races).
+  info() {
+    if (this.stage === 'preseason') {
+      const est = timeEstimate(this.pre);
+      return {stage: 'preseason', weekend: null, session: null, round: this.pre.round, rounds: null,
+        label: `Pre-season · round ${this.pre.round + 1}`, button: 'Train', stop: false, eta: null, perRound: est ? est.perRound : null};
+    }
+    if (this.stage === 'finished') return {stage: 'finished', weekend: null, session: null, label: 'Season finished', button: null, stop: true, eta: null};
+    const w = this.weekend, k = !w || w.session === 'done' ? this.weekends.length : this.weekends.length - 1;
+    const track = this.cfg.calendar[k], s = this.session, prac = s === 'practice' && this.practice;
+    const round = prac ? this.practice.round : 0, rounds = this.cfg.practiceRounds;
+    const est = prac ? timeEstimate(this.practice) : null;
+    const button = {practice: round ? 'Continue practice' : 'Start practice', qualifying: 'Run qualifying', race1: 'Start race 1', race2: 'Start race 2'}[s];
+    return {stage: 'season', weekend: {index: k, of: this.cfg.calendar.length, track}, session: s, round, rounds,
+      label: `Weekend ${k + 1} · ${SESSION_NAMES[s]}${s === 'practice' ? ` ${round + 1}/${rounds}` : ''}`, button,
+      stop: s !== 'practice', eta: est ? est.perRound * (rounds - round) : null, perRound: est ? est.perRound : null};
+  }
+
+  // ------------------------------------------------------------------ the pre-season and its end
+  // Readiness: the current drivers race each other readyLaps laps from a random grid on readyTracks.
+  // Jobs for the workers; then readinessResult(results).
+  readinessJobs() {
+    const drivers = driversOf(this.pre), teams = Object.keys(drivers).map(Number), rng = new Rng(seedOf(this.pre.cfg.seed, this.pre.round));
+    return this.cfg.readyTracks.map((track, k) => {
+      const grid = teams.slice();
+      for (let i = grid.length - 1; i > 0; i--) { const j = rng.int(0, i + 1); [grid[i], grid[j]] = [grid[j], grid[i]]; }
+      return {kind: 'race', spec: {track, laps: this.cfg.readyLaps, seed: seedOf(this.pre.cfg.seed, this.pre.round, k), grid, drivers}};
+    });
+  }
+  // {round, finishShare, retiredShare, contactPerCar, atFaultPerCar, warn, byTrack: [{track, finished, retired}]}
+  readinessResult(results) {
+    const cars = results.flatMap(r => r.cars), n = cars.length, share = f => +(cars.filter(f).length / n).toFixed(3);
+    const mean = k => +(cars.reduce((s, c) => s + c[k], 0) / n).toFixed(2);
+    const finishShare = share(c => c.status === 'finished');
+    this.readiness = {round: this.pre.round, finishShare, retiredShare: share(c => c.status === 'retired'), contactPerCar: mean('contact'),
+      atFaultPerCar: mean('atFault'), warn: finishShare < this.cfg.readyWarn,
+      byTrack: results.map(r => ({track: r.track, finished: r.cars.filter(c => c.status === 'finished').length, retired: r.cars.filter(c => c.status === 'retired').length}))};
+    return this.readiness;
+  }
+
+  // Start the season: the pre-season's networks become the base drivers, for good. calendar: track keys.
+  // Weekend settings may come with it ({raceLaps, ...}).
+  endPreseason(calendar, settings = {}) {
+    if (this.stage !== 'preseason') throw new Error('the pre-season is already over');
+    if (!calendar?.length) throw new Error('a season needs at least one weekend');
+    this.setWeekendParams(settings);
+    this.cfg.calendar = calendar.slice();
+    this.base = {round: this.pre.round, drivers: driversOf(this.pre)};
+    this.stage = 'season';
+  }
+
+  // Weekend settings: apply from the next weekend that has not started; recorded like training settings.
+  setWeekendParams(changes) {
+    const made = [];
+    for (const [k, v] of Object.entries(changes)) {
+      if (!(k in WEEKEND_DEFAULTS) && k !== 'practiceRaceShare' && k !== 'calendar') throw new Error(`unknown weekend setting ${k}`);
+      const from = this.cfg[k];
+      if (JSON.stringify(from) === JSON.stringify(v)) continue;
+      this.cfg[k] = Array.isArray(v) ? v.slice() : v;
+      made.push({weekend: this.weekends.length, key: k, from, to: v});
+    }
+    this.changes.push(...made);
+    return made;
+  }
+
+  // How long a weekend takes, in s: {practice, sessions (qualifying and both races), total}; null before any
+  // training round. Practice rounds are estimated from the current practice, or else from the pre-season's
+  // recent rounds, scaled for practice's larger share of cars racing (RACE_ROUND_COST in teams.js).
+  weekendEta() {
+    const src = this.practice ?? this.pre, est = timeEstimate(src);
+    if (!est) return null;
+    const pre = {...this.pre.cfg.preseason}, share = this.cfg.practiceRaceShare;
+    const perRound = this.practice ? est.perRound
+      : est.perRound * (1 + RACE_ROUND_COST * share) / (1 + RACE_ROUND_COST * (this.pre.round >= pre.racesFrom ? pre.raceShare : 0));
+    const left = this.practice ? this.cfg.practiceRounds - this.practice.round : this.cfg.practiceRounds;
+    const practice = perRound * left, sessions = 3 + 2 * 0.3 * this.cfg.raceLaps;    // qualifying, then two races: measured about 0.3 s a lap
+    return {practice: Math.round(practice), sessions: Math.round(sessions), total: Math.round(practice + sessions)};
+  }
+
+  // ------------------------------------------------------------------ steps
+  // The jobs of the next step: {kind: 'round' | 'practice' | 'qualifying' | 'race', jobs} or null when the
+  // season is over.
+  next() {
+    if (this.stage === 'preseason') return {kind: 'round', jobs: this.pre.jobs()};
+    if (this.stage !== 'season') return null;
+    if (!this.weekend || this.weekend.session === 'done') this.startWeekend();
+    const w = this.weekend;
+    if (w.session === 'practice') return {kind: 'practice', jobs: this.practice.jobs()};
+    if (w.session === 'qualifying') {
+      const job = (team, driver, base) => ({kind: 'qualify', team, driver, track: w.track, laps: w.cfg.qualiLaps, base});
+      return {kind: 'qualifying', jobs: [...Object.entries(w.drivers).map(([t, d]) => job(+t, d, false)),
+        ...Object.entries(this.base.drivers).map(([t, d]) => job(+t, d, true))]};
+    }
+    return {kind: 'race', jobs: [{kind: 'race', spec: this.raceSpec(this.weekends.length - 1, w.session)}]};
+  }
+
+  complete(results, seconds = 0) {
+    if (this.stage === 'preseason') { this.pre.complete(results, seconds); return; }
+    const w = this.weekend;
+    if (w.session === 'practice') {
+      this.practice.complete(results, seconds);
+      if (this.practice.round >= w.cfg.practiceRounds) this.endPractice();
+    } else if (w.session === 'qualifying') {
+      const own = results.filter(r => !r.base), base = Object.fromEntries(results.filter(r => r.base).map(r => [r.team, r.best]));
+      w.quali = own.map(r => ({team: r.team, best: r.best, laps: r.laps, dist: r.dist, retired: r.retired, base: base[r.team] ?? null}));
+      w.race1 = {grid: gridFrom(own), seed: seedOf(this.pre.cfg.seed, this.number, this.weekends.length, 1), result: null, seen: false};
+      w.session = 'race1';
+    } else {
+      const r = w[w.session], {kind, ms, ...result} = results[0];
+      r.result = result; r.seconds = +seconds.toFixed(1);
+      if (w.session === 'race1') {
+        w.race2 = {grid: reverseGrid(r.result.order, w.cfg.reverseTop), seed: seedOf(this.pre.cfg.seed, this.number, this.weekends.length, 2), result: null, seen: false};
+        w.session = 'race2';
+      } else {
+        w.session = 'done';
+        if (this.weekends.length >= this.cfg.calendar.length) this.stage = 'finished';
+      }
+    }
+  }
+
+  startWeekend() {
+    const k = this.weekends.length, track = this.cfg.calendar[k];
+    const {calendar, ...cfg} = this.cfg;
+    this.weekends.push({index: k, track, cfg, session: 'practice', drivers: null, practice: null, quali: null, race1: null, race2: null});
+    // practice: a copy of the base trainer on this circuit alone, the cars racing each other in part of it
+    const st = this.pre.state();
+    const p = {...st.cfg.preseason, damageFrom: 0, rampRounds: 1, racesFrom: 0, raceShare: cfg.practiceRaceShare};
+    this.practice = TeamTrainer.fromState({...st, pool: [track], round: 0, history: [], changes: [],
+      cfg: {...st.cfg, poolChoice: track, preseason: p}, teams: st.teams.map(t => ({...t, records: {}, firstLap: null}))});
+  }
+
+  endPractice() {
+    const w = this.weekend, h = this.practice.history;
+    w.drivers = driversOf(this.practice);
+    w.practice = {rounds: this.practice.round, history: h,
+      best: Object.fromEntries(this.practice.teams.map(t => [t.id, t.records?.[w.track]?.lap ?? null]))};
+    this.practice = null;
+    w.session = 'qualifying';
+  }
+
+  // A race's full spec (to run it or replay it): weekend k, 'race1' or 'race2'
+  raceSpec(k, which) {
+    const w = this.weekends[k], r = w[which];
+    return {track: w.track, laps: w.cfg.raceLaps, seed: r.seed, grid: r.grid, drivers: w.drivers};
+  }
+
+  // ------------------------------------------------------------------ results
+  markSeen(k, which) { const r = this.weekends[k]?.[which]; if (r?.result) r.seen = true; }
+
+  // Team standings, leader first: [{team, points, wins, podiums, poles, best (finish), races, dnfs, places}],
+  // places[k] = finishes in position k + 1. Ties on points are split by countback: most wins, then most
+  // second places, and so on; then team order.
+  // seenOnly: count only races the user has watched or skipped (spoiler protection).
+  standings({seenOnly = true} = {}) {
+    const n = this.pre.teams.length;
+    const rows = new Map(this.pre.teams.map(t => [t.id, {team: t.id, points: 0, wins: 0, podiums: 0, poles: 0, best: null, races: 0, dnfs: 0, places: new Array(n).fill(0)}]));
+    for (const w of this.weekends) {
+      for (const which of ['race1', 'race2']) {
+        const r = w[which];
+        if (!r?.result || (seenOnly && !r.seen)) continue;
+        for (const c of r.result.cars) {
+          const s = rows.get(c.team); s.points += c.points; s.races++;
+          if (c.pos === 1) s.wins++; if (c.pos <= 3) s.podiums++; if (c.status === 'retired') s.dnfs++;
+          s.best = s.best === null ? c.pos : Math.min(s.best, c.pos);
+          if (c.status !== 'retired' && c.pos <= n) s.places[c.pos - 1]++;
+        }
+        if (which === 'race1' && (!seenOnly || r.seen)) rows.get(r.grid[0]).poles++;
+      }
+    }
+    const countback = (a, b) => { for (let k = 0; k < n; k++) if (a.places[k] !== b.places[k]) return b.places[k] - a.places[k]; return 0; };
+    return [...rows.values()].sort((a, b) => b.points - a.points || countback(a, b) || a.team - b.team);
+  }
+
+  // After the last weekend: a next season from these drivers. The season so far is kept in `past`
+  // (calendar, weekends and final standings), and the pre-season goes on from the base drivers.
+  nextSeason() {
+    if (this.stage !== 'finished') throw new Error('the season is not finished');
+    this.past.push({number: this.number, calendar: this.cfg.calendar, weekends: this.weekends, standings: this.standings({seenOnly: false})});
+    Object.assign(this, {stage: 'preseason', weekends: [], practice: null, readiness: null, base: null, number: this.number + 1});
+    this.cfg.calendar = [];
+  }
+
+  // ------------------------------------------------------------------ saving
+  state() {
+    return {kind: 'season', version: 1, number: this.number, cfg: this.cfg, stage: this.stage, pre: this.pre.state(), base: this.base ?? null,
+      weekends: this.weekends, practice: this.practice ? this.practice.state() : null, readiness: this.readiness, changes: this.changes, past: this.past, ui: this.ui};
+  }
+  // a saved season, or a training run saved before seasons existed (it becomes a season in pre-season)
+  static fromState(s) {
+    if (s?.kind === 'ppo-teams') return new Season(TeamTrainer.fromState(s));
+    if (s?.kind !== 'season') throw new Error('not a season');
+    const se = new Season(TeamTrainer.fromState(s.pre), {...seasonConfig(), ...s.cfg});
+    Object.assign(se, {number: s.number ?? 1, stage: s.stage, base: s.base, weekends: s.weekends ?? [], readiness: s.readiness ?? null,
+      changes: s.changes ?? [], past: s.past ?? [], ui: s.ui ?? {}, practice: s.practice ? TeamTrainer.fromState(s.practice) : null});
+    return se;
+  }
+}

@@ -208,5 +208,42 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
     `${P.TRAINING_PARAMS.length} settings; race row ${JSON.stringify(h[1].teams[0].race)}`);
 }
 
+// 17. the season: readiness, end of the pre-season, a weekend's practice, qualifying and two races (race 2 from
+// race 1's result with the top places reversed), standings that count only races seen, saving mid-weekend,
+// old runs loading as a season; a race replayed step by step in a page gives exactly the worker's result
+{
+  const {TeamTrainer, teamsConfig, runTeamJob} = await load('rl/teams.js');
+  const W = await load('rl/weekend.js'), {Season} = await load('rl/season.js');
+  const run = j => j.kind === 'race' ? {kind: 'race', ...W.runRace(j.spec, T.getTrack)} : j.kind === 'qualify' ? {kind: 'qualify', ...W.qualify(j, T.getTrack)} : runTeamJob(j, T.getTrack);
+  const trip = o => JSON.parse(JSON.stringify(o, (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v));
+  const tt = new TeamTrainer(teamsConfig({teams: 4, envs: 4, steps: 32, seed: 3, evalCap: 20, env: {...teamsConfig().env, episodeTime: 4}}), ['real:monza', 'gen:1001']);
+  tt.complete(tt.jobs().map(j => run(trip(j))), 1);
+  let se = Season.fromState(trip(tt.state()));
+  const oldOk = se.stage === 'preseason' && se.pre.round === 1;
+  se.cfg.readyTracks = ['gen:1001']; se.cfg.readyLaps = 1;
+  const ready = se.readinessResult(se.readinessJobs().map(j => run(trip(j))));
+  se.endPreseason(['gen:1001'], {practiceRounds: 1, qualiLaps: 1, raceLaps: 1, reverseTop: 2});
+  let refused = false; try { se.endPreseason(['gen:1001']); } catch { refused = true; }
+  const labels = [];
+  for (let k = 0; se.stage === 'season' && k < 10; k++) {
+    labels.push(se.info().session);
+    const nx = se.next(); se.complete(nx.jobs.map(j => run(trip(j))), 1);
+    if (k === 1) se = Season.fromState(trip(se.state()));       // saved and loaded after qualifying
+  }
+  const w = se.weekends[0], r1 = w.race1.result, r2 = w.race2.result;
+  const flowOk = labels.join(' ') === 'practice qualifying race1 race2' && se.stage === 'finished' && w.quali.length === 4 && w.quali.every(q => 'base' in q)
+    && r1.cars.length === 4 && w.race2.grid.join() === [r1.order[1], r1.order[0], ...r1.order.slice(2)].join();
+  const hidden = se.standings().every(s => s.points === 0);
+  se.markSeen(0, 'race1');
+  const pts = se.standings().reduce((a, s) => a + s.points, 0), want = r1.cars.reduce((a, c) => a + c.points, 0);
+  // replay: the page steps the same race from its saved spec
+  const spec = trip(se.raceSpec(0, 'race1')), rr = new W.RaceRunner(spec, T.getTrack(spec.track));
+  while (!rr.step());
+  const replayOk = JSON.stringify(rr.result()) === JSON.stringify(r1);
+  check('season: readiness, practice, qualifying, two races, reversed grid, hidden results, save mid-weekend; replay = worker result',
+    oldOk && refused && Number.isFinite(ready.finishShare) && flowOk && hidden && pts === want && replayOk,
+    `readiness ${ready.finishShare}; race 1 order ${r1.order.join(',')}, race 2 grid ${w.race2.grid.join(',')}; ${r1.events.length} events`);
+}
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
 process.exit(failed ? 1 : 0);

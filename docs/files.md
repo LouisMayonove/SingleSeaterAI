@@ -39,6 +39,7 @@ step: what is in `web/` is exactly what the browser runs.
 | `rng.js` | Seeded random numbers, so runs and races can be reproduced |
 | `worker.js` | Web Worker: trains one team for one round off the main thread |
 | `pool.js` | A pool of workers that runs a list of jobs in parallel and returns the results in order |
+| `session.js` | Runs a season on the worker threads step by step (`SeasonRunner`): stops before qualifying and races, saves after each step, readiness test races |
 | `store.js` | Saves the run in the browser (IndexedDB) after every round, and exports or imports it as a gzipped file |
 | `render.js` | Draws a track and cars on a canvas, with the whole-track and follow cameras; optionally a coloured centreline, a marked point and a thumbnail mode |
 | `chart.js` | The SVG line charts used everywhere, each in a panel: title, finding, end labels or legend, hover or tap crosshair (with a hook to link a map), "How to read it" and a table view |
@@ -50,6 +51,8 @@ step: what is in `web/` is exactly what the browser runs.
 | `ppo.js` | The learning machinery: neural networks with backpropagation, the Adam optimiser, input normalisation, the PPO update, advantage estimation (GAE), saving and restoring |
 | `env.js` | The driving world as the learner sees it: one car alone on a random track and start point; turns each decision into a reward (progress, minus wall, standing-still and stuck costs) and ends episodes |
 | `pack.js` | Practice races (pre-season phase 3): the learner among rival cars driven by other drivers' networks, with collisions, dirty air and damage, from the grid or scattered (`PackEnv`); a measured race (`raceRun`) |
+| `season.js` | The championship season: the pre-season (a `TeamTrainer`), its end (base drivers frozen), each weekend's practice, qualifying and two races, standings, readiness test races, saving; hands out each step's jobs and takes their results |
+| `weekend.js` | A weekend's sessions: a race between the teams' drivers (`RaceRunner`, the same in a worker and in a page replay; events, lap series, classification), qualifying, grids |
 | `params.js` | The training settings the user can change: label, group, limits and explanation of each (`TRAINING_PARAMS`), and checking a value |
 | `rollout.js` | Shared by the app and the experiments: one round of practice and learning (`trainRound`), and the timed run from the start line without noise (`evaluate`) |
 | `teams.js` | The ten independent teams: their settings (`teamsConfig`) and the pre-season phases (`phaseAt`), each team's policy, critic and car setup, the jobs sent to workers each round (in phase 3 with the other teams' drivers as rivals), settings changed during a run (`setParams`), records of results, save and restore |

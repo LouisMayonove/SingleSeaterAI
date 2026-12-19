@@ -15,6 +15,7 @@ import {OBS_SIZE, N_ACT, observe} from '../brain.js';
 import {walls} from '../physics.js';
 import {speedProfile} from '../limits.js';
 import {ENV_DEFAULTS} from './env.js';
+import {MLP, RunningNorm} from './ppo.js';
 
 export const PACK_DEFAULTS = {
   cars: 5,               // learner + rivals in one race (at most 1 + the rivals given)
@@ -27,6 +28,17 @@ export const PACK_DEFAULTS = {
 };
 
 // The rival's action: the mean of its policy (no noise), clipped.
+// What a driver needs to drive (rivalAction): its policy network and input scaling, as plain arrays to send
+// to a worker or save (about 19 KB); and back. Its car setup travels separately (genes).
+export function driverState(ppo) {
+  return {sizes: Array.from(ppo.pi.sizes), pi: Float32Array.from(ppo.pi.p), mean: Float32Array.from(ppo.norm.mean), var: Float32Array.from(ppo.norm.var)};
+}
+export function driverFrom(d) {
+  const pi = new MLP(d.sizes, null); pi.p.set(d.pi);
+  const norm = new RunningNorm(d.sizes[0]); norm.mean.set(d.mean); norm.var.set(d.var);
+  return {pi, norm, _x: new Float64Array(d.sizes[0])};
+}
+
 export function rivalAction(ppo, obs, o, out, oo) {
   const mu = ppo.pi.forward(ppo.norm.apply(obs, ppo._x, o, 0));
   for (let j = 0; j < N_ACT; j++) out[oo + j] = Math.max(-1, Math.min(1, mu[j]));
