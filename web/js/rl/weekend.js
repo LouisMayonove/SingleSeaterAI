@@ -28,6 +28,7 @@ const REPEAT = 2;
 const PASS_HOLD = 4;                 // s a pass must hold to count as an overtake (side by side swaps do not)
 const PASS_COOLDOWN = 15;            // s before the same two cars can be in the feed for an overtake again
 const TRACE_HZ = 1;                  // samples a second of each car's distance (timing without a replay)
+const BIN = 10;                      // m: timing points along the race distance (intervals between cars)
 
 export function seasonRaceConfig(laps) {
   return raceConfig({mode: 'laps', nLaps: laps, timeLimit: 0, collisions: true, dirtyAir: true, stewards: true,
@@ -48,6 +49,9 @@ export class RaceRunner {
     this.pos = new Int32Array(n); this.order().forEach((car, k) => { this.pos[car] = k + 1; });
     this.passT = new Map(); this.pending = new Map(); this.extra = [];
     this.trace = Array.from({length: n}, () => []); this.nextTrace = 0;
+    // when each car first reached each timing point (every BIN m of race distance)
+    const nb = Math.ceil(spec.laps * track.length / BIN) + 2;
+    this.cross = Array.from({length: n}, () => new Float64Array(nb).fill(NaN)); this.bin = new Int32Array(n).fill(-1);
     this.fastest = {time: Infinity, car: -1};
     this.lapsSeen = new Int32Array(n);
     this.series = Array.from({length: n}, () => []);   // per car: [lap, t (s), position, gap to the leader (s), lap time (s)]
@@ -91,6 +95,12 @@ export class RaceRunner {
       this.passT.set(pair, p.t);
       this.extra.push({t: +p.t.toFixed(2), lap: p.lap, type: 'overtake', car: p.a, other: p.b, detail: this.pos[p.a]});
     }
+    for (let i = 0; i < n; i++) {
+      if (!r.c.active[i] && !r.finished[i]) continue;
+      const b = Math.min(Math.floor(Math.max(0, r.progress[i]) / BIN), this.cross[i].length - 1);
+      for (let k = this.bin[i] + 1; k <= b; k++) this.cross[i][k] = r.t;
+      if (b > this.bin[i]) this.bin[i] = b;
+    }
     if (r.t >= this.nextTrace) {
       for (let i = 0; i < n; i++) this.trace[i].push(+Math.max(0, r.progress[i]).toFixed(1));
       this.nextTrace += 1 / TRACE_HZ;
@@ -108,6 +118,31 @@ export class RaceRunner {
         }
       }
     }
+  }
+
+  // The timing tower now: [{car, team, pos, status, interval, gap}] in running order. interval: s behind the
+  // car ahead, measured where this car is now (when the car ahead passed that point); gap: s behind the
+  // leader, the sum of intervals, so it grows down the order. Finished cars: from their finish times. Retired
+  // cars: null. Within 0.1 s or so (timing points every BIN m).
+  timing() {
+    const r = this.race, ord = this.order(), rows = [];
+    let gap = 0;
+    ord.forEach((i, k) => {
+      const status = r.finished[i] ? 'finished' : r.c.dnf[i] ? 'retired' : 'running';
+      let interval = null;
+      if (k > 0 && status !== 'retired') {
+        const a = ord[k - 1];
+        if (r.finished[i] && r.finished[a]) interval = r.finishTime[i] - r.finishTime[a];
+        else { const b = this.bin[i], ta = this.cross[a][b]; interval = b >= 0 && Number.isFinite(ta) ? this.cross[i][b] - ta : null; }
+        if (interval !== null) interval = Math.max(0, interval);
+      }
+      if (status === 'retired') rows.push({car: i, team: this.teams[i], pos: k + 1, status, interval: null, gap: null});
+      else {
+        if (k > 0) gap = interval === null || gap === null ? null : gap + interval;
+        rows.push({car: i, team: this.teams[i], pos: k + 1, status, interval: k ? interval : null, gap: k ? gap : 0});
+      }
+    });
+    return rows;
   }
 
   // the events so far, in time order, with cars as team ids
