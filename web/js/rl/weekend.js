@@ -17,7 +17,8 @@ import {driverFrom, rivalAction} from './pack.js';
 export const WEEKEND_DEFAULTS = {
   raceLaps: 5,          // laps of each race
   qualiLaps: 3,         // timed laps in qualifying (from a standing start; the best counts)
-  practiceRounds: 200,  // training rounds of practice on the weekend's circuit (default to be measured)
+  practiceRounds: 100,  // training rounds of practice on the weekend's circuit: lap times gained mostly in the
+                        // first 50-100 (measured 19 December, docs/status.md); about 3 min at 15 threads
   reverseTop: 8,        // race 2: the race-1 result with the first reverseTop places reversed
   readyLaps: 2,         // readiness test races: laps, and circuits
   readyTracks: ['real:monza', 'real:silverstone', 'real:monaco'],
