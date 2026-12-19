@@ -97,6 +97,7 @@ the app.
 | File | Purpose |
 |---|---|
 | `train.html`, `tracks.html`, `physics.html`, `brain.html` | Mockups of the four tabs in a motorsport theme |
+| `season.html` | Mockup of the championship season: Season hub, New season setup, race replay, weekend results (sample data) |
 | `theme.css` | The mockups' theme |
 | `common.js` | Shared mockup helpers: SVG line charts and track maps |
 | `build-data.mjs` | Builds `data.js` from the real engine (`node mockups/build-data.mjs`) |

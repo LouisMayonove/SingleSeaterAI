@@ -4,7 +4,9 @@ How the app should look and behave. Read this before changing anything under `we
 sees, or anything in `mockups/`.
 
 The target design is in `mockups/`: one static page per tab (`train.html`, `tracks.html`,
-`physics.html`, `brain.html`) sharing `theme.css` and `common.js`. When this file and a mockup
+`physics.html`, `brain.html`) sharing `theme.css` and `common.js`, plus `season.html` for the
+championship season (Season hub, New season setup with the race readiness check, a race replay in the
+Live tab, a weekend's results; not built yet). When this file and a mockup
 disagree, this file wins. When the app (`web/css/app.css`, `web/index.html`) and the mockups
 disagree, the mockups show where the app is heading.
 

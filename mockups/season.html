@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · SingleSeater AI · Season</title>
+<!--
+  Mockup of the championship season (plan agreed with the backend session, December 2026):
+  the Season hub (home once a season exists), the New season setup with the race readiness check,
+  a race replay in the Live tab, and a finished weekend's results. Sample data generated on the page
+  (seeded), shaped like what season.js will return; not wired to the engine. Real circuit shapes from data.js.
+  Screens: #hub, #setup, #setup-low (drivers not ready), #race, #weekend. Below 720 px it is the phone layout.
+-->
+<link rel="stylesheet" href="theme.css">
+<style>
+/* mockup-only screen switcher */
+.mock-nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px var(--s5); border-bottom: 1px dashed var(--line-strong); font-size: 12px; color: var(--label); }
+.mock-nav a { padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius); }
+.mock-nav a[aria-current="true"] { color: var(--text); border-color: var(--text-3); }
+.view[hidden] { display: none !important; }
+.view { display: flex; flex-direction: column; gap: var(--s4); }
+
+/* --------------------------------------------------------------- hub */
+.next { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); align-items: center; padding: var(--s4); border-left: 3px solid var(--red); }
+.next-text { flex: 1 1 380px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.next-text h2 { font-size: 24px; letter-spacing: .03em; }
+.next-text p { color: var(--text-2); }
+.next-actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.stop-before { display: flex; align-items: center; gap: var(--s2); font-size: 12.5px; color: var(--text-3); }
+select { height: 40px; padding: 0 10px; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--radius); font: 600 13px var(--display); font-stretch: 85%; letter-spacing: .04em; }
+/* sessions of a weekend */
+.sessions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s1); list-style: none; margin: 0; padding: 0; }
+.sessions li { display: flex; flex-direction: column; gap: 5px; font: 600 13px var(--display); font-stretch: 85%; letter-spacing: .06em; text-transform: uppercase; color: var(--label); min-width: 0; }
+.sessions li::before { content: ""; height: 5px; background: #222227; }
+.sessions li.done::before { background: var(--green); }
+.sessions li.ready::before { background: repeating-linear-gradient(90deg, var(--text) 0 6px, transparent 6px 9px); }
+.sessions li.ready { color: var(--text); }
+.sessions small { font: 400 12.5px var(--sans); letter-spacing: 0; text-transform: none; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sessions li.done small b { color: var(--text-2); font-weight: 600; }
+/* calendar strip */
+.calendar { display: grid; grid-auto-flow: column; grid-auto-columns: 148px; gap: var(--s2); overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; list-style: none; margin: 0; }
+.wk { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: inherit; text-align: left; }
+a.wk:hover { background: var(--surface-raised); }
+.wk svg { width: 100%; height: 70px; display: block; }
+.wk .label { font-size: 11px; }
+.wk b { font: 700 14px var(--display); font-stretch: 85%; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wk .res { display: flex; gap: 6px; align-items: center; font: 600 12.5px var(--display); font-stretch: 85%; color: var(--text-2); min-height: 18px; }
+.wk .res i { width: 4px; height: 14px; }
+.wk.now { border-color: var(--red); box-shadow: inset 0 -3px 0 var(--red); background: var(--surface-raised); }
+.wk.later { opacity: .62; }
+.hidden-res { color: var(--yellow); }
+/* standings */
+.hub-grid { display: flex; flex-wrap: wrap; gap: var(--s4); align-items: flex-start; }
+.standings-panel { flex: 999 1 560px; }
+.hub-side { flex: 1 1 300px; display: flex; flex-direction: column; gap: var(--s4); }
+.tbl td.team, .tbl th.team { white-space: nowrap; }
+.code { font: 700 15px var(--display); font-stretch: 85%; letter-spacing: .05em; }
+.code i { display: inline-block; width: 4px; height: 16px; vertical-align: -3px; margin-right: 8px; }
+.code small { font: 400 12.5px var(--sans); letter-spacing: 0; color: var(--text-3); margin-left: 6px; }
+.tbl .r { text-align: right; }
+.tbl td.pts { font-size: 17px; }
+.form { display: flex; gap: 3px; justify-content: flex-end; }
+.form span { min-width: 24px; height: 20px; display: grid; place-items: center; padding: 0 3px; font: 600 12px var(--display); font-stretch: 85%; background: #222227; border-radius: 2px; color: var(--text-2); }
+.form span.win { background: var(--text); color: var(--bg); }
+.form span.pod { background: #34343c; color: var(--text); }
+.form span.dnf { background: transparent; border: 1px solid var(--line-strong); color: var(--label); }
+.form span.q { background: transparent; border: 1px dashed var(--yellow); color: var(--yellow); }
+.panel-foot { padding: 10px 14px; font-size: 12.5px; color: var(--text-3); border-top: 1px solid var(--rule); }
+.big-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.big-figs > div { padding: var(--s3) 14px; }
+.big-figs > div + div { border-left: 1px solid var(--line); }
+.big-figs .num { display: block; font-size: 28px; line-height: 1.1; }
+.big-figs .num small { font-size: 14px; color: var(--text-3); margin-left: 2px; }
+.good { color: var(--green); } .warn { color: var(--yellow); }
+
+/* --------------------------------------------------------------- setup */
+.steps-setup { display: flex; flex-direction: column; gap: var(--s4); }
+.step-n { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; background: var(--text); color: var(--bg); font: 700 13px var(--display); border-radius: 2px; }
+.ready-body { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); padding: 14px; align-items: center; }
+.verdict { flex: 1 1 320px; display: flex; flex-direction: column; gap: 6px; }
+.verdict .num { font-size: 44px; line-height: 1; }
+.verdict .num small { font-size: 16px; color: var(--text-3); margin-left: 4px; }
+.verdict p { color: var(--text-2); max-width: 560px; }
+.verdict .alert { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid #5c4a0c; border-left: 3px solid var(--yellow); background: #1d1a0d; border-radius: var(--radius); color: var(--text); font-size: 13.5px; }
+.by-track { flex: 1 1 300px; display: grid; gap: 10px; }
+.by-track div { display: grid; grid-template-columns: 110px 1fr 46px; align-items: center; gap: 10px; font-size: 13px; color: var(--text-3); }
+.by-track meter { width: 100%; height: 8px; }
+.by-track .num { text-align: right; color: var(--text); font-size: 15px; }
+meter::-webkit-meter-bar { background: #222227; border: 0; border-radius: 2px; height: 8px; }
+meter::-webkit-meter-optimum-value { background: var(--green); border-radius: 2px; }
+meter::-webkit-meter-suboptimum-value { background: var(--yellow); border-radius: 2px; }
+meter::-webkit-meter-even-less-good-value { background: var(--red); border-radius: 2px; }
+.cal-tools { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; padding: 12px 14px 0; }
+.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--s2); padding: 12px 14px 14px; }
+.pick-grid button { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 8px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.pick-grid button:hover { background: var(--surface-raised); }
+.pick-grid svg { width: 100%; height: 64px; display: block; }
+.pick-grid b { font: 700 13.5px var(--display); font-stretch: 85%; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick-grid small { font: 600 12px var(--display); color: var(--label); }
+.pick-grid button[aria-pressed="true"] { border-color: var(--text-3); background: var(--surface-raised); }
+.pick-grid .order { position: absolute; top: 6px; right: 6px; min-width: 24px; height: 22px; display: grid; place-items: center; padding: 0 5px; background: var(--text); color: var(--bg); font: 700 13px var(--display); border-radius: 2px; }
+.pick-grid button[aria-pressed="false"] .order { display: none; }
+.fmt { display: grid; }
+.fmt > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--s4); align-items: center; padding: 12px 14px; border-top: 1px solid var(--rule); }
+.fmt > div:first-child { border-top: 0; }
+.fmt .what b { display: block; font: 700 14px var(--display); font-stretch: 85%; letter-spacing: .06em; text-transform: uppercase; }
+.fmt .what small { font-size: 12.5px; color: var(--text-3); }
+.stepper { display: flex; align-items: center; border: 1px solid var(--line-strong); border-radius: var(--radius); }
+.stepper button { width: 40px; height: 38px; border: 0; background: transparent; font: 600 18px var(--display); }
+.stepper button:hover { background: var(--surface-raised); }
+.stepper .num { min-width: 74px; text-align: center; font-size: 16px; }
+.setup-go { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; justify-content: flex-end; }
+.setup-go p { flex: 1 1 300px; font-size: 13px; color: var(--text-3); }
+dialog { width: min(460px, calc(100% - 32px)); padding: 0; background: var(--surface-raised); color: var(--text); border: 1px solid var(--line-strong); border-top: 3px solid var(--red); border-radius: var(--radius); }
+dialog::backdrop { background: rgba(5,5,7,.75); }
+dialog form { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
+dialog h2 { font-size: 20px; }
+dialog p, dialog li { font-size: 13.5px; color: var(--text-2); }
+dialog ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: var(--s2); }
+
+/* --------------------------------------------------------------- race (Live tab) */
+.race-status { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); align-items: center; }
+.race-status .headline { flex: 1 1 400px; font-size: 17px; }
+.live { display: flex; flex-wrap: wrap; gap: var(--s4); }
+.stage-view { flex: 999 1 640px; min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--stage); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.stage-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s2); padding: var(--s3) 14px 0; }
+.stage-title .disp { display: block; font-size: 22px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; line-height: 1; }
+.stage-title small { font-size: 12px; color: var(--label); }
+#raceMap { display: block; width: 100%; height: 470px; }
+#raceMap .car text { font: 700 11px var(--display); fill: #fff; paint-order: stroke; stroke: #0b0b0d; stroke-width: 3px; }
+/* replay transport */
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: 10px 14px 12px; border-top: 1px solid var(--line); background: #0e0e11; }
+.transport .btn-icon { color: var(--text); }
+.scrub { flex: 1 1 260px; position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.scrub input { width: 100%; margin: 0; accent-color: var(--red); height: 24px; }
+.ticks { position: relative; height: 12px; }
+.ticks i { position: absolute; top: 2px; width: 3px; height: 8px; margin-left: -1px; border-radius: 1px; }
+.laps-axis { position: relative; height: 14px; font: 600 10.5px var(--display); color: var(--label); }
+.laps-axis span { position: absolute; transform: translateX(-50%); }
+.tclock { font-size: 16px; min-width: 120px; }
+/* timing tower */
+.tower { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.tower-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #0e0e11; border-bottom: 2px solid var(--red); }
+.tower-head .num { font-size: 16px; }
+table.standings { width: 100%; border-collapse: collapse; font-size: 14px; }
+.standings th { font: 600 11px var(--display); font-stretch: 85%; letter-spacing: .1em; text-transform: uppercase; color: var(--label); text-align: left; padding: 8px 6px 6px; }
+.standings td { padding: 0 6px; height: 36px; border-top: 1px solid var(--rule); }
+.standings .r { text-align: right; }
+.standings .p { width: 34px; text-align: center; font-size: 16px; }
+.standings .gap { text-align: right; font-size: 15px; color: var(--text-2); }
+.standings tr.out td { color: var(--label); }
+.standings tr.out .code { color: var(--label); }
+.standings .chips { text-align: right; white-space: nowrap; }
+.chip.fl { background: #2b1a40; color: var(--purple); }
+.chip.pen { background: #3a3208; color: var(--yellow); }
+.chip.out { background: transparent; border: 1px solid var(--line-strong); color: var(--label); }
+.chip.up { background: transparent; color: var(--green); padding: 0; }
+.chip.down { background: transparent; color: #ff5a61; padding: 0; }
+.tower-foot { margin-top: auto; padding: 10px 12px; font-size: 12px; color: var(--label); }
+/* race control */
+.rc-list { list-style: none; margin: 0; padding: 0 6px 6px; max-height: 330px; overflow-y: auto; }
+.rc-list li button { display: flex; gap: 12px; align-items: baseline; width: 100%; padding: 9px 8px; text-align: left; background: transparent; border: 0; border-top: 1px solid var(--rule); font-size: 13.5px; color: var(--text-2); }
+.rc-list li:first-child button { border-top: 0; }
+.rc-list li button:hover { background: var(--surface-raised); }
+.rc-list .t { flex: 0 0 58px; font-size: 13px; color: var(--label); }
+.rc-list .k { flex: 0 0 74px; font: 700 12px var(--display); font-stretch: 85%; letter-spacing: .08em; text-transform: uppercase; }
+.rc-list li.future { display: none; }
+.k.overtake { color: var(--green); } .k.contact, .k.penalty { color: var(--yellow); } .k.retire { color: #ff5a61; } .k.fastest { color: var(--purple); } .k.finish { color: var(--text); }
+.race-lower { display: flex; flex-wrap: wrap; gap: var(--s4); align-items: flex-start; }
+.race-lower > .panel { flex: 1 1 420px; }
+.result-panel[hidden] { display: none; }
+
+/* --------------------------------------------------------------- weekend results */
+.wk-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--s3); }
+.wk-head nav { display: flex; gap: var(--s2); }
+.gain { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); align-items: center; padding: 14px; }
+.gain .num { display: block; font-size: 36px; line-height: 1; margin-top: 4px; }
+.gain p { flex: 1 1 320px; color: var(--text-2); }
+.wk-grid { display: flex; flex-wrap: wrap; gap: var(--s4); align-items: flex-start; }
+.wk-grid > .panel { flex: 1 1 440px; }
+#lapChart { display: block; width: 100%; height: 300px; }
+#lapChart text { fill: var(--label); font: 600 11.5px var(--display); }
+details.how summary { cursor: pointer; padding: 10px 14px; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--label); border-top: 1px solid var(--rule); }
+details.how p { padding: 0 14px 12px; font-size: 13px; color: var(--text-3); }
+.attrib { font-size: 11px; color: var(--label); }
+
+/* --------------------------------------------------------------- phone */
+@media (max-width: 720px) {
+  .mock-nav { padding: 8px var(--s4); }
+  .next { padding: var(--s3); }
+  .next-text h2 { font-size: 20px; }
+  .next-actions { width: 100%; }
+  .next-actions .btn { flex: 1; justify-content: center; height: 44px; }
+  .stop-before { width: 100%; justify-content: space-between; }
+  .sessions { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--s3); }
+  .calendar { grid-auto-columns: 124px; }
+  .wide { display: none; }
+  .tbl th, .tbl td { padding: 9px 8px; }
+  .code small { display: none; }
+  #raceMap { height: 270px; }
+  .stage-head .seg { width: 100%; }
+  .stage-head .seg button { flex: 1; height: 40px; }
+  .transport .tclock { order: -1; flex: 1; }
+  .scrub { flex-basis: 100%; order: 5; }
+  .by-track div { grid-template-columns: 96px 1fr 42px; }
+  .fmt > div { grid-template-columns: 1fr; }
+  .setup-go .btn { width: 100%; justify-content: center; height: 48px; }
+  .standings .wide { display: none; }
+  #lapChart { height: 240px; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wordmark">SingleSeater <b>AI</b></div>
+  <span class="tagline">Self-taught racing drivers</span>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#hub" data-tab="season">Season</a><a href="#race" data-tab="live">Live</a><a href="tracks.html">Tracks</a><a href="physics.html">Physics</a>
+  </nav>
+  <span class="grow"></span>
+  <a class="how" href="#">About</a>
+</header>
+
+<nav class="mock-nav" aria-label="Mockup screens">
+  <span>Mockup screens:</span>
+  <a href="#hub">Season hub</a><a href="#setup">New season</a><a href="#setup-low">New season, drivers not ready</a><a href="#race">Race 1 replay</a><a href="#weekend">Weekend results</a>
+</nav>
+
+<main>
+<!-- ================================================================ Season hub -->
+<div class="view" id="v-hub" hidden>
+  <section class="page-head">
+    <div>
+      <span class="label kicker">Season 1 · Weekend 4 of 10</span>
+      <h1>Baku</h1>
+      <p>Ten teams, one car each. Points for the top ten in both races of every weekend.</p>
+    </div>
+  </section>
+
+  <!-- The one thing to do next. The result of a computed race stays hidden until it is watched or skipped. -->
+  <section class="next card" aria-labelledby="nextTitle">
+    <div class="next-text">
+      <span class="label">Next</span>
+      <h2 id="nextTitle">Race 1 is ready</h2>
+      <p>5 laps from the qualifying grid. The result stays hidden until you watch it or skip to it.</p>
+    </div>
+    <div class="next-actions">
+      <a class="btn btn-primary" href="#race"><span>Watch race 1</span></a>
+      <a class="btn" href="?skip#race" id="skipBtn">Skip to result</a>
+    </div>
+    <ol class="sessions" aria-label="This weekend" style="flex-basis:100%">
+      <li class="done">Practice<small><b>20 rounds</b> on Baku</small></li>
+      <li class="done">Qualifying<small>Pole <b class="pole">VOR</b></small></li>
+      <li class="ready">Race 1<small>Ready to watch</small></li>
+      <li>Race 2<small>Top 8 of race 1 reversed</small></li>
+    </ol>
+    <label class="stop-before">Stop before
+      <select aria-label="When the season stops and waits"><option>Qualifying and races</option><option>Every session</option><option>Nothing: run the season</option></select>
+    </label>
+  </section>
+
+  <section aria-labelledby="calTitle">
+    <div class="panel-head" style="border-radius:var(--radius) var(--radius) 0 0"><h2 id="calTitle">Calendar</h2><span class="label">Winner of race 1 · race 2</span></div>
+    <ol class="calendar card" id="calendar" style="padding:var(--s2);border-top:0;border-radius:0 0 var(--radius) var(--radius)"></ol>
+  </section>
+
+  <div class="hub-grid">
+    <section class="panel standings-panel" aria-labelledby="stTitle">
+      <div class="panel-head"><h2 id="stTitle">Standings</h2><span class="label">After weekend 3 of 10</span></div>
+      <table class="tbl" id="standings"></table>
+      <p class="panel-foot">Baku race 1 counts once you have watched or skipped it.</p>
+      <details class="how"><summary>How to read it</summary>
+        <p>Points per race: 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 for the top ten. Ties are split by wins, then second places. Form shows the finishing position in each race so far, latest on the right; R means retired.</p></details>
+    </section>
+    <div class="hub-side">
+      <section class="panel" aria-labelledby="psTitle">
+        <div class="panel-head"><h2 id="psTitle">Pre-season</h2><a class="label" href="#">Open charts ›</a></div>
+        <div class="big-figs">
+          <div><span class="label">Rounds</span><span class="num">6,240</span></div>
+          <div><span class="label">Race readiness</span><span class="num good">72<small>%</small></span></div>
+        </div>
+        <p class="panel-foot">The drivers were frozen after round 6,240. Each weekend's practice starts from them.</p>
+      </section>
+      <section class="panel" aria-labelledby="lwTitle">
+        <div class="panel-head"><h2 id="lwTitle">Last weekend · Monaco</h2><a class="label" href="#weekend">Results ›</a></div>
+        <div class="panel-body"><div class="kv" id="lastWk"></div></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ New season -->
+<div class="view" id="v-setup" hidden>
+  <section class="page-head">
+    <div>
+      <span class="label kicker">New season</span>
+      <h1>Set up the season</h1>
+      <p>Freeze the drivers from pre-season, choose the calendar and the race format.</p>
+    </div>
+  </section>
+
+  <div class="steps-setup">
+    <section class="panel" aria-labelledby="rdTitle">
+      <div class="panel-head"><h2 id="rdTitle"><span class="step-n">1</span>Race readiness</h2><button class="btn btn-sm" style="height:32px">Check again</button></div>
+      <div class="ready-body">
+        <div class="verdict" id="verdict"></div>
+        <div class="by-track" id="byTrack" aria-label="Share of cars that finished, by circuit"></div>
+      </div>
+      <details class="how"><summary>How it is measured</summary>
+        <p>All ten drivers, as they are now, race 2 laps from a grid on 3 circuits, with collisions and damage and without exploration noise. Readiness is the share of cars that see the flag. Under 60%, most races end in crashes. It takes a few seconds; training is paused meanwhile.</p></details>
+    </section>
+
+    <section class="panel" aria-labelledby="calSetTitle">
+      <div class="panel-head"><h2 id="calSetTitle"><span class="step-n">2</span>Calendar</h2><span class="num" id="calCount"></span></div>
+      <div class="cal-tools">
+        <div class="seg" role="group" aria-label="Calendar preset">
+          <button aria-pressed="true" data-preset="real">All real circuits</button><button aria-pressed="false" data-preset="random">Random 10</button><button aria-pressed="false" data-preset="clear">Clear</button>
+        </div>
+        <span class="note">Tap circuits in the order they are raced. Tap again to remove.</span>
+      </div>
+      <div class="pick-grid" id="pickGrid"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="fmtTitle">
+      <div class="panel-head"><h2 id="fmtTitle"><span class="step-n">3</span>Weekend format</h2><span class="label">Can be changed later, from the next weekend</span></div>
+      <div class="fmt">
+        <div><div class="what"><b>Practice</b><small>Training rounds on the weekend's circuit, every car together, starting from the frozen driver</small></div>
+          <div class="stepper"><button aria-label="Fewer">−</button><span class="num">20 rounds</span><button aria-label="More">+</button></div></div>
+        <div><div class="what"><b>Qualifying</b><small>Timed laps alone; the best one sets the grid</small></div>
+          <div class="stepper"><button aria-label="Fewer">−</button><span class="num">3 laps</span><button aria-label="More">+</button></div></div>
+        <div><div class="what"><b>Race length</b><small>Both races</small></div>
+          <div class="stepper"><button aria-label="Fewer">−</button><span class="num">5 laps</span><button aria-label="More">+</button></div></div>
+        <div><div class="what"><b>Race 2 grid</b><small>Race 1 result, with the top places in reverse order</small></div>
+          <select aria-label="Race 2 grid"><option>Top 8 reversed</option><option>Top 10 reversed</option><option>All reversed</option><option>Not reversed</option></select></div>
+      </div>
+    </section>
+
+    <div class="setup-go">
+      <p id="goNote">Estimated time per weekend: about 14 min (practice 12 min, qualifying and races 2 min) on 8 cores.</p>
+      <a class="btn" href="#hub">Cancel</a>
+      <button class="btn btn-primary" id="startSeason"><span>Start the season</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ Race replay (Live tab) -->
+<div class="view" id="v-race" hidden>
+  <section class="race-status">
+    <ol class="sessions" aria-label="Baku weekend" style="flex:1 1 380px">
+      <li class="done">Practice<small>20 rounds</small></li>
+      <li class="done">Qualifying<small>Pole <span class="pole">VOR</span></small></li>
+      <li class="ready">Race 1<small>Watching</small></li>
+      <li>Race 2<small>Next</small></li>
+    </ol>
+    <p class="headline" id="raceHead" aria-live="polite"></p>
+  </section>
+
+  <section class="live" aria-label="Race replay">
+    <div class="stage-view">
+      <div class="stage-head">
+        <div class="stage-title"><span class="disp">Baku · Race 1</span><small>Weekend 4 · 5 laps · 5.92 km</small></div>
+        <div class="seg" role="group" aria-label="Camera"><button aria-pressed="true">Whole track</button><button aria-pressed="false">Follow</button><button aria-pressed="false">Driver's view</button></div>
+      </div>
+      <svg id="raceMap" role="img" aria-label="The race on the Baku circuit, every car at its current place"></svg>
+      <div class="transport" role="group" aria-label="Replay">
+        <button class="btn btn-icon" id="playBtn" aria-label="Pause"></button>
+        <span class="num tclock" id="tClock"></span>
+        <div class="scrub">
+          <div class="ticks" id="ticks" aria-hidden="true"></div>
+          <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Race time">
+          <div class="laps-axis" id="lapsAxis" aria-hidden="true"></div>
+        </div>
+        <div class="seg" role="group" aria-label="Playback speed"><button data-sp="1" aria-pressed="false">1×</button><button data-sp="2" aria-pressed="false">2×</button><button data-sp="4" aria-pressed="true">4×</button><button data-sp="8" aria-pressed="false">8×</button></div>
+        <button class="btn" id="skipEnd">Skip to result</button>
+      </div>
+    </div>
+    <div class="tower card">
+      <div class="tower-head"><h2>Race</h2><span class="num" id="towerLap"></span></div>
+      <table class="standings">
+        <thead><tr><th class="p" scope="col">P</th><th scope="col">Car</th><th class="r" scope="col">Interval</th><th class="r wide" scope="col">Gap</th><th class="r" scope="col"><span class="wide">Notes</span></th></tr></thead>
+        <tbody id="board"></tbody>
+      </table>
+      <p class="tower-foot">Interval: time to the car ahead. Gap: time to the leader. <span class="chip fl">FL</span> fastest lap so far.</p>
+    </div>
+  </section>
+
+  <div class="race-lower">
+    <section class="panel" aria-labelledby="rcTitle">
+      <div class="panel-head"><h2 id="rcTitle">Race control</h2><span class="label">Latest first · tap a message to see that moment</span></div>
+      <ul class="rc-list" id="rcList"></ul>
+    </section>
+    <section class="panel result-panel" id="resultPanel" aria-labelledby="resTitle" hidden>
+      <div class="panel-head"><h2 id="resTitle">Result · Race 1</h2><a class="btn btn-primary" href="#hub" style="height:32px"><span>Next: race 2</span></a></div>
+      <table class="tbl" id="resultTbl"></table>
+    </section>
+  </div>
+</div>
+
+<!-- ================================================================ Weekend results -->
+<div class="view" id="v-weekend" hidden>
+  <section class="wk-head">
+    <div class="page-head"><div>
+      <span class="label kicker">Weekend 3 of 10</span>
+      <h1>Monaco</h1>
+      <p>Practice 20 rounds · qualifying 3 laps · two races of 5 laps</p>
+    </div></div>
+    <nav aria-label="Weekends"><a class="btn" href="#hub">‹ Season</a><a class="btn" href="#race">Replay a race</a></nav>
+  </section>
+
+  <section class="card gain" aria-label="What practice gained">
+    <div><span class="label">Practice gained</span><span class="num good">−2.4 s</span></div>
+    <p>Qualifying laps were 2.4 s quicker on average than the same drivers before practice. Seven of ten teams improved; ZEN lost 0.6 s.</p>
+  </section>
+
+  <div class="wk-grid">
+    <section class="panel" aria-labelledby="qTitle">
+      <div class="panel-head"><h2 id="qTitle">Qualifying</h2><span class="label">Best of 3 laps</span></div>
+      <table class="tbl" id="qualiTbl"></table>
+      <details class="how"><summary>How to read it</summary>
+        <p>Each car is timed alone, without exploration noise, for 3 laps; the best lap sets its grid place. "Vs pre-season" compares it with the frozen driver's lap on this circuit before practice: green is quicker.</p></details>
+    </section>
+    <section class="panel" aria-labelledby="rTitle">
+      <div class="panel-head"><h2 id="rTitle">Races</h2>
+        <div class="seg" role="group" aria-label="Race"><button data-race="0" aria-pressed="true">Race 1</button><button data-race="1" aria-pressed="false">Race 2</button></div></div>
+      <table class="tbl" id="raceTbl"></table>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="lcTitle">
+    <div class="panel-head"><h2 id="lcTitle">Lap chart · <span id="lcRace">Race 1</span></h2><span class="label">Position at the end of each lap</span></div>
+    <div class="panel-body"><svg id="lapChart" role="img" aria-label="Lap chart: position of every car at the end of each lap"></svg></div>
+    <details class="how"><summary>How to read it</summary>
+      <p>One line per car, from its grid place (lap 0) to its finishing place. A line that crosses another is an overtake; a line that stops is a retirement. Hover or tap a line to pick out a car.</p></details>
+  </section>
+  <p class="attrib" id="attrib"></p>
+</div>
+</main>
+
+<nav class="tabs bottom" aria-label="Sections">
+  <a href="#hub" data-tab="season">Season</a><a href="#race" data-tab="live">Live</a><a href="tracks.html">Tracks</a><a href="physics.html">Physics</a>
+</nav>
+
+<dialog id="confirm" aria-labelledby="cfTitle">
+  <form method="dialog">
+    <h2 id="cfTitle">Start the season?</h2>
+    <ul>
+      <li>The ten drivers are frozen as they are after <b>6,240</b> rounds of pre-season.</li>
+      <li>Each weekend's practice starts again from them, on that weekend's circuit only.</li>
+      <li>Pre-season training cannot be resumed in this season. Export the run first to keep a copy you can go on training.</li>
+    </ul>
+    <div class="dialog-actions"><button class="btn" value="cancel">Cancel</button><button class="btn btn-danger" value="ok">Start the season</button></div>
+  </form>
+</dialog>
+
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+// Mockup behaviour only. Sample season data from a seeded generator, shaped like the planned
+// season.js results (standings, weekends, race events, per-lap positions); the real circuits from data.js.
+const $ = id => document.getElementById(id);
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const TEAMS = [['Vortex', '#00a0ff'], ['Apex', '#ff7800'], ['Corsa', '#dc143c'], ['Falco', '#00c878'], ['Nimbus', '#a05aff'],
+  ['Strada', '#ffd700'], ['Kestrel', '#00e6e6'], ['Torque', '#ff5ab4'], ['Zenith', '#aaaaaa'], ['Brava', '#78dc28']]
+  .map(([name, color], i) => ({i, name, color, code: name.slice(0, 3).toUpperCase()}));
+const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+const TR = MOCK.tracks.filter(t => t.real);
+const byName = n => MOCK.tracks.find(t => t.name === n);
+const CAL = ['Silverstone', 'Red Bull Ring', 'Monaco', 'Baku', 'Mexico City', 'Interlagos', 'Zandvoort', 'Monza', 'Spa-Francorchamps', 'Montreal'];
+const code = (t, extra = '') => `<span class="code"><i style="background:${t.color}"></i>${t.code}${extra}</span>`;
+const fmtLap = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
+const thumb = (t, el) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('aria-hidden', 'true'); el.prepend(s); trackMap(s, t, {thin: true}); };
+const STRENGTH = TEAMS.map(() => rnd());
+
+// ---- sample results of weekends 1 to 3: two races each, order by strength plus luck, a few retirements
+function fakeRace() {
+  const order = TEAMS.map(t => ({t, v: STRENGTH[t.i] + rnd() * 0.7, out: rnd() < 0.08})).sort((a, b) => (a.out - b.out) || b.v - a.v);
+  return order.map((o, p) => ({t: o.t, pos: o.out ? null : p + 1}));
+}
+const PAST = [0, 1, 2].map(() => [fakeRace(), fakeRace()]);
+const table = TEAMS.map(t => ({t, pts: 0, wins: 0, poles: 0, pod: 0, form: []}));
+PAST.forEach(races => {
+  table[TEAMS.indexOf(races[0][0].t)].poles++;
+  races.forEach(r => r.forEach(({t, pos}) => {
+    const row = table[t.i];
+    row.form.push(pos);
+    if (pos) { row.pts += POINTS[pos - 1] || 0; if (pos === 1) row.wins++; if (pos <= 3) row.pod++; }
+  }));
+});
+table.sort((a, b) => b.pts - a.pts || b.wins - a.wins);
+
+function renderHub() {
+  $('standings').innerHTML = `<thead><tr><th class="r">P</th><th class="team">Team</th><th class="r">Points</th><th class="r wide">Wins</th><th class="r wide">Poles</th><th class="r wide">Podiums</th><th class="r">Form</th></tr></thead><tbody>` +
+    table.map((r, k) => `<tr><td class="num r">${k + 1}</td><td class="team">${code(r.t, `<small>${r.t.name}</small>`)}</td><td class="num r pts">${r.pts}</td>
+      <td class="num r wide">${r.wins}</td><td class="num r wide">${r.poles}</td><td class="num r wide">${r.pod}</td>
+      <td><div class="form">${r.form.slice(-4).map(p => `<span class="${!p ? 'dnf' : p === 1 ? 'win' : p <= 3 ? 'pod' : ''}">${p || 'R'}</span>`).join('')}<span class="q" title="Baku race 1: not seen yet">?</span></div></td></tr>`).join('') + '</tbody>';
+  const cal = $('calendar'); cal.innerHTML = '';
+  CAL.forEach((n, w) => {
+    const li = document.createElement('li'), done = w < 3, now = w === 3;
+    const res = done ? PAST[w].map(r => `<i style="background:${r[0].t.color}"></i>${r[0].t.code}`).join(' · ')
+      : now ? '<span class="hidden-res">Race 1 ready</span>' : '';
+    li.innerHTML = `<a class="wk ${now ? 'now' : done ? '' : 'later'}" href="${done ? '#weekend' : now ? '#race' : '#hub'}"><span class="label">Weekend ${w + 1}</span><b>${n.replace('-Francorchamps', '')}</b><span class="res">${res}</span></a>`;
+    thumb(byName(n), li.firstChild);
+    cal.append(li);
+  });
+  const mon = PAST[2];
+  $('lastWk').innerHTML = [['Race 1 winner', mon[0][0].t], ['Race 2 winner', mon[1][0].t]]
+    .map(([k, t]) => `<div><span>${k}</span><b>${code(t)}</b></div>`).join('') + `<div><span>Practice gained</span><b class="good">−2.4 s</b></div>`;
+}
+
+// ---- setup
+let picked = TR.map(t => t.key);
+function renderSetup(low) {
+  const share = low ? 0.13 : 0.72, by = low ? [['Monza', .30], ['Monaco', 0], ['Baku', .10]] : [['Monza', .90], ['Monaco', .50], ['Baku', .77]];
+  $('verdict').innerHTML = `<span class="label">Cars that finished the test races</span>
+    <span class="num ${low ? 'warn' : 'good'}">${Math.round(share * 100)}<small>%</small></span>` +
+    (low ? `<div class="alert"><span aria-hidden="true">⚑</span><span><b>Most cars crash out of races.</b> More pre-season training with practice races (phase 3) is recommended before starting a season. You can start anyway.</span></div>`
+         : `<p>Most cars get to the flag. Contact: 0.4 per car per race, 0.2 of it the car's own fault.</p>`);
+  $('byTrack').innerHTML = by.map(([n, v]) => `<div><span>${n}</span><meter min="0" max="1" low="0.4" high="0.6" optimum="1" value="${v}"></meter><span class="num">${Math.round(v * 100)}%</span></div>`).join('');
+  const g = $('pickGrid'); g.innerHTML = '';
+  for (const t of MOCK.tracks) {
+    const k = picked.indexOf(t.key), b = document.createElement('button');
+    b.setAttribute('aria-pressed', k >= 0);
+    b.innerHTML = `<span class="order">${k + 1}</span><b>${t.name.replace('-Francorchamps', '')}</b><small>${t.length.toFixed(2)} km · ${t.real ? 'real' : 'generated'}</small>`;
+    thumb(t, b);
+    b.onclick = () => { picked = k >= 0 ? picked.filter(x => x !== t.key) : [...picked, t.key]; renderSetup(low); };
+    g.append(b);
+  }
+  $('calCount').textContent = `${picked.length} weekend${picked.length === 1 ? '' : 's'}`;
+}
+document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-preset]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  const p = b.dataset.preset;
+  picked = p === 'real' ? TR.map(t => t.key) : p === 'clear' ? [] : MOCK.tracks.map(t => [rnd(), t.key]).sort((a, c) => a[0] - c[0]).slice(0, 10).map(x => x[1]);
+  renderSetup(location.hash === '#setup-low');
+});
+$('startSeason').onclick = () => $('confirm').showModal();
+
+// ---- race replay: Baku, 5 laps. Each car's lap times give its distance at any time; within a lap the
+// car moves at the circuit's fastest-possible speed profile, so cars slow into corners and bunch up.
+const T = byName('Baku'), LAPS = 5, L = T.length * 1000;
+const cum = [0];   // time share of the lap at each centreline point, from the speed profile
+for (let k = 1; k < T.prof.length; k++) cum.push(cum[k - 1] + (T.prof[k][0] - T.prof[k - 1][0]) / T.prof[k][1]);
+const lapShare = cum.map(c => c / cum[cum.length - 1]);
+const distAtShare = f => { let k = 0; while (k < lapShare.length - 1 && lapShare[k + 1] < f) k++; const u = (f - lapShare[k]) / ((lapShare[k + 1] ?? 1) - lapShare[k] || 1); return (T.prof[k][0] + u * ((T.prof[k + 1]?.[0] ?? T.length) - T.prof[k][0])) * 1000; };
+seed = 41;
+const grid = [...TEAMS].sort((a, b) => STRENGTH[b.i] + rnd() * 0.5 - STRENGTH[a.i] - rnd() * 0.5);   // qualifying order
+const CARS = grid.map((t, g) => {
+  const base = 117.5 + (1 - STRENGTH[t.i]) * 5;
+  const laps = Array.from({length: LAPS}, (_, l) => base + (l === 0 ? 4 + g * 0.9 : 0) + (rnd() - 0.5) * 3);
+  const ends = []; laps.reduce((s, x, l) => (ends[l] = s + x), 0);
+  return {t, g, laps, ends, start: -g * 8, out: null, pen: 0};
+});
+CARS[7].out = {lap: 2, share: 0.62, why: 'wall contact, damage'};   // a retirement on lap 3
+CARS[4].pen = 5;
+function dist(c, t) {   // metres from the start line at race time t (s), from the grid slot
+  const l = c.ends.findIndex(e => e > t);
+  const d = l < 0 ? LAPS * L + 1 : l * L + distAtShare((t - (c.ends[l - 1] || 0)) / c.laps[l]) + c.start;
+  if (c.out) { const outD = c.out.lap * L + distAtShare(c.out.share); return Math.min(d, outD); }
+  return d;
+}
+const END = Math.max(...CARS.filter(c => !c.out).map(c => c.ends[LAPS - 1])) + 2;
+const posAt = t => [...CARS].sort((a, b) => dist(b, t) - dist(a, t));
+// events: overtakes from order changes, the retirement, a contact with its penalty, fastest laps, the finish
+const EVENTS = [];
+let prev = posAt(0).map(c => c.t.code);
+for (let t = 1; t < END; t += 0.5) {
+  const now = posAt(t);
+  // an overtake counts once the pass has held for 4 s, so side-by-side swaps do not flood the feed
+  now.forEach((c, p) => {
+    const was = prev.indexOf(c.t.code), other = CARS.find(x => x.t.code === prev[p]);
+    if (was > p && !c.out && dist(c, t + 4) > dist(other, t + 4) && !EVENTS.some(e => e.pair === c.t.code + other.t.code && t - e.t < 15))
+      EVENTS.push({t, type: 'overtake', pair: c.t.code + other.t.code, text: `${c.t.code} passes ${other.t.code} for P${p + 1}`});
+  });
+  prev = now.map(c => c.t.code);
+}
+const outC = CARS[7], outT = outC.ends[1] + outC.laps[2] * outC.out.share;
+EVENTS.push({t: outT, type: 'retire', text: `${outC.t.code} retires: ${outC.out.why}`});
+const penC = CARS[4], penT = penC.ends[0] + 40;
+EVENTS.push({t: penT, type: 'contact', text: `${penC.t.code} and ${CARS[3].t.code} touch at turn 1`});
+EVENTS.push({t: penT + 6, type: 'penalty', text: `${penC.t.code}: 5 s time penalty, causing a collision`});
+let best = Infinity;
+for (let l = 1; l < LAPS; l++) for (const c of CARS) if (!(c.out && l >= c.out.lap) && c.laps[l] < best) { best = c.laps[l]; EVENTS.push({t: c.ends[l], type: 'fastest', text: `${c.t.code} fastest lap, ${fmtLap(c.laps[l])}`, car: c}); }
+const winner = [...CARS].filter(c => !c.out).sort((a, b) => a.ends[LAPS - 1] - b.ends[LAPS - 1])[0];
+EVENTS.push({t: winner.ends[LAPS - 1], type: 'finish', text: `Chequered flag: ${winner.t.code} wins`});
+EVENTS.sort((a, b) => a.t - b.t);
+const COL = {overtake: 'var(--green)', contact: 'var(--yellow)', penalty: 'var(--yellow)', retire: '#ff5a61', fastest: 'var(--purple)', finish: 'var(--text)'};
+const KIND = {overtake: 'Overtake', contact: 'Contact', penalty: 'Penalty', retire: 'Retired', fastest: 'Fastest lap', finish: 'Finish'};
+const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+let rt = 0, speed = 4, playing = true, carEls = null, map = null;
+function setupRace() {
+  const svg = $('raceMap'); trackMap(svg, T);
+  const vb = svg.viewBox.baseVal, r = vb.width / 110;
+  carEls = CARS.map(c => {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'car');
+    g.innerHTML = `<circle r="${r}" fill="${c.t.color}" stroke="#0b0b0d" stroke-width="${r / 3}"/><text x="${r * 1.4}" y="${r * 0.5}" style="font-size:${r * 2.2}px;stroke-width:${r / 2}px">${c.t.code}</text>`;
+    svg.append(g); return g;
+  });
+  $('ticks').innerHTML = EVENTS.map(e => `<i style="left:${e.t / END * 100}%;background:${COL[e.type]}" title="${e.text}"></i>`).join('');
+  $('lapsAxis').innerHTML = [0, 1, 2, 3, 4].map(l => `<span style="left:${(l ? winner.ends[l - 1] : 0) / END * 100}%">${l ? 'L' + (l + 1) : 'Start'}</span>`).join('');
+  $('rcList').innerHTML = EVENTS.map((e, k) => [e, k]).reverse().map(([e, k]) => `<li data-k="${k}"><button><span class="num t">${clock(e.t)}</span><span class="k ${e.type}">${KIND[e.type]}</span><span>${e.text}</span></button></li>`).join('');
+  $('rcList').querySelectorAll('li').forEach(li => li.firstChild.onclick = () => { rt = Math.max(0, EVENTS[li.dataset.k].t - 3); playing = true; });
+}
+function drawRace() {
+  const P = T.pts, n = P.length;
+  CARS.forEach((c, i) => {
+    const d = ((dist(c, rt) % L) + L) % L, k = Math.min(n - 1, T.prof.findIndex(p => p[0] * 1000 >= d) >>> 0), q = P[k < 0 ? 0 : k];
+    carEls[i].setAttribute('transform', `translate(${q[0]} ${q[1]})`); carEls[i].style.opacity = c.out && rt > outT ? .35 : 1;
+  });
+  const order = posAt(rt), leadD = dist(order[0], rt), pace = L / 120;
+  const lap = Math.min(LAPS, Math.floor(Math.max(0, leadD) / L) + 1), done = rt >= END - 2;
+  const fl = EVENTS.filter(e => e.type === 'fastest' && e.t <= rt).pop();
+  $('tClock').textContent = `Lap ${lap}/${LAPS} · ${clock(rt)}`;
+  $('towerLap').textContent = done ? 'Finished' : `Lap ${lap} / ${LAPS}`;
+  $('board').innerHTML = order.map((c, p) => {
+    const out = c.out && rt > outT, gap = (leadD - dist(c, rt)) / pace, iv = p ? (dist(order[p - 1], rt) - dist(c, rt)) / pace : 0;
+    const chips = (out ? '<span class="chip out">OUT</span>' : '') + (c.pen && rt > penT + 6 ? '<span class="chip pen">+5s</span> ' : '') + (fl && fl.car === c ? '<span class="chip fl">FL</span>' : '');
+    return `<tr class="${out ? 'out' : ''}"><td class="num p">${p + 1}</td><td>${code(c.t)}</td><td class="num gap">${out ? '' : p ? '+' + iv.toFixed(1) : 'Leader'}</td><td class="num gap wide">${out ? '' : p ? '+' + gap.toFixed(1) : ''}</td><td class="chips">${chips}</td></tr>`;
+  }).join('');
+  const past = EVENTS.filter(e => e.t <= rt);
+  $('raceHead').innerHTML = done ? `<b>${winner.t.code} wins race 1</b> from P${winner.g + 1} on the grid.` : past.length ? past[past.length - 1].text : 'Lights out: ten cars, five laps.';
+  $('rcList').querySelectorAll('li').forEach(li => li.classList.toggle('future', EVENTS[li.dataset.k].t > rt));
+  $('scrub').value = Math.round(rt / END * 1000);
+  $('playBtn').innerHTML = playing ? '<svg width="12" height="12" viewBox="0 0 12 12"><rect x="1" y="1" width="3.5" height="10" fill="currentColor"/><rect x="7.5" y="1" width="3.5" height="10" fill="currentColor"/></svg>' : '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>';
+  $('playBtn').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  if (done && $('resultPanel').hidden) showResult();
+}
+function showResult() {
+  const cls = [...CARS].sort((a, b) => (!!a.out - !!b.out) || (a.ends[LAPS - 1] + a.pen) - (b.ends[LAPS - 1] + b.pen));
+  const wT = cls[0].ends[LAPS - 1] + cls[0].pen;
+  $('resultTbl').innerHTML = `<thead><tr><th class="r">P</th><th>Car</th><th class="r">Grid</th><th class="r">Time / gap</th><th class="r">Points</th></tr></thead><tbody>` + cls.map((c, p) => {
+    const ch = c.g - p, mv = c.out ? '' : ch > 0 ? `<span class="chip up">▲${ch}</span>` : ch < 0 ? `<span class="chip down">▼${-ch}</span>` : '';
+    return `<tr><td class="num r">${c.out ? '—' : p + 1}</td><td>${code(c.t)}</td><td class="num r">${c.g + 1} ${mv}</td>
+      <td class="num r">${c.out ? 'Retired, lap ' + (c.out.lap + 1) : p ? '+' + (c.ends[LAPS - 1] + c.pen - wT).toFixed(1) + ' s' : fmtLap(wT)}${c.pen ? ' <span class="chip pen">+5s</span>' : ''}</td>
+      <td class="num r">${c.out ? 0 : POINTS[p] || 0}</td></tr>`;
+  }).join('') + '</tbody>';
+  $('resultPanel').hidden = false;
+}
+document.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => { speed = +b.dataset.sp; document.querySelectorAll('[data-sp]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+$('playBtn').onclick = () => { playing = !playing; if (rt >= END - 2) rt = 0; drawRace(); };
+$('scrub').oninput = e => { rt = e.target.value / 1000 * END; drawRace(); };
+$('skipEnd').onclick = () => { rt = END - 2; playing = false; drawRace(); };
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (location.hash === '#race' && playing) { rt = Math.min(END - 2, rt + dt * speed); if (rt >= END - 2) playing = false; drawRace(); }
+  requestAnimationFrame(frame);
+}
+
+// ---- weekend results: Monaco
+function renderWeekend() {
+  seed = 99;
+  const q = [...TEAMS].map(t => ({t, lap: 78.2 + (1 - STRENGTH[t.i]) * 2.6 + rnd() * 0.9})).sort((a, b) => a.lap - b.lap);
+  q.forEach(r => { r.vs = r.t.code === 'ZEN' ? 0.6 : -(1.2 + rnd() * 2.6); });
+  $('qualiTbl').innerHTML = `<thead><tr><th class="r">P</th><th>Car</th><th class="r">Best lap</th><th class="r">Gap</th><th class="r">Vs pre-season</th></tr></thead><tbody>` +
+    q.map((r, p) => `<tr><td class="num r">${p + 1}</td><td>${code(r.t)}</td><td class="num r" ${p ? '' : 'style="color:var(--purple)"'}>${fmtLap(r.lap)}</td><td class="num r">${p ? '+' + (r.lap - q[0].lap).toFixed(2) : ''}</td>
+      <td class="num r ${r.vs < 0 ? 'good' : 'warn'}">${r.vs < 0 ? '−' : '+'}${Math.abs(r.vs).toFixed(1)} s</td></tr>`).join('') + '</tbody>';
+  const races = PAST[2];
+  // per-lap positions for the lap chart, walked from the grid to the result with a few swaps
+  const lapPos = races.map((res, ri) => {
+    const start = ri === 0 ? q.map(r => r.t) : [...races[0].slice(0, 8).reverse(), ...races[0].slice(8)].map(r => r.t);
+    const fin = res.map(r => r.t), rows = [start.slice()];
+    for (let l = 1; l <= LAPS; l++) {
+      const cur = rows[l - 1].slice();
+      for (let k = 0; k < 3; k++) { const a = Math.floor(rnd() * 9); if (fin.indexOf(cur[a + 1]) < fin.indexOf(cur[a])) [cur[a], cur[a + 1]] = [cur[a + 1], cur[a]]; }
+      rows.push(l === LAPS ? fin.slice() : cur);
+    }
+    return {start, rows};
+  });
+  const showRace = ri => {
+    const res = races[ri], {start, rows} = lapPos[ri];
+    $('lcRace').textContent = `Race ${ri + 1}`;
+    $('raceTbl').innerHTML = `<thead><tr><th class="r">P</th><th>Car</th><th class="r">Grid</th><th class="r">Points</th></tr></thead><tbody>` + res.map((r, p) => {
+      const g = start.indexOf(r.t), ch = g - p;
+      return `<tr><td class="num r">${r.pos || '—'}</td><td>${code(r.t)}</td><td class="num r">${g + 1} ${!r.pos ? '' : ch > 0 ? `<span class="chip up">▲${ch}</span>` : ch < 0 ? `<span class="chip down">▼${-ch}</span>` : ''}</td><td class="num r">${r.pos ? POINTS[r.pos - 1] : '0 · retired'}</td></tr>`;
+    }).join('') + '</tbody>';
+    const svg = $('lapChart'), W = Math.max(300, svg.clientWidth), H = svg.clientHeight || 300, Lx = 36, R = W - 52, Tp = 12, B = H - 24;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const X = l => Lx + l / LAPS * (R - Lx), Y = p => Tp + p / 9 * (B - Tp);
+    let s = '';
+    for (let p = 0; p < 10; p++) s += `<text x="${Lx - 10}" y="${Y(p) + 4}" text-anchor="end">${p + 1}</text><line x1="${Lx}" x2="${R}" y1="${Y(p)}" y2="${Y(p)}" stroke="#1d1d22"/>`;
+    for (let l = 0; l <= LAPS; l++) s += `<text x="${X(l)}" y="${H - 6}" text-anchor="middle">${l ? 'Lap ' + l : 'Grid'}</text>`;
+    for (const t of TEAMS) {
+      const out = res.find(r => r.t === t).pos === null;
+      const pts = rows.map((row, l) => [X(l), Y(row.indexOf(t))]).slice(0, out ? 3 : LAPS + 1);
+      s += `<g class="lc" data-c="${t.code}"><path d="M${pts.map(p => p.join(',')).join('L')}" fill="none" stroke="${t.color}" stroke-width="2.5" stroke-linejoin="round"/>` +
+        (out ? `<text x="${pts[pts.length - 1][0] + 6}" y="${pts[pts.length - 1][1] + 4}" style="fill:${t.color}">✕</text>` : `<text x="${R + 8}" y="${Y(rows[LAPS].indexOf(t)) + 4}" style="fill:var(--text-2)">${t.code}</text>`) + '</g>';
+    }
+    svg.innerHTML = s;
+    svg.querySelectorAll('.lc').forEach(g => { g.onpointerenter = () => svg.querySelectorAll('.lc').forEach(x => x.style.opacity = x === g ? 1 : .2); });
+    svg.onpointerleave = () => svg.querySelectorAll('.lc').forEach(x => x.style.opacity = 1);
+  };
+  document.querySelectorAll('[data-race]').forEach(b => b.onclick = () => { document.querySelectorAll('[data-race]').forEach(x => x.setAttribute('aria-pressed', x === b)); showRace(+b.dataset.race); });
+  showRace(0);
+  $('attrib').textContent = MOCK.attribution;
+}
+
+// ---- screens
+function route() {
+  const h = (location.hash || '#hub').slice(1), v = h.startsWith('setup') ? 'setup' : h;
+  document.querySelectorAll('.view').forEach(e => e.hidden = e.id !== 'v-' + v);
+  document.querySelectorAll('.mock-nav a').forEach(a => a.setAttribute('aria-current', a.hash === '#' + h));
+  document.querySelectorAll('.tabs a[data-tab]').forEach(a => a.toggleAttribute('aria-current', a.dataset.tab === (v === 'race' ? 'live' : 'season')));
+  document.querySelectorAll('.tabs a[aria-current]').forEach(a => a.setAttribute('aria-current', 'page'));
+  if (v === 'setup') renderSetup(h === 'setup-low');
+  if (v === 'weekend') renderWeekend();
+  if (v === 'race') { if (location.search.includes('skip')) { rt = END - 2; playing = false; } drawRace(); }
+}
+renderHub(); setupRace();
+document.querySelectorAll('.pole').forEach(e => e.textContent = grid[0].code);
+addEventListener('hashchange', route); route();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
