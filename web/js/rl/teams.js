@@ -11,7 +11,7 @@ import {PPO, PPO_DEFAULTS} from './ppo.js';
 import {DriveEnv, ENV_DEFAULTS} from './env.js';
 import {PackEnv, driverState, driverFrom} from './pack.js';
 import {TRAINING_PARAMS, changeParams} from './params.js';
-import {trainRound, evaluate} from './rollout.js';
+import {trainRound, evaluate, warmUp} from './rollout.js';
 import {OBS_SIZE, N_ACT} from '../brain.js';
 import {Rng} from '../rng.js';
 import {IDX, randomGenes} from '../setup.js';
@@ -210,6 +210,7 @@ export function runTeamJob(job, getTrack) {
     pe.sink = raceEps;
     return pe;
   });
+  if (job.cfg.env.warmStart ?? ENV_DEFAULTS.warmStart) warmUp(ppo, envs, rng);
   const train = trainRound(ppo, envs, job.cfg.steps);
   const mean = k => raceEps.length ? +(raceEps.reduce((s, e) => s + +e[k], 0) / raceEps.length).toFixed(3) : null;
   const race = nPack ? {episodes: raceEps.length, out: mean('failed'), retired: mean('retired'), contact: mean('contact'), atFault: mean('atFault'), dist: mean('dist')} : null;

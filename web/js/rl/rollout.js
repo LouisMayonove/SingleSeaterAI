@@ -14,6 +14,18 @@ import {gae, greedyAction} from './ppo.js';
 export const timedRunConfig = ({laps = 2, timeCap = 300, damage = 0, stuckTimeout = 3} = {}) => drivingRace({solo: true, mode: 'laps',
   nLaps: laps, timeLimit: timeCap, damageScale: damage, stuckTimeout});
 
+// Before a round: each env drives a random number of decisions, up to an episode's length, with the driver's
+// greedy action and without learning or statistics (sink off), so the round starts at every age of an episode.
+export function warmUp(ppo, envs, rng) {
+  const act = new Float32Array(N_ACT);
+  for (const env of envs) {
+    const c = env.cfg, sink = env.sink, n = rng.int(0, Math.round(c.episodeTime * 20 / (c.repeat || 1)));
+    env.sink = null;
+    for (let t = 0; t < n; t++) { greedyAction(ppo, env.obs, 0, act, 0); env.step(act); }
+    env.sink = sink;
+  }
+}
+
 // envs: DriveEnv[]; steps per env. Returns statistics of the round.
 export function trainRound(ppo, envs, steps) {
   const S = OBS_SIZE, Ne = envs.length, N = Ne * steps;

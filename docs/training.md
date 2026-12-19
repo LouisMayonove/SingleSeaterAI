@@ -61,7 +61,7 @@ Proximal policy optimisation, in plain JavaScript with no libraries
   of the lap, for 256 decisions each (8,192 decisions, about 23 minutes of driving). Its outputs are
   the middle of a bell curve; the actual steering and pedal are drawn from it, so it keeps trying
   small variations (the exploration noise, which it learns to shrink). An episode ends when the car
-  makes no progress for 6 s, or is cut off after 40 s; the car then restarts somewhere else.
+  makes no progress for 6 s, or is cut off after 40 s; the car then restarts somewhere else. Each round first drives every car a random 0 to 40 s into its episode (not trained on), so training sees every part of an episode, not only its first 25.6 s (a round: 256 decisions of 0.1 s), and practice-race statistics count survivors as well as failures.
   Starts: a quarter of the episodes start on the real start line from standstill, like the timed
   run. Of the others, 60% are **rolling starts**: the car is already moving at 30–100% of the
   fastest speed it could carry there (braking in time for what comes next, at most 306 km/h),
