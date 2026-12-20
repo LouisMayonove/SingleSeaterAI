@@ -800,3 +800,29 @@ Not done: several seeds inside each team (conflicts with "teams never copy each 
 cost), rivals from a pool of older snapshots (its benefit, avoiding drivers that only beat today's rivals,
 cannot show in 15 rounds). Short tests started from one trained run; a run from scratch is the next check,
 also for return normalisation and the lower noise floor.
+
+## Does the car setup matter? (20 December 2026, `experiments/setup-check.mjs`)
+
+Before bringing back setup evolution: the 10 drivers of the 5,769-round run, solo 2-lap runs without
+damage or noise, flying lap time, each setup value varied alone from 0 to 1 around the team's own setup.
+
+| Track | Drivers (own setup) | Random setups (median range) | Brake bias (median range: the noise floor) |
+|---|---|---|---|
+| gen:1008 | 94-104 s, 9/10 lap | 3.7 s | 0.8 s |
+| Monaco | 94-102 s, 6/10 | 4.4 s | 1.0 s |
+| Monza | 88-100 s, 5/10 | 9.5 s | 4.3 s |
+| Spa | 121-140 s, 7/10 | 10.4 s | 6.5 s |
+
+Brake bias changes nothing on average, so its spread is how much any small change of the car moves a
+brittle driver's lap (and whether it laps at all). Above that floor, three values have the same best
+setting on every track:
+
+* camber 0 is fastest everywhere (2-5 s faster than 1);
+* rear wing 1 is fastest everywhere, Monza and Spa included, and low rear wing loses laps (Spa: 1/10
+  complete at 0, 8/10 at 1);
+* suspension balance 1 is fastest on 3 of 4 tracks.
+
+So setup moves lap time by a few seconds, about a third of the gap between drivers, but there is no
+trade-off between tracks: maximum downforce and minimum camber win even at Monza. Evolution now would
+only push every team to the same corner of the setup space. First give the physics its trade-offs (wing
+drag against downforce, so Monza wants less wing; a cost for low camber), then repeat this check.
