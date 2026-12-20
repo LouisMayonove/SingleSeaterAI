@@ -165,7 +165,11 @@ export function init(root, ctx) {
     $('.ss-pre-ready').innerHTML = rd ? `${Math.round(100 * rd.finishShare)}<small>%</small>` : '–';
     $('.ss-pre-ready').className = 'num ss-pre-ready ' + (rd ? (rd.warn ? 'tx-warn' : 'tx-good') : '');
     $('.ss-pre-text').textContent = se.base ? `The drivers were frozen after round ${base.toLocaleString()}. Each weekend's practice starts from them.`
-      : rd ? `Readiness measured at round ${rd.round.toLocaleString()}.` : 'Race readiness not checked yet: the check runs when the pre-season ends, or now from the season setup.';
+      : rd ? `Readiness measured at round ${rd.round.toLocaleString()}.` : 'Race readiness not checked yet: the check runs when the pre-season ends, or now with the button below.';
+    // the check by hand, while the drivers still train (paused: it runs on the same threads)
+    $('.ss-pre-act').hidden = !!se.base || se.stage !== 'preseason';
+    $('.ss-pre-check').disabled = ctx.running();
+    $('.ss-pre-check').textContent = ctx.running() ? 'Pause to check' : rd ? 'Check again' : 'Check now';
   }
 
   // finishing positions per team, race by race: a number, 'R' (retired) or '?' (not seen yet)
@@ -356,7 +360,7 @@ export function init(root, ctx) {
         else if (act === 'skip') { se.markSeen(+b.dataset.k, b.dataset.which); await ctx.save(); location.hash = `#season/w${+b.dataset.k + 1}`; if (view === 'weekend') { raceShown = b.dataset.which; renderWeekend(); } }
         else if (act === 'next-season') { await ctx.nextSeason(); this.refresh(); }
         else if (act === 'new-run') ctx.newRun();
-        else if (act === 'check') { b.disabled = true; b.textContent = 'Checking…'; try { await ctx.checkReadiness(); } finally { renderSetup(); } }
+        else if (act === 'check') { b.disabled = true; b.textContent = 'Checking…'; try { await ctx.checkReadiness(); } finally { this.refresh(); } }
         else if (act === 'start') {
           const eta = draftEta(), now = pre.end <= se.pre.round, n = picked.length;
           $('.su-confirm-list').innerHTML = [
