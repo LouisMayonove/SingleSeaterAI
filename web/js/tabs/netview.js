@@ -12,13 +12,22 @@ const OUT_SAY = ['−1 steers right, +1 left', '−1 brakes, +1 full throttle', 
 const SHOW = 10;                     // incoming links drawn for the selected neuron; the tip names the first 5
 
 export class NetView {
-  constructor(cv, tip) {
-    Object.assign(this, {cv, tip, hover: null, pinned: null, data: null, geo: null});
+  // lit: optional () => the input group lit elsewhere (its key), which dims the other inputs while no neuron
+  // is selected; onGroup(key, click): optional, called when a group name is hovered (key null on leaving) or clicked
+  constructor(cv, tip, {lit = () => null, onGroup = null} = {}) {
+    Object.assign(this, {cv, tip, lit, onGroup, hover: null, pinned: null, data: null, geo: null, overGroup: null});
     const at = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-    cv.addEventListener('pointermove', e => { const [x, y] = at(e); this.hover = this.pick(x, y); this.redraw(); this.showTip(x, y); });
-    cv.addEventListener('pointerleave', () => { this.hover = null; this.redraw(); this.showTip(); });
+    const groupHover = (x, y, e) => {
+      const gr = this.groupAt(x, y);
+      if (this.onGroup && gr !== this.overGroup && e?.pointerType !== 'touch') { this.overGroup = gr; this.onGroup(gr, false); }
+      return gr;
+    };
+    cv.addEventListener('pointermove', e => { const [x, y] = at(e); groupHover(x, y, e); this.hover = this.pick(x, y); this.redraw(); this.showTip(x, y); });
+    cv.addEventListener('pointerleave', () => { if (this.overGroup) { this.overGroup = null; this.onGroup(null, false); } this.hover = null; this.redraw(); this.showTip(); });
     cv.addEventListener('click', e => {
-      const [x, y] = at(e), p = this.pick(x, y);
+      const [x, y] = at(e), gr = this.groupAt(x, y);
+      if (gr && this.onGroup) { this.onGroup(gr, true); return; }
+      const p = this.pick(x, y);
       this.pinned = p && !(this.pinned && p[0] === this.pinned[0] && p[1] === this.pinned[1]) ? p : null;
       this.redraw(); this.showTip(x, y);
     });
@@ -37,6 +46,12 @@ export class NetView {
       layer.forEach(([px, py], k) => { const d = (px - x) ** 2 + (py - y) ** 2; if (d < bd) { bd = d; best = [l, k]; } });
     });
     return best && bd < 26 ** 2 ? best : null;
+  }
+
+  // the input group whose name is at (x, y), left of the inputs
+  groupAt(x, y) {
+    const g = this.geo;
+    return g && x < g.left - 6 ? g.brackets.find(b => y >= b.y0 - 4 && y <= b.y1 + 4)?.g ?? null : null;
   }
 
   // every incoming contribution into neuron u of layer l (> 0) right now: [[from, weight × value]], strongest first
@@ -71,8 +86,9 @@ export class NetView {
       const n = acts[l].length;
       pos.push(Array.from(acts[l], (_, k) => [xs[l], l === last ? top + (bottom - top) * (k + 1) / (n + 1) : top + (bottom - top) * (k + 0.5) / n]));
     }
-    this.geo = {pos};
-    const sel = this.sel, line = (p, q, v, alpha) => {
+    const brackets = [];
+    this.geo = {pos, left, brackets};
+    const sel = this.sel, litG = sel ? null : this.lit(), ga = k => !litG || groupOf[k].g === litG ? 1 : 0.13, line = (p, q, v, alpha) => {
       g.strokeStyle = diverging(Math.sign(v)); g.globalAlpha = alpha; g.lineWidth = Math.min(3.5, 0.6 + 2.5 * Math.abs(v));
       g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.stroke();
     };
@@ -84,7 +100,7 @@ export class NetView {
       if (l < last) for (const [u, v] of this.pushes(l, k).slice(0, l === 0 ? 6 : 4)) { line(pos[l][k], pos[l + 1][u], v, 0.25); lit.add(`${l + 1}:${u}`); }
     } else {
       for (let l = 1; l <= last; l++) for (let u = 0; u < acts[l].length; u++) {
-        for (const [j, v] of this.pulls(l, u).slice(0, l === last ? 4 : 1)) line(pos[l - 1][j], pos[l][u], v, Math.min(0.7, 0.12 + 0.6 * Math.abs(v)));
+        for (const [j, v] of this.pulls(l, u).slice(0, l === last ? 4 : 1)) line(pos[l - 1][j], pos[l][u], v, Math.min(0.7, 0.12 + 0.6 * Math.abs(v)) * (l === 1 ? ga(j) : litG ? 0.35 : 1));
       }
     }
     g.globalAlpha = 1;
@@ -93,8 +109,9 @@ export class NetView {
     for (const G of GROUPS) {
       const idx = groupOf.map((x, i) => x === G ? i : -1).filter(i => i >= 0);
       if (!idx.length) continue;
-      const y0 = pos[0][idx[0]][1] - unit / 2, y1 = pos[0][idx.at(-1)][1] + unit / 2, on = sel && sel[0] === 0 && groupOf[sel[1]] === G;
-      g.globalAlpha = sel && !on ? 0.55 : 1;
+      const y0 = pos[0][idx[0]][1] - unit / 2, y1 = pos[0][idx.at(-1)][1] + unit / 2, on = sel ? sel[0] === 0 && groupOf[sel[1]] === G : litG === G.g;
+      brackets.push({g: G.g, y0, y1});
+      g.globalAlpha = sel && !on ? 0.55 : litG && !on ? 0.13 : 1;
       g.strokeStyle = G.color; g.lineWidth = 2;
       g.beginPath(); g.moveTo(left - 8, y0); g.lineTo(left - 12, y0); g.lineTo(left - 12, y1); g.lineTo(left - 8, y1); g.stroke();
       g.fillStyle = on ? '#f2f2f4' : '#a3a3ad'; g.font = `600 ${narrow ? 10 : 11}px ${FONT}`;
@@ -105,7 +122,7 @@ export class NetView {
     pos.forEach((layer, l) => layer.forEach(([x, y], k) => {
       const r = l === 0 ? Math.max(1.6, Math.min(3, unit * 0.42)) : l === last ? 8 : Math.max(2.4, Math.min(5, (bottom - top) / layer.length * 0.38));
       const me = sel && sel[0] === l && sel[1] === k, dim = sel && !me && !lit.has(`${l}:${k}`);
-      g.globalAlpha = dim ? 0.35 : 1;
+      g.globalAlpha = dim ? 0.35 : l === 0 ? ga(k) : 1;
       g.fillStyle = diverging(Math.max(-1, Math.min(1, l === 0 ? acts[l][k] / 2 : acts[l][k])));
       g.strokeStyle = l === 0 ? groupOf[k].color : '#0b0b0d'; g.lineWidth = l === 0 ? 0.8 : 1.2;
       g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();

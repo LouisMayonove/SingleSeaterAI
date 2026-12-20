@@ -8,6 +8,7 @@ import {team, COMPOUNDS} from '../config.js';
 import {esc} from '../util.js';
 import {TrackView} from '../render.js';
 import {diverging} from './colors.js';
+import {NetView} from './netview.js';
 
 const FONT = '"Bahnschrift", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
 export const GROUPS = [
@@ -296,84 +297,11 @@ export function init(root, ctx) {
     mini.draw([...cars.filter((_, k) => k !== i), cars[i]], {});
   }
 
-  // ------------------------------------------------------------ the network: input groups as brackets, hidden layers, outputs
-  function drawNet(acts, p, LAYERS) {
-    const dpr = fitCanvas(net), g = net.getContext('2d'), W = net.width, H = net.height;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
-    const left = (W / dpr < 480 ? 130 : 170) * dpr, right = W - 90 * dpr, top = 14 * dpr, bottom = H - 14 * dpr;
-    const xs = LAYERS.map((_, l) => left + (right - left) * l / (LAYERS.length - 1));
-    const last = LAYERS.length - 1;
-    const pos = LAYERS.map((n, l) => Array.from({length: n}, (_, k) => [xs[l], l === last ? top + (bottom - top) * (k + 1) / (n + 1) : top + (bottom - top) * (k + 0.5) / n]));
-    // strongest incoming contributions per neuron; from the inputs, coloured by group
-    let o = 0;
-    for (let l = 0; l < last; l++) {
-      const a = LAYERS[l], b = LAYERS[l + 1];
-      for (let u = 0; u < b; u++) {
-        const contrib = [];
-        for (let k = 0; k < a; k++) contrib.push([k, p[o + k * b + u] * acts[l][k]]);
-        contrib.sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]));
-        for (const [k, v] of contrib.slice(0, l === 0 ? 4 : 3)) {
-          const ga = l === 0 ? alpha(groupOf[k].g) : hl() ? 0.35 : 1;
-          g.strokeStyle = diverging(Math.sign(v)); g.globalAlpha = Math.min(0.85, 0.15 + Math.abs(v)) * ga;
-          g.lineWidth = Math.min(3, 0.5 + 2 * Math.abs(v)) * dpr;
-          g.beginPath(); g.moveTo(...pos[l][k]); g.lineTo(...pos[l + 1][u]); g.stroke();
-        }
-      }
-      o += a * b + b;
-    }
-    g.globalAlpha = 1;
-    // group brackets and names, in the group's colour
-    const brackets = [];
-    g.textBaseline = 'middle'; g.textAlign = 'right';
-    for (const G of GROUPS) {
-      const idx = OBS_LABELS.map((l, i) => groupOf[i] === G ? i : -1).filter(i => i >= 0);
-      if (!idx.length) continue;
-      const y0 = pos[0][idx[0]][1] - 2 * dpr, y1 = pos[0][idx.at(-1)][1] + 2 * dpr;
-      g.globalAlpha = alpha(G.g);
-      g.strokeStyle = G.color; g.lineWidth = 2 * dpr;
-      g.beginPath(); g.moveTo(left - 8 * dpr, y0); g.lineTo(left - 13 * dpr, y0); g.lineTo(left - 13 * dpr, y1); g.lineTo(left - 8 * dpr, y1); g.stroke();
-      g.fillStyle = hl() === G.g ? '#f2f2f4' : '#c9c9d1'; g.font = `600 ${11.5 * dpr}px ${FONT}`;
-      const name = G.name.toUpperCase(), maxW = left - 24 * dpr;
-      g.fillText(g.measureText(name).width > maxW ? name.split(/[ ,&]/)[0] : name, left - 20 * dpr, (y0 + y1) / 2);
-      brackets.push({g: G.g, y0: y0 / dpr - 4, y1: y1 / dpr + 4});
-    }
-    g.globalAlpha = 1;
-    // neurons
-    pos.forEach((layer, l) => layer.forEach(([x, y], k) => {
-      const r = (l === 0 ? 2.6 : l === last ? 9 : 5) * dpr;
-      g.globalAlpha = l === 0 ? alpha(groupOf[k].g) : 1;
-      g.fillStyle = diverging(Math.max(-1, Math.min(1, l === 0 ? acts[l][k] / 2 : acts[l][k])));
-      g.strokeStyle = l === 0 ? groupOf[k].color : '#0b0b0d'; g.lineWidth = (l === 0 ? 1 : 1.5) * dpr;
-      g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
-      if (l === last) {
-        g.globalAlpha = 1; g.textAlign = 'left'; g.fillStyle = '#f2f2f4'; g.font = `700 ${14 * dpr}px ${FONT}`;
-        g.fillText(OUTS[k].toUpperCase(), x + 15 * dpr, y - 7 * dpr);
-        g.fillStyle = '#a3a3ad'; g.font = `600 ${12 * dpr}px ${FONT}`; g.fillText(acts[l][k].toFixed(2), x + 15 * dpr, y + 9 * dpr);
-      }
-    }));
-    g.globalAlpha = 1;
-    netGeo = {pos, dpr, left: left / dpr, brackets, acts};
-  }
-  // hover the network: a group name lights its group; a neuron shows its value
-  const groupAt = (x, y) => netGeo && x < netGeo.left - 6 ? netGeo.brackets.find(b => y >= b.y0 && y <= b.y1)?.g ?? null : null;
-  net.addEventListener('pointermove', e => {
-    if (!netGeo) return;
-    const box = net.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
-    const gr = groupAt(x, y);
-    if (gr !== hover && e.pointerType === 'mouse') { hover = gr; setHl(); }
-    let best = null, bd = 64;
-    netGeo.pos.forEach((layer, l) => layer.forEach(([px, py], k) => { const d = (px / netGeo.dpr - x) ** 2 + (py / netGeo.dpr - y) ** 2; if (d < bd) { bd = d; best = [l, k]; } }));
-    if (!best) { tip.style.display = 'none'; return; }
-    const [l, k] = best, lastL = netGeo.pos.length - 1, v = netGeo.acts[l][k];
-    tip.innerHTML = `<b>${l === 0 ? esc(groupOf[k].name) : l === lastL ? 'Output' : `Hidden layer ${l}`}</b><div>${l === 0 ? esc(nice(OBS_LABELS[k])) : l === lastL ? OUTS[k] : `Neuron ${k + 1}`}<span>${v.toFixed(2)}</span></div>`;
-    tip.style.display = 'block';
-    tip.style.left = `${Math.max(0, Math.min(x + 14, box.width - tip.offsetWidth - 4))}px`; tip.style.top = `${y + 12}px`;
-  });
-  net.addEventListener('pointerleave', () => { tip.style.display = 'none'; if (hover) { hover = null; setHl(); } });
-  net.addEventListener('click', e => {
-    const box = net.getBoundingClientRect(), gr = groupAt(e.clientX - box.left, e.clientY - box.top);
-    pinned = gr && pinned !== gr ? gr : null; setHl();
-  });
+  // ------------------------------------------------------------ the network, to explore by hand (netview.js); group names link
+  const netView = new NetView(net, tip, {lit: hl, onGroup: (gr, click) => {
+    if (click) pinned = pinned !== gr ? gr : null; else hover = gr;
+    setHl();
+  }});
 
   // ------------------------------------------------------------ one update, about 10 times a second (once with reduced motion)
   function update() {
@@ -384,7 +312,7 @@ export function init(root, ctx) {
     const r = s.race, c = r.c, i = sel, o = s.obs.subarray(i * OBS_SIZE, (i + 1) * OBS_SIZE);
     const ppo = s.ppos[i], acts = activations(ppo, o), out = acts[acts.length - 1];
     if (!tv) drawSee(o, i);
-    drawNet(acts, ppo.pi.p, ppo.pi.sizes);
+    netView.draw(ppo, acts);
     drawState(o); drawMini(i);
     const state = c.dnf[i] ? 'Retired' : r.finished[i] ? 'Finished' : r.stopped[i] ? 'Stopped' : 'Driving';
     q('.who-state').textContent = `${state} · ${r.laps[i] ? `lap ${Math.min(r.laps[i] + 1, r.cfg.nLaps)}` : 'lap 1'}`;
