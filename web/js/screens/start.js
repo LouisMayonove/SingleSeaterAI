@@ -1,5 +1,6 @@
 // Start (docs/redesign.md, screen 1): what the app is, a choice of season length and one button. A returning
 // visitor sees their saved season first, with Continue; New season replaces it (after a confirmation).
+// Start from a file: a run exported by the lab (trained drivers), planned with the chosen length.
 
 const fmtDuration = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 >= 5 ? ` ${String(Math.round(min % 60 / 5) * 5).padStart(2, '0')}` : ''}`;
 const ago = t => {
@@ -32,9 +33,11 @@ export function mount(root, app) {
         <legend class="label">Season length</legend>
         ${Object.entries(app.lengths).map(([k, l], i) => `
         <label class="length"><input type="radio" name="len" value="${k}"${i === 0 ? ' checked' : ''}>
-          <span><b>${l.name}</b><span class="muted">${app.calendarOf(k).length} circuits · about ${fmtDuration(app.roughMinutes(k))} on this computer</span></span></label>`).join('')}
+          <span><b>${l.name}</b><span class="muted">${app.calendarOf(k).length} circuits · about ${fmtDuration(app.roughMinutes(k))} on this computer</span>
+          <span class="muted">First race after about ${fmtDuration(app.roughPreseasonMinutes(k))}</span></span></label>`).join('')}
       </fieldset>
       <button class="btn ${saved ? '' : 'btn-primary '}btn-big" data-act="new">${saved ? 'New season' : 'Start the season'}</button>
+      <p class="muted small">Have a season file with trained drivers? <button class="link" data-act="import">Start from a file</button><input type="file" accept=".json,.gz,application/json,application/gzip" hidden></p>
       <p class="muted small">Everything runs in this browser and is saved after every step: close the page and come back later.</p>
     </section>
     <dialog class="confirm"><p>A new season replaces your saved one (${saved ? whereSaved(saved).toLowerCase() : ''}).</p>
@@ -42,11 +45,20 @@ export function mount(root, app) {
 
   const len = () => root.querySelector('input[name=len]:checked').value;
   const dlg = root.querySelector('dialog');
-  dlg.addEventListener('close', () => { if (dlg.returnValue === 'ok') app.startNew(len()); });
+  const file = root.querySelector('input[type=file]');
+  let pending = null;   // what Replace confirms: a new season, or the chosen file
+  const go = () => (pending ? app.importFile(pending, len()) : app.startNew(len()))
+    .catch(err => alert('Could not start the season: ' + err.message));
+  dlg.addEventListener('close', () => { if (dlg.returnValue === 'ok') go(); });
+  file.addEventListener('change', () => {
+    pending = file.files[0] ?? null; file.value = '';
+    if (pending) { if (saved) dlg.showModal(); else go(); }
+  });
   root.addEventListener('click', e => {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'continue') { e.target.disabled = true; app.continueSaved().catch(err => { e.target.disabled = false; alert('Could not open the season: ' + err.message); }); }
-    if (act === 'new') { if (saved) dlg.showModal(); else app.startNew(len()); }
+    if (act === 'new') { pending = null; if (saved) dlg.showModal(); else go(); }
+    if (act === 'import') file.click();
   });
   return {};
 }

@@ -4,9 +4,10 @@
 // Screens are modules under screens/ with mount(root, app) → {update(event), destroy()}.
 
 import {TeamTrainer, teamsConfig} from './rl/teams.js';
+import {applyParams} from './rl/params.js';
 import {loadCircuits, defaultPool, circuitList, shortTrackName} from './tracks.js';
 import {WorkerPool} from './pool.js';
-import {saveRun, loadRun, listRuns} from './store.js';
+import {saveRun, loadRun, listRuns, importRun} from './store.js';
 import {Season} from './rl/season.js';
 import {SeasonRunner} from './session.js';
 import * as start from './screens/start.js';
@@ -14,28 +15,37 @@ import * as working from './screens/working.js';
 
 const $ = id => document.getElementById(id);
 
-// The two lengths offered on the start screen. The pre-season ends 1,000 rounds after practice races begin
-// (as the lab's default season); a short season races on three contrasting circuits.
+// The two lengths offered on the start screen (agreed 21 December 2026). A full season keeps the lab's default
+// pre-season: practice races from round 3,000, ending 1,000 rounds later. A short season aims at a 30-minute
+// pre-season: damage ramps in over 150 rounds instead of 300, practice races begin at round 300 and run for 400
+// rounds (below the 1,000 the lab recommends, so expect rougher racing), on three contrasting circuits.
 export const LENGTHS = {
-  short: {name: 'Short season', calendar: ['real:monza', 'real:monaco', 'real:spa']},
-  full: {name: 'Full season', calendar: null},   // every real circuit
+  short: {name: 'Short season', calendar: ['real:monza', 'real:monaco', 'real:spa'],
+    params: {'preseason.rampRounds': 150, 'preseason.racesFrom': 300}, phase3: 400},
+  full: {name: 'Full season', calendar: null, params: {}, phase3: 1000},   // every real circuit
 };
 const calendarOf = len => LENGTHS[len].calendar ?? circuitList().map(c => c.key);
-const preseasonEnd = pre => Math.max(pre.round, (pre.cfg.preseason?.racesFrom ?? 0) + 1000);
-// Pace before any round has run, for the start screen: about 21 rounds a minute on 15 threads (status.md,
-// 18 December 2026), scaled to this computer's threads; practice 100 rounds a weekend at the same pace.
+const preseasonEnd = (pre, len) => Math.max(pre.round, (pre.cfg.preseason?.racesFrom ?? 0) + LENGTHS[len].phase3);
+// Pace before any round has run, for the start screen: about 21 rounds a minute in phase 3 on 15 threads
+// (status.md, 18 December 2026), rounds before phase 3 about 1.6 times as fast, practice 1.7 times as slow
+// (all nine rivals on track), scaled to this computer's threads.
 const threads = () => Math.max(1, (navigator.hardwareConcurrency || 4) - 1);
 export function roughMinutes(len) {
   const perMin = 21 * Math.min(threads(), 15) / 15;
-  const pre = (teamsConfig({seed: 1}).preseason?.racesFrom ?? 3000) + 1000;
-  return Math.round((pre + 100 * calendarOf(len).length) / perMin);
+  const racesFrom = LENGTHS[len].params['preseason.racesFrom'] ?? teamsConfig({seed: 1}).preseason.racesFrom;
+  return Math.round(racesFrom / (1.6 * perMin) + LENGTHS[len].phase3 / perMin + 100 * calendarOf(len).length * 1.7 / perMin);
+}
+export function roughPreseasonMinutes(len) {
+  const perMin = 21 * Math.min(threads(), 15) / 15;
+  const racesFrom = LENGTHS[len].params['preseason.racesFrom'] ?? teamsConfig({seed: 1}).preseason.racesFrom;
+  return Math.round(racesFrom / (1.6 * perMin) + LENGTHS[len].phase3 / perMin);
 }
 
 const app = {
   season: null, id: null, runner: null, pool: null, running: false, saved: null,
   screen: null, screenName: null,
   trackName: shortTrackName,
-  lengths: LENGTHS, roughMinutes: len => roughMinutes(len), calendarOf: len => calendarOf(len),
+  lengths: LENGTHS, roughMinutes: len => roughMinutes(len), roughPreseasonMinutes: len => roughPreseasonMinutes(len), calendarOf: len => calendarOf(len),
 };
 
 // ---------------------------------------------------------------- saving
@@ -74,14 +84,26 @@ async function run() {
 // Start a new season of the chosen length; it replaces the saved one.
 app.startNew = async len => {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0] % 1e9;
-  const se = new Season(new TeamTrainer(teamsConfig({seed, poolChoice: 'all'}), defaultPool()));
-  se.plan({calendar: calendarOf(len), preseasonRounds: preseasonEnd(se.pre)});
-  se.ui.length = len;
+  const cfg = applyParams(teamsConfig({seed, poolChoice: 'all'}), LENGTHS[len].params);
+  await begin(new Season(new TeamTrainer(cfg, defaultPool())), len);
+};
+// Start from a file exported by the lab (for example a pre-season trained for hours): a season already
+// under way carries on as it is; a pre-season is planned with the chosen length, and ends at once if it
+// has trained past that length's end.
+app.importFile = async (file, len) => {
+  const se = Season.fromState(await importRun(file));
+  await begin(se, len);
+};
+async function begin(se, len) {
+  if (se.stage === 'preseason') {
+    se.plan({calendar: calendarOf(len), preseasonRounds: preseasonEnd(se.pre, len)});
+    se.ui.length = len;
+  }
   await saving;
-  open(se, app.saved?.id ?? null);
+  open(se, app.saved?.id ?? null);   // replaces the saved season
   await persist(se.state());
   run();
-};
+}
 app.continueSaved = async () => {
   const st = await loadRun(app.saved.id);
   if (!st) throw new Error('the season is no longer saved');
