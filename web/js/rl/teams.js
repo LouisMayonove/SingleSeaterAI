@@ -43,7 +43,10 @@ export function teamsConfig(over = {}) {
     // drivers' solo driving. The timed run stays alone.
     // Damage from the start (20 December 2026): drivers that meet damage only after 1,500 rounds keep a wall-bouncing
     // style; with damage ramped in over the first 300 rounds, they finish more runs with damage and more practice races.
-    preseason: {damageFrom: 0, rampRounds: 300, damage: 1, wallCost: 1.0,
+    // Tyre wear (20 December 2026): from round wearFrom it rises from none to `wear` (1 = a race's) over
+    // wearRamp rounds, in practice, practice races and the timed run; practice episodes start on tyres already
+    // worn up to startWear, since a 40 s episode wears mediums by only a few per cent (docs/status.md).
+    preseason: {damageFrom: 0, rampRounds: 300, damage: 1, wallCost: 1.0, wearFrom: 2200, wearRamp: 500, wear: 1, startWear: 0.8,
       racesFrom: 3000, raceShare: 0.25, cars: 5, gridShare: 0.5, spread: 150, contactCost: 1, contactFaultOnly: true, stopCost: 10, grassShare: 0.4},
     // Staged car setups (experiments; null = off: each team keeps its random setup from round 0). With
     // `setup`: every team drives the default setup (all 0.5) until presetFrom, then moves to its own preset
@@ -72,14 +75,15 @@ export function phases(cfg) {
 const PACK_KEYS = ['cars', 'gridShare', 'spread', 'contactCost', 'contactFaultOnly', 'stopCost'];
 
 // The pre-season phase of a round and its settings: {phase, damage, wallCost, ramp (0..1), races (share of
-// the practice cars racing; 0 before phase 3)}. Damage and wall cost follow phase 2's ramp in phase 3 too.
+// the practice cars racing; 0 before phase 3), tyreWear (its own ramp, from wearFrom)}. Damage and wall cost follow phase 2's ramp in phase 3 too.
 export function phaseAt(cfg, round) {
   const p = {...PRESEASON_DEFAULTS, ...cfg.preseason};
   const f = round < p.damageFrom ? 0 : Math.min(1, (round - p.damageFrom) / Math.max(1, p.rampRounds));
   const damage = p.damage * f, wallCost = cfg.env.wallCost + (p.wallCost - cfg.env.wallCost) * f;
   const races = round >= p.racesFrom && cfg.teams > 1 ? p.raceShare : 0;
   const phase = round >= p.racesFrom ? 3 : round >= p.damageFrom ? 2 : 1;
-  return {phase, damage, wallCost, ramp: f, races};
+  const tyreWear = round < p.wearFrom ? 0 : p.wear * Math.min(1, (round - p.wearFrom + 1) / Math.max(1, p.wearRamp));
+  return {phase, damage, wallCost, ramp: f, races, tyreWear};
 }
 
 // How long training should take from here, from the time the last rounds took (history rows' seconds,
@@ -136,7 +140,10 @@ export class TeamTrainer {
   // In phase 3 every job also carries the other teams' drivers, its rivals in practice races.
   jobs() {
     const track = this.trackFor(this.round), ph = this.phase(), p = {...PRESEASON_DEFAULTS, ...this.cfg.preseason};
-    const env = {...this.cfg.env, damage: ph.damage, wallCost: ph.wallCost, ...(ph.races ? {grassShare: p.grassShare} : {})};
+    const env = {...this.cfg.env, damage: ph.damage, wallCost: ph.wallCost, ...(ph.races ? {grassShare: p.grassShare} : {}),
+      ...(ph.tyreWear ? {tyreWear: ph.tyreWear, startWear: p.startWear} : {})};
+    // the tyre wear inputs were always 0 before wear: their never-trained weights are cleared once, as for racing
+    if (ph.tyreWear) for (const t of this.teams) if (!t.wore) { t.ppo.clearUnseenInputs(); t.wore = true; }
     let drivers = null;
     if (ph.races) {
       // a team's weights for inputs it has never seen (rivals, dirty air) were never trained: cleared once,
@@ -156,7 +163,7 @@ export class TeamTrainer {
       const st = t.ppo.state();
       return {kind: 'team', team: t.id, round: this.round, ppo: {...st, cfg: {...st.cfg, ...learn}}, genes: Array.from(t.genes),
         seed: t.envSeed + this.round, pool: this.pool, evalTrack: track, cfg: {envs: this.cfg.envs, steps: this.cfg.steps, env, pack,
-          evalLaps: this.cfg.evalLaps, evalCap: this.cfg.evalCap, evalDamage: ph.damage, ...(spread ? {setupSpread: spread} : {})},
+          evalLaps: this.cfg.evalLaps, evalCap: this.cfg.evalCap, evalDamage: ph.damage, evalWear: ph.tyreWear, ...(spread ? {setupSpread: spread} : {})},
         rivals: drivers ? drivers.filter(d => d.team !== t.id) : null};
     });
   }
@@ -173,7 +180,7 @@ export class TeamTrainer {
 
   complete(results, seconds = 0) {
     const track = this.trackFor(this.round), ph = this.phase();
-    const rec = {round: this.round, track, seconds: +seconds.toFixed(1), phase: ph.phase, damage: +ph.damage.toFixed(3), teams: []};
+    const rec = {round: this.round, track, seconds: +seconds.toFixed(1), phase: ph.phase, damage: +ph.damage.toFixed(3), ...(ph.tyreWear ? {wear: +ph.tyreWear.toFixed(3)} : {}), teams: []};
     if (ph.races) rec.races = ph.races;
     for (const r of results) {
       const t = this.teams[r.team];
@@ -201,7 +208,7 @@ export class TeamTrainer {
     return {kind: 'ppo-teams', version: 1, cfg: this.cfg, pool: this.pool, round: this.round, rng: this.rng.state(), history: this.history,
       changes: this.changes ?? [],
       teams: this.teams.map(t => ({id: t.id, genes: Array.from(t.genes), ppo: t.ppo.state(), envSeed: t.envSeed, decisions: t.decisions,
-        episodes: t.episodes, records: t.records, firstLap: t.firstLap ?? null, raced: !!t.raced, ...(t.preset ? {preset: Array.from(t.preset)} : {})}))};
+        episodes: t.episodes, records: t.records, firstLap: t.firstLap ?? null, raced: !!t.raced, wore: !!t.wore, ...(t.preset ? {preset: Array.from(t.preset)} : {})}))};
   }
   static fromState(s) {
     if (s?.kind !== 'ppo-teams' || s.teams?.some(t => t.ppo.obsSize !== OBS_SIZE || t.ppo.actSize !== N_ACT))
@@ -262,7 +269,7 @@ export function runTeamJob(job, getTrack) {
   const mean = k => raceEps.length ? +(raceEps.reduce((s, e) => s + +e[k], 0) / raceEps.length).toFixed(3) : null;
   const race = nPack ? {episodes: raceEps.length, out: mean('failed'), retired: mean('retired'), contact: mean('contact'), atFault: mean('atFault'), dist: mean('dist')} : null;
   const ev = evaluate(ppo, getTrack(job.evalTrack), genes, {laps: job.cfg.evalLaps, timeCap: job.cfg.evalCap,
-    stuckTimeout: job.cfg.env.stuckTimeout, repeat: job.cfg.env.repeat || 1, damage: job.cfg.evalDamage || 0});
+    stuckTimeout: job.cfg.env.stuckTimeout, repeat: job.cfg.env.repeat || 1, damage: job.cfg.evalDamage || 0, tyreWear: job.cfg.evalWear || 0});
   // where the worker's time went (ms): warm-up, driving and learning, timed run
   train.ms = {warm: Math.round(t1 - t0), train: Math.round(t2 - t1), eval: Math.round(performance.now() - t2)};
   if (!sp) delete train.envReward;

@@ -705,6 +705,7 @@ What exists, and what is missing (20 December):
 |---|---|---|
 | Pre-season phase 1 | the app's training: 10 teams, own setups, all tracks; mirrored and reversed circuits in experiments | variations in the app's pool |
 | Pre-season phase 2 | from round 1,500: damage and the wall cost ramp up over 200 rounds | tyre wear in training (needs longer episodes and horizon) |
+| Tyre wear | from round 2,200 (20 December 2026): wear ramps up over 500 rounds in practice, practice races and the timed run; practice episodes start on tyres worn up to 80% (40 s wears mediums by about 6%), the wear inputs' untrained weights cleared once | its effect on the drivers (untested); longer episodes and horizon to learn to save tyres, not only drive on worn ones; wear in weekend races needs pit stops |
 | Pre-season phase 3 | from round 3,000: a quarter of each team's practice cars race 4 of the other teams' latest drivers; race statistics per team | **drivers that can race**: untested beyond 400 updates of phase 3; the user's run has 18 rounds |
 | End of pre-season | planned round or by hand; readiness test (warns below 60% finishing); base drivers frozen | the warning level, to calibrate on a run that can race |
 | Practice | 100 rounds on the circuit from the base driver, all cars spread around the lap | its gain with drivers that can race, and with the new format (to measure) |

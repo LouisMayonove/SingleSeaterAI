@@ -264,7 +264,7 @@ function snapshot() {
   const last = snaps.at(-1);
   if (last?.of === trainer && last.round === trainer.round) return last;
   const r = Math.max(0, trainer.round - 1), cfg = trainer.cfg;
-  const snap = {of: trainer, round: trainer.round, key: trainer.trackFor(r), damage: trainer.phase(r).damage,
+  const snap = {of: trainer, round: trainer.round, key: trainer.trackFor(r), damage: trainer.phase(r).damage, wear: trainer.phase(r).tyreWear,
     laps: cfg.evalLaps, cap: cfg.evalCap, stuck: cfg.env.stuckTimeout, repeat: cfg.env.repeat || 1,
     teams: trainer.teams.map(t => t.id), genes: trainer.teams.map(t => Float32Array.from(t.genes)), drivers: trainer.teams.map(t => driverState(t.ppo))};
   snaps.push(snap);
@@ -390,7 +390,7 @@ function refreshStats() {
   renderGuide();
   renderTimeline();
   renderTables();
-  const note = r => trackName(r.track) + ((r.phase ?? 1) === 3 ? ' · practice races' : '') + ((r.phase ?? 1) >= 2 ? ` · damage ${Math.round(100 * (r.damage ?? 0))}%` : '');
+  const note = r => trackName(r.track) + ((r.phase ?? 1) === 3 ? ' · practice races' : '') + ((r.phase ?? 1) >= 2 ? ` · damage ${Math.round(100 * (r.damage ?? 0))}%` : '') + (r.wear ? ` · tyre wear ${Math.round(100 * r.wear)}%` : '');
   const dist = h.map(r => {
     const L = trackLen(r.track), d = r.teams.map(x => Math.max(0, x.dist) / L);      // share of a lap
     return {x: r.round + 1, a: Math.max(...d), b: median(d), note: note(r)};
@@ -690,13 +690,13 @@ function newShow(rep = null) {
   ui.kindSeg.hidden = !phase3();
   document.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === kind));
   if (show.pickFor !== trainer) fillTrackPick();
-  const s = rep ?? {round: trainer.round, key: show.pick || trainer.trackFor(r), damage: trainer.phase(r).damage, laps: cfg.evalLaps, cap: cfg.evalCap,   // the timed run had that round's damage
+  const s = rep ?? {round: trainer.round, key: show.pick || trainer.trackFor(r), damage: trainer.phase(r).damage, wear: trainer.phase(r).tyreWear, laps: cfg.evalLaps, cap: cfg.evalCap,   // the timed run had that round's damage
     stuck: cfg.env.stuckTimeout, repeat: cfg.env.repeat || 1, teams: trainer.teams.map(t => t.id), genes: trainer.teams.map(t => t.genes)};
   const tr = getTrack(s.key), n = s.teams.length;
   let race;
-  if (kind === 'trial') race = new Race(tr, n, 1, timedRunConfig({laps: s.laps, timeCap: s.cap, damage: s.damage, stuckTimeout: s.stuck}), {genes: s.genes, seed: 1, names: s.teams.map(teamName), timing: true});
+  if (kind === 'trial') race = new Race(tr, n, 1, timedRunConfig({laps: s.laps, timeCap: s.cap, damage: s.damage, tyreWear: s.wear || 0, stuckTimeout: s.stuck}), {genes: s.genes, seed: 1, names: s.teams.map(teamName), timing: true});
   else {
-    const rc = drivingRace({mode: kind === 'race' ? 'laps' : 'time', nLaps: s.laps, timeLimit: kind === 'race' ? s.cap : PRACTICE_TIME, stewards: false, damageScale: s.damage, stuckTimeout: PACK_STUCK});
+    const rc = drivingRace({mode: kind === 'race' ? 'laps' : 'time', nLaps: s.laps, timeLimit: kind === 'race' ? s.cap : PRACTICE_TIME, stewards: false, damageScale: s.damage, tyreWear: s.wear || 0, stuckTimeout: PACK_STUCK});
     race = new Race(tr, n, n, rc, {genes: s.genes, seed: 1 + s.round, names: s.teams.map(teamName), timing: true, grid: kind === 'race' ? gridFromLast(n) : null});
     if (kind === 'practice') practiceStart(race);
   }
@@ -709,7 +709,7 @@ function newShow(rep = null) {
   ui.view.setTrack(tr); show.fx.clear();
   ui.trackPick.disabled = !!rep;
   ui.showTitle.textContent = (rep ? 'Replay · ' : '') + trackName(s.key);
-  const dmg = s.damage ? ` · damage ${Math.round(100 * s.damage)}%` : '';
+  const dmg = (s.damage ? ` · damage ${Math.round(100 * s.damage)}%` : '') + (s.wear ? ` · tyre wear ${Math.round(100 * s.wear)}%` : '');
   ui.showSub.textContent = kind === 'practice' ? `Practice session · round ${s.round}'s drivers all on track together, ${Math.round(PRACTICE_TIME / 60 * 10) / 10} min, flying laps${dmg}`
     : kind === 'race' ? `Race · round ${s.round}'s drivers, ${s.laps} laps from a grid in the order of their latest timed run, contact on${dmg}`
     : s.round === 0 ? 'Untrained drivers, one per team · alone on track, no exploration noise'

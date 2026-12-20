@@ -12,6 +12,12 @@ import {N_GENES} from '../setup.js';
 import {speedProfile} from '../limits.js';
 import {walls} from '../physics.js';
 
+// Worn tyres at an episode's start for car i (see startWear); nothing, and no random draw, without wear.
+export function wornStart(c, i, rng, cfg) {
+  if (!(cfg.tyreWear > 0 && cfg.startWear > 0)) return;
+  c.wearR[i] = rng.uniform(0, cfg.startWear); c.wearF[i] = c.wearR[i] * rng.uniform(0.5, 1);
+}
+
 export const ENV_DEFAULTS = {
   episodeTime: 40,        // s; then the episode is cut off (not a failure: the critic estimates the rest)
   stuckTimeout: 3,        // s without progress ends the episode (with stopEnds)
@@ -23,6 +29,8 @@ export const ENV_DEFAULTS = {
   progressScale: 0.05,    // reward per metre of progress (20 m = 1)
   wallCost: 0.1,          // reward lost per m/s of wall impact above 2.5 m/s
   tyreWear: 0, damage: 0,
+  startWear: 0,           // with tyreWear: each episode's tyres start worn, rear 0 to startWear (front 50-100% of
+                          // that), so 40 s episodes also show worn tyres; no draw when off
   repeat: 1,              // control steps each decision is held for (1 = 20 decisions a second, 2 = 10)
   idleCost: 0,            // reward lost per decision spent below idleSpeed (standing still earns nothing otherwise)
   idleSpeed: 3,           // m/s
@@ -113,6 +121,7 @@ export class DriveEnv extends LearnerEnv {
     if (this.rolling) this.rollingStart();
     this.lastProgress = this.race.progress[0]; this.lastImpact = 0; this.epReturn = 0; this.epSteps = 0;
     this.act?.fill(0);                                                  // a new car: no steering request yet (as c.steer)
+    wornStart(this.race.c, 0, this.rng, this.cfg);
     observe(this.race, this.obs);
     return this.obs;
   }

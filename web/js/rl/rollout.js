@@ -11,8 +11,8 @@ import {OBS_SIZE, N_ACT, observe} from '../brain.js';
 import {gae, greedyAction} from './ppo.js';
 
 // The race settings of a timed run: one car alone (no collisions, no dirty air), no tyre wear, fuel or stops.
-export const timedRunConfig = ({laps = 2, timeCap = 300, damage = 0, stuckTimeout = 3} = {}) => drivingRace({solo: true, mode: 'laps',
-  nLaps: laps, timeLimit: timeCap, damageScale: damage, stuckTimeout});
+export const timedRunConfig = ({laps = 2, timeCap = 300, damage = 0, tyreWear = 0, stuckTimeout = 3} = {}) => drivingRace({solo: true, mode: 'laps',
+  nLaps: laps, timeLimit: timeCap, damageScale: damage, tyreWear, stuckTimeout});
 
 // Before a round: each env drives a random number of decisions, up to an episode's length, with the driver's
 // greedy action and without learning or statistics (sink off), so the round starts at every age of an episode.
@@ -98,8 +98,8 @@ export class DrivenRace {
 // progress or completes `laps` laps (or timeCap seconds). Returns {dist, laps: [lap times, s], stuck, time, wall}.
 // damage: damage scale (0 = indestructible, as in training so far; 1 = a race). dnf in the result: retired
 // with race-ending damage.
-export function evaluate(ppo, track, genes, {laps = 2, timeCap = 300, stuckTimeout = 3, repeat = 1, damage = 0} = {}) {
-  const race = new Race(track, 1, 1, timedRunConfig({laps, timeCap, damage, stuckTimeout}), {genes: [genes], seed: 1});
+export function evaluate(ppo, track, genes, {laps = 2, timeCap = 300, stuckTimeout = 3, repeat = 1, damage = 0, tyreWear = 0} = {}) {
+  const race = new Race(track, 1, 1, timedRunConfig({laps, timeCap, damage, tyreWear, stuckTimeout}), {genes: [genes], seed: 1});
   const dr = new DrivenRace(race, [ppo], repeat).run();
   return {dist: +Math.max(0, race.progress[0]).toFixed(1), laps: dr.lapTimes(0, laps), stuck: !!race.stuck[0], dnf: !!race.c.dnf[0], time: +race.t.toFixed(2), wall: +race.c.wallImpact[0].toFixed(1)};
 }
