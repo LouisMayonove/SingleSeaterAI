@@ -16,14 +16,11 @@ own part. The rules below keep them from breaking each other's work.
 ### One folder and one branch per session
 
 Each session works in its own git worktree, on its own branch, and never commits from another
-session's folder. Current layout (update it when it changes):
-
-| Folder | Branch | Used for |
-|---|---|---|
-| `SingleSeaterAI` | `ui-phase` | UI work (the frontend session) |
-| `SingleSeaterAI-experiments` | `experiments` | training, physics, tracks, experiments (the backend session) |
-| `SingleSeaterAI-imitation` | `imitation-check` | a knowledge-only check, never merged |
-| `SingleSeaterAI-simplify` | `simplify` | simplifying the code: dead code, shared helpers, removals |
+session's folder. `SingleSeaterAI` is on `ui-phase` (UI work). Any other session makes its own
+worktree next to it (`git worktree add ../SingleSeaterAI-<topic> -b <topic> main`) and removes it,
+with its branch, once the work is merged or dropped (`git worktree remove`, `git branch -d`). Keep a
+dropped result as a tag (`archive/<topic>`) rather than a branch. Run `git worktree list` to see
+the folders in use.
 
 `main` is the published app: every push to `main` deploys GitHub Pages. To commit to `main`, use a
 worktree of `main` (or merge your branch into it there), never a folder another session is using.
@@ -66,7 +63,7 @@ overwriting.
 ### Processes and ports
 
 * Each session uses its own server port: the experiment viewer is served on 8000 from
-  `SingleSeaterAI-experiments`; use another port (8001, 8002, ...) for anything else.
+  the backend session's worktree; use another port (8001, 8002, ...) for anything else.
 * Stop only processes you started, by their process id. Do not use broad `pkill -f` patterns: they can
   kill another session's server, or the shell running the command itself.
 * Experiments: at most 8 training runs at once (8 cores); logs and checkpoints live in
