@@ -13,6 +13,9 @@ import {G, RHO, CAR, COMPOUNDS, MEDIUM} from './config.js';
 import {KERB_WIDTH, SURFACES} from './track.js';
 import {SETUP, IDX, DEFAULT_GENES, decode} from './setup.js';
 
+// Experiment switches (off: the physics as published). autoReverse: reverse is selected by the pedal (see integrate).
+export const PHYS_OPTS = {autoReverse: false};
+
 export const WEAR_K = 1.0e-7;     // wear per joule of sliding energy
 export const HEAT_K = 2.2e-4;     // deg C per joule of sliding energy
 export const COOL_K = 0.020;      // cooling rate (1/s), increased with speed
@@ -161,12 +164,19 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
 
     // longitudinal forces
     const pedal = Math.max(-1, Math.min(1, c.pedal[i]));
-    const throttle = Math.max(pedal, 0), brake = Math.max(-pedal, 0);
+    let throttle = Math.max(pedal, 0), brake = Math.max(-pedal, 0);
     // Reverse is its own gear, not part of the brake: it engages only after the reverse request has been
     // held above 0.5 for 1 s at a standstill, and disengages when the request is released at a standstill.
     // In reverse the throttle drives backwards; the brake always works against the motion.
     const still = Math.abs(vx) < 0.5;
-    if (c.reverse[i]) { if (still && c.revReq[i] <= 0) c.reverse[i] = 0; c.revHold[i] = 0; }
+    if (PHYS_OPTS.autoReverse) {
+      // reverse from the pedal alone (the reverse request is ignored): braking held 1 s at a standstill selects
+      // reverse, where braking drives backwards and the throttle brakes; throttle at a standstill selects forward
+      if (c.reverse[i]) { if (still && pedal > 0.1) c.reverse[i] = 0; c.revHold[i] = 0; }
+      else if (still && pedal < -0.5) { c.revHold[i] += dt; if (c.revHold[i] >= 1) { c.reverse[i] = 1; c.revHold[i] = 0; } }
+      else c.revHold[i] = 0;
+      if (c.reverse[i]) [throttle, brake] = [brake, throttle];
+    } else if (c.reverse[i]) { if (still && c.revReq[i] <= 0) c.reverse[i] = 0; c.revHold[i] = 0; }
     else if (still && c.revReq[i] > 0.5) { c.revHold[i] += dt; if (c.revHold[i] >= 1) { c.reverse[i] = 1; c.revHold[i] = 0; } }
     else c.revHold[i] = 0;
     const rev = c.reverse[i] === 1, dir = vx > 0.5 ? 1 : vx < -0.5 ? -1 : 0;

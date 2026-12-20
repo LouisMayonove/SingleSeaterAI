@@ -17,7 +17,9 @@ export const N_ACT = ACTIONS.length;
 // raceProgress: whether race_progress is filled in. Its scale differs between practice (distance / (episode
 // time x 70 m/s)) and timed runs or races (share of the race distance), so a driver would read the same moment
 // of a race differently in training and in a race; 0 until strategy needs it.
-export const OBS_OPTS = {raceProgress: false};
+// lastAction (experiment): the race_progress and laps_to_pit slots carry the driver's last steering and pedal request
+// instead (both are constant in training today), so a smoothing cost can be judged without changing the input count.
+export const OBS_OPTS = {raceProgress: false, lastAction: false};
 export const N_OPP = 3;            // nearest opponents sensed
 export const OPP_RANGE = 80;
 
@@ -109,8 +111,8 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
       }
     }
     k += N_OPP * 5;
-    obs[k++] = OBS_OPTS.raceProgress ? clip(race.progress[i] / total, 0, 1) : 0;
-    obs[k++] = Math.min(race.lapsToPit(i), 5) / 5;
+    obs[k++] = OBS_OPTS.lastAction ? c.steer[i] : OBS_OPTS.raceProgress ? clip(race.progress[i] / total, 0, 1) : 0;
+    obs[k++] = OBS_OPTS.lastAction ? c.pedal[i] : Math.min(race.lapsToPit(i), 5) / 5;
     const genes = race.genes[i];
     for (let g = 0; g < N_SETUP; g++) obs[k++] = genes[g] - 0.5;
     // corners ahead, on a square-root scale like corner speed: 1 = a 40 m radius bend, 2 = 10 m

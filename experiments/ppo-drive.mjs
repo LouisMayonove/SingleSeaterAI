@@ -19,6 +19,7 @@
 // "selfPlay": true in "pack" gives every rival the learner's own latest network (copied after every update,
 // no noise), each on its rival's car: rivals that see and react, learning as the learner does.
 // "contactFaultOnly", "stopCost": see web/js/rl/pack.js.
+// "phys": physics switches (web/js/physics.js PHYS_OPTS), e.g. {"autoReverse": true}.
 // Every line of output also goes to experiments/logs/<name>.log; the policy is saved to
 // experiments/checkpoints/<name>.json after every timed run.
 //
@@ -34,9 +35,10 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const load = m => import(pathToFileURL(path.join(ROOT, 'web', 'js', m)).href);
-const T = await load('tracks.js'), {OBS_SIZE, N_ACT, OBS_LABELS} = await load('brain.js'), {teamsConfig} = await load('rl/teams.js');
+const T = await load('tracks.js'), {OBS_SIZE, N_ACT, OBS_LABELS, OBS_OPTS} = await load('brain.js'), {teamsConfig} = await load('rl/teams.js');
 const {PPO} = await load('rl/ppo.js'), {DriveEnv} = await load('rl/env.js'), {trainRound, evaluate} = await load('rl/rollout.js');
 const {PackEnv, raceRun} = await load('rl/pack.js'), {fmtLap} = await load('rl/report.js');
+const {PHYS_OPTS} = await load('physics.js');
 const {Rng} = await load('rng.js'), {N_GENES, IDX, randomGenes} = await load('setup.js');
 const readJson = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
 T.setCircuits(T.withTum(readJson(path.join(ROOT, 'web', 'tracks', 'circuits.json')), readJson(path.join(ROOT, 'web', 'tracks', 'tum-widths.json'))));
@@ -52,6 +54,8 @@ const args = saved ? {...saved.args, ...(given.iterations ? {iterations: given.i
     ...(base ? {seed: base.args.seed, randomSetup: base.args.randomSetup} : {}),
     ...given, ppo: base ? base.ppo.cfg : {...app.ppo, ...given.ppo}, env: {...app.env, ...given.env}};
 delete args.resume;
+if (args.phys) Object.assign(PHYS_OPTS, args.phys);
+if (args.obs) Object.assign(OBS_OPTS, args.obs);   // input switches (brain.js OBS_OPTS), e.g. {"lastAction": true}   // physics switches (physics.js PHYS_OPTS), e.g. {"autoReverse": true}
 const logFile = path.join(ROOT, 'experiments', 'logs', `${args.name}.log`);
 const log = s => { console.log(s); fs.appendFileSync(logFile, s + '\n'); };
 if (saved) {

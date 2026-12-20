@@ -216,6 +216,8 @@ export const PPO_DEFAULTS = {
   // retNorm: rewards divided by a running sd of the discounted return; muBound: pulls policy means back into
   // [-1, 1] (a mean past the clip no longer explores).
   reverseMask: false, reverseSpeed: 0.03, klK3: true, retNorm: false, muBound: 0,
+  // logStdMinEnd: the noise floor falls from logStdMin to this between updates logStdMinFrom and logStdMinTo (null: fixed)
+  logStdMinEnd: null, logStdMinFrom: 0, logStdMinTo: 1,
 };
 
 export class PPO {
@@ -297,6 +299,13 @@ export class PPO {
   }
   // whether this decision's reverse request is left out of the probability ratio (reverseMask, moving)
   revMasked(raw, ro = 0) { return this.cfg.reverseMask && this.actSize > 2 && Math.abs(raw[ro]) > this.cfg.reverseSpeed; }
+  // the noise floor (log) at this update
+  stdFloor() {
+    const c = this.cfg;
+    if (c.logStdMinEnd == null) return c.logStdMin;
+    const f = Math.min(1, Math.max(0, (this.updates - c.logStdMinFrom) / Math.max(1, c.logStdMinTo - c.logStdMinFrom)));
+    return c.logStdMin + (c.logStdMinEnd - c.logStdMin) * f;
+  }
   value(raw, ro = 0) { return this.vf.forward(this.norm.apply(raw, this._x, ro, 0))[0]; }
 
   // buf: {X (normalised obs), A (actions), LOGP, ADV, RET, rows}. Returns training statistics.
@@ -349,7 +358,8 @@ export class PPO {
         const both = new Float64Array(nPi + M); both.set(this.pi.p); both.set(this.logStd, nPi);
         this.optPi.step(both, gPi);
         this.pi.p.set(both.subarray(0, nPi));
-        for (let j = 0; j < M; j++) this.logStd[j] = Math.max(c.logStdMin, both[nPi + j]);
+        const floor = this.stdFloor();
+        for (let j = 0; j < M; j++) this.logStd[j] = Math.max(floor, both[nPi + j]);
         this.optV.step(this.vf.p, gV);
         if (c.klK3 && c.targetKL && epKl / epCount > c.targetKL) { stopped = true; break; }   // per minibatch
       }

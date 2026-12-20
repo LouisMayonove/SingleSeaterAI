@@ -26,6 +26,7 @@ export const ENV_DEFAULTS = {
   repeat: 1,              // control steps each decision is held for (1 = 20 decisions a second, 2 = 10)
   idleCost: 0,            // reward lost per decision spent below idleSpeed (standing still earns nothing otherwise)
   idleSpeed: 3,           // m/s
+  steerChangeCost: 0,     // reward lost per unit of change of the steering request between decisions (smooth driving)
   stuckCost: 0,           // reward lost when the episode ends because the car got stuck or crashed out
   startLineShare: 0,      // share of episodes that start on the real start line (from standstill, like the timed run)
   rollingShare: 0,        // share of the other episodes that start on the move: random speed, line and angle
@@ -110,6 +111,7 @@ export class DriveEnv extends LearnerEnv {
     this.rolling = !line && !grass && this.rng.random() < this.cfg.rollingShare;
     if (this.rolling) this.rollingStart();
     this.lastProgress = this.race.progress[0]; this.lastImpact = 0; this.epReturn = 0; this.epSteps = 0;
+    this.act?.fill(0);                                                  // a new car: no steering request yet (as c.steer)
     observe(this.race, this.obs);
     return this.obs;
   }
@@ -138,18 +140,20 @@ export class DriveEnv extends LearnerEnv {
     const p = tr.pointAt(s, rng.uniform(-0.6, 0.6) * tr.hw[j]);
     c.x[0] = p.x; c.y[0] = p.y; c.yaw[0] = p.heading + rng.normal(0, 0.06);
     c.vx[0] = rng.uniform(0.3, 1) * Math.min(vmax[j], 85);
+    walls(c, tr, 0, r.rng);                                             // where it now is across the track, for its first inputs
   }
   // action: [steer, pedal, reverse] (clipped to -1..1). Returns {reward, done, truncated, info}; this.obs is
   // the next observation (after a reset, the new episode's first one).
   step(a) {
     const c = this.cfg, race = this.race;
+    const steerChange = Math.abs(Math.max(-1, Math.min(1, a[0])) - this.act[0]);
     for (let j = 0; j < N_ACT; j++) this.act[j] = Math.max(-1, Math.min(1, a[j]));
     let finished = false;
     for (let k = 0; k < c.repeat && !finished; k++) {
       finished = race.step(this.act);
       if (race.stuck[0] || race.c.dnf[0]) break;
     }
-    return this.endStep(finished, race.stuck[0] === 1 || race.c.dnf[0] === 1, 0, c.stuckCost);
+    return this.endStep(finished, race.stuck[0] === 1 || race.c.dnf[0] === 1, c.steerChangeCost * steerChange, c.stuckCost);
   }
   see() { observe(this.race, this.obs); }
   info(prog, impact, failed) {
