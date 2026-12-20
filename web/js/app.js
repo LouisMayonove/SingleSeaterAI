@@ -1065,7 +1065,7 @@ async function boot() {
   ui.board.onclick = e => { const tr = e.target.closest('tr'); if (tr) setCamera(show.cam === 'driver' ? 'driver' : 'follow', +tr.dataset.i); };
   ui.ccBrain.onclick = () => setCamera('driver');
   $('showAll').onclick = () => {
-    const t = document.querySelector('.tower'), c = t.classList.toggle('collapsed');
+    const t = $('showAll').closest('.tower'), c = t.classList.toggle('collapsed');   // its own tower: the Race tab has another
     $('showAll').textContent = c ? 'All' : 'Top 5'; $('showAll').setAttribute('aria-label', c ? 'Show all teams' : 'Show the top 5');
   };
   ui.detailsBtn.onclick = ui.detailsPhone.onclick = () => setDetails(ui.details.hidden);
