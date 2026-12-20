@@ -12,6 +12,7 @@ import {Season} from './rl/season.js';
 import {SeasonRunner} from './session.js';
 import * as start from './screens/start.js';
 import * as working from './screens/working.js';
+import * as preseason from './screens/preseason.js';
 
 const $ = id => document.getElementById(id);
 
@@ -113,6 +114,8 @@ app.continueSaved = async () => {
 
 // ---------------------------------------------------------------- screens
 function emit(ev) {
+  if (ev.type === 'error') app.error = ev.message;
+  if (ev.type === 'step') app.error = null;
   if (ev.type === 'step') { const name = screenFor(); if (name !== app.screenName) return route(); }
   paintBar();
   app.screen?.update?.(ev);
@@ -120,9 +123,10 @@ function emit(ev) {
 function screenFor() {
   const se = app.season;
   if (!se) return 'start';
+  if (se.stage === 'preseason') return 'preseason';
   return 'working';   // preseason, weekend and champion screens come next (docs/redesign.md, build order)
 }
-const SCREENS = {start, working};
+const SCREENS = {start, working, preseason};
 function route() {
   const name = screenFor();
   paintBar();
@@ -139,8 +143,11 @@ function route() {
 function paintBar() {
   const bar = $('bar'), se = app.season;
   bar.hidden = !se;
-  $('work').hidden = !app.running;
-  $('work').textContent = app.running ? 'Running' : '';
+  const w = $('work');
+  w.hidden = !se;
+  w.className = 'work' + (app.error ? ' err' : app.running ? ' on' : '');
+  w.textContent = app.error ? 'Stopped by an error' : app.running ? 'Training' : 'Paused';
+  w.title = app.error ?? '';
   if (!se) return;
   const info = se.info(), done = se.weekends.filter(w => w.session === 'done').length;
   const steps = [{label: 'Pre-season', state: info.stage === 'preseason' ? 'now' : 'done'},

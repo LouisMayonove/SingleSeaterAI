@@ -10,7 +10,8 @@
   --radius: 6px;
 }
 * { box-sizing: border-box; }
-html, body { height: 100%; }
+html, body { min-height: 100%; }
+body { min-height: 100vh; }
 body { margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
 h1, h2, h3, p { margin: 0; }
 a { color: var(--muted); text-decoration: none; }
@@ -29,9 +30,13 @@ button, input { font: inherit; color: inherit; }
 .bar li.done { color: var(--text-2); border-color: var(--line-strong); }
 .bar li.now { color: var(--text); border-color: var(--red); }
 .work { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: var(--s2); }
-.work::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.work::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.work.on::before { background: var(--green); }
+.work.err { color: #ff6a70; } .work.err::before { background: var(--red); }
 
-main { flex: 1; min-height: 0; }
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+main > * { flex: 1; min-height: 0; }
+.start, .working { flex: 0 0 auto; width: 100%; }
 .foot { display: flex; justify-content: space-between; gap: var(--s4); padding: var(--s3) var(--s5); border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 
 /* ---------------------------------------------------------------- buttons */
@@ -76,7 +81,51 @@ dialog.confirm form { display: flex; justify-content: flex-end; gap: var(--s2); 
 .meter i { display: block; height: 100%; width: 0; background: var(--red); transition: width .3s; }
 .w-err { color: #ff6a70; }
 
+/* ---------------------------------------------------------------- status line over a screen */
+.status { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) var(--s5); }
+.st-line { color: var(--text-2); font-size: 14px; }
+.st-line b { color: var(--text); font: 600 16px var(--display); margin-right: 2px; }
+
+/* ---------------------------------------------------------------- live track and timing tower */
+.live { position: relative; height: 100%; min-height: 320px; background: #0f1012; border-radius: var(--radius); overflow: hidden; }
+.live-canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+.live-hint { position: absolute; right: var(--s3); bottom: var(--s2); font-size: 12px; color: var(--muted); pointer-events: none; }
+.tower { position: absolute; left: var(--s3); top: var(--s3); width: 220px; background: rgb(14 14 17 / .88); border: 1px solid var(--line); border-radius: var(--radius); font-size: 13px; }
+.tower-head { display: flex; flex-direction: column; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); }
+.tower-head b { font: 600 15px var(--display); }
+.tower-head span { color: var(--muted); font-size: 12px; }
+.tw-rows { list-style: none; margin: 0; padding: var(--s1) 0; }
+.tw-rows li { display: grid; grid-template-columns: 18px 4px 1fr auto; align-items: center; gap: var(--s2); padding: 3px var(--s3); cursor: pointer; }
+.tw-rows li:hover { background: var(--raised); }
+.tw-rows li.on { background: #26262e; }
+.tw-rows li.out { color: var(--muted); }
+.tw-rows .pos { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.tw-rows i { width: 4px; height: 14px; border-radius: 1px; }
+.tw-rows .v { font-variant-numeric: tabular-nums; color: var(--text-2); }
+
+/* ---------------------------------------------------------------- pre-season */
+.pre { height: 100%; display: flex; flex-direction: column; }
+.pre-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 300px; gap: var(--s4); padding: 0 var(--s5) var(--s4); }
+.pre-track { min-height: 480px; }
+.moments { overflow-y: auto; }
+.mo-list { list-style: none; margin: var(--s2) 0 0; padding: 0; display: flex; flex-direction: column; }
+.mo-list li { display: flex; flex-direction: column; padding: var(--s3) 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
+.mo-list b { font: 600 15px var(--display); color: var(--text); display: flex; align-items: center; gap: var(--s2); }
+.mo-list b[style]::before { content: ""; width: 4px; height: 14px; background: var(--c); border-radius: 1px; }
+.mo-r { font-size: 12px; color: var(--muted); }
+
+@media (max-width: 900px) {
+  .pre-body { grid-template-columns: 1fr; padding: 0 var(--s4) var(--s4); }
+  .pre-track { height: 62vh; }
+}
+
 @media (max-width: 600px) {
+  .status { padding: var(--s3) var(--s4); }
+  .tower { position: static; width: auto; margin-top: var(--s2); }
+  .live { min-height: 0; height: auto; display: flex; flex-direction: column; background: none; }
+  .live-canvas { height: 46vh; background: #0f1012; border-radius: var(--radius); }
+  .pre-track { height: auto; }
+  .live-hint { display: none; }
   .top { flex-wrap: wrap; gap: var(--s2) var(--s4); padding: var(--s3) var(--s4); }
   .bar { order: 3; flex-basis: 100%; }
   .start { padding: var(--s5) var(--s4); }
