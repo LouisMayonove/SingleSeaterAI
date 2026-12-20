@@ -8,7 +8,8 @@ const rj = f => JSON.parse(fs.readFileSync(path.join(ROOT, 'web/tracks', f), 'ut
 T.setCircuits(T.withTum(rj('circuits.json'), rj('tum-widths.json')));
 const TY = {f32: Float32Array, f64: Float64Array, i32: Int32Array};
 const rev = (k, v) => { if (v && typeof v === 'object') for (const [t, C] of Object.entries(TY)) if ('__' + t in v) { const b = Buffer.from(v['__' + t], 'base64'); return new C(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); } return v; };
-const s = JSON.parse(zlib.gunzipSync(fs.readFileSync(process.argv[3] || process.env.HOME + '/Downloads/singleseater-s1-round5769.json.gz')).toString(), rev);
+const file = (process.argv[3] || process.env.HOME + '/Downloads/singleseater-s1-round5769.json.gz'), raw = fs.readFileSync(file);
+const s = JSON.parse((file.endsWith('.gz') ? zlib.gunzipSync(raw) : raw).toString(), rev);
 const tt = TeamTrainer.fromState(s.pre ?? s), key = process.argv[2], tr = T.getTrack(key), rng = new Rng(7);
 const run = (t, g) => { const e = evaluate(t.ppo, tr, g, {laps: 2, timeCap: 300, stuckTimeout: 6, repeat: 2, damage: 0}); return e.laps.length >= 2 ? e.laps[1] : null; };
 const rnd = Array.from({length: 5}, () => Array.from({length: SETUP.length}, () => rng.random()));

@@ -826,3 +826,25 @@ So setup moves lap time by a few seconds, about a third of the gap between drive
 trade-off between tracks: maximum downforce and minimum camber win even at Monza. Evolution now would
 only push every team to the same corner of the setup space. First give the physics its trade-offs (wing
 drag against downforce, so Monza wants less wing; a cost for low camber), then repeat this check.
+
+### Physics trade-offs, and the check again (20 December 2026)
+
+Changes (config.js, physics.js): rear wing drag `cdaRear` 0.35 → 0.9 (on an ideal lap, from the speed
+limit, power and drag: low wing now wins at Monza and Spa, full wing at Monaco and Zandvoort; before, full
+wing won everywhere but Monza); suspension balance now takes front grip in exchange (front x1.08 at 0 to
+x0.92 at 1, unchanged at 0.5); camber grip with diminishing returns, `camberGrip` 0.04 x (2c - c²) (+3% at
+0.5, +4% at 1), extra heat 30% → 15% (`camberHeat`).
+
+The 5,769-round run's drivers, after 30 rounds on the new car (2 seeds, 20 drivers; solo 2-lap runs 66%, as
+before the change), fastest setting per value (number of drivers fastest at 0 / 0.25 / 0.5 / 0.75 / 1):
+
+| Value | gen:1008 | Monaco | Monza | Spa |
+|---|---|---|---|---|
+| rear wing | 0 5 5 4 4 | 0 3 1 3 5 | 1 2 10 2 5 | 1 1 6 4 5 |
+| camber | 13 4 0 0 1 | 6 5 0 1 0 | 3 3 7 5 2 | 2 6 3 6 1 |
+| suspension balance | 0 1 4 9 4 | 0 0 2 1 9 | 0 3 9 6 1 | 2 3 3 8 1 |
+| front wing | 7 5 4 2 0 | 8 1 3 0 0 | 4 3 5 2 6 | 2 2 4 5 5 |
+
+No value has one best setting on every track any more, so the check passes. Low rear wing still costs
+completed laps (Monza: 2 of 20 at 0, 20 of 20 at 1): drivers trained with a heavy-downforce car cannot yet
+handle a light one; a run from scratch on the new car will show whether they learn to.

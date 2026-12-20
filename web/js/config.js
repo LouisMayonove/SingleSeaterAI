@@ -21,13 +21,17 @@ export const CAR = Object.freeze({
   // Aero. Front and rear wing angles are per-car setup genes (0..1).
   clfBase: 1.4, clfRange: 1.0,     // front ClA 1.4 .. 2.4
   clrBase: 2.0, clrRange: 1.0,     // rear ClA 2.0 .. 3.0
-  cdaBase: 0.95, cdaFront: 0.15, cdaRear: 0.35,   // CdA 0.95 .. 1.45
+  // rear wing drag: 0.9 (was 0.35) so that downforce is not free: on an ideal lap low wing wins at Monza and
+  // Spa, full wing at Monaco and Zandvoort (setup check of 20 December, docs/status.md)
+  cdaBase: 0.95, cdaFront: 0.15, cdaRear: 0.9,    // CdA 0.95 .. 2.0
   mu: 1.75,               // peak tyre friction coefficient
   rollingResist: 0.012,
   mfB: 14.0,              // magic formula stiffness, front
   mfBRear: 17.0,          // stiffer, wider rear tyres
   mfC: 1.45,
-  rearGripRange: 0.16,    // suspension-balance gene: rear grip x1.00 .. x1.16
+  rearGripRange: 0.16,    // suspension-balance gene: rear grip x1.00 .. x1.16, front grip x1.08 .. x0.92 (a trade, not a free gain)
+  camberGrip: 0.04,       // camber gene c: grip x(1 + camberGrip (2c - c^2)): +3% at 0.5, +4% at 1 (less and less per step)
+  camberHeat: 0.15,       // and tyres heat x(1 + camberHeat c)
 });
 
 export const COMPOUNDS = [

@@ -8,6 +8,7 @@
 // An arm: {"env": {...}, "ppo": {...}, "preseason": {...}} merged into the run's settings, and "unseen":
 // "rivals" to make the rival, dirty-air and slipstream inputs unseen again (a run first entering phase 3),
 // "obs": {"raceProgress": false} for brain.js's OBS_OPTS, "oldNorm": true to use the input scaling as it was before 7d21492 (one count for every input).
+// "save": true writes each arm's trained run to experiments/checkpoints/quick-<name>-<arm>-s<seed>.json.
 // Results: experiments/logs/quick-<name>.json and a table on stdout.
 
 import fs from 'node:fs';
@@ -54,6 +55,10 @@ if (process.argv[3] === '--arm') {
     const rec = tt.complete(res, 0), rows = rec.teams;
     const m = f => rows.reduce((a, x) => a + f(x), 0) / rows.length;
     train.push({out: m(x => x.race?.out ?? 0), stops: m(x => x.epStuck), kl: m(x => x.kl)});
+  }
+  if (args.save) {   // the trained run, in the app's file format (typed arrays as base64), for setup-check.mjs
+    const rep = (k, v) => { for (const [t, C] of Object.entries(TY)) if (v instanceof C) return {['__' + t]: Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString('base64')}; return v; };
+    fs.writeFileSync(path.join(ROOT, 'experiments', 'checkpoints', `quick-${args.name}-${armName}-s${seed}.json`), JSON.stringify(tt.state(), rep));
   }
   const solo = [], race = [];
   for (const key of args.tracks) {

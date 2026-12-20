@@ -25,7 +25,7 @@ const WHEEL_KEYS = ['surfFL', 'surfFR', 'surfRL', 'surfRR'];
 const E_CAR = 0.25, E_WALL = 0.15, MU_CONTACT = 0.35;
 
 const F64 = ['hw', 'x', 'y', 'yaw', 'vx', 'vy', 'r', 'delta', 'steer', 'pedal', 'axf',
-  'frontWing', 'rearWing', 'brakeBias', 'rearGrip', 'camber',
+  'frontWing', 'rearWing', 'brakeBias', 'frontGrip', 'rearGrip', 'camber',
   'wearF', 'wearR', 'tempF', 'tempR', 'slideF', 'slideR', 'fuel',
   'dmgWing', 'dmgFloor', 'dmgSusp', 'dmgChassis', 'punctF', 'punctR', 'steerPull',
   'ghost', 'wake', 'slip', 's', 'd', 'wallL', 'wallR',
@@ -54,6 +54,7 @@ export class Cars {
     this.rearWing[i] = genes[IDX.rear_wing];
     this.brakeBias[i] = decode(SETUP[IDX.brake_bias], genes[IDX.brake_bias]);
     this.rearGrip[i] = 1 + CAR.rearGripRange * genes[IDX.mech_balance];
+    this.frontGrip[i] = 1 - CAR.rearGripRange * (genes[IDX.mech_balance] - 0.5);   // same as before at 0.5
     this.camber[i] = genes[IDX.camber];
   }
   speed(i) { return Math.hypot(this.vx[i], this.vy[i]); }
@@ -108,7 +109,7 @@ export function gripFactor(c, i, axle) {
   const wearF = wearGrip(wear);
   const tempF = tempGrip(temp, cmp);
   const punct = 1 - 0.6 * (axle ? c.punctR[i] : c.punctF[i]);
-  return cmp.grip * wearF * tempF * punct * (1 - 0.3 * c.dmgSusp[i]) * (1 + 0.03 * c.camber[i]);
+  return cmp.grip * wearF * tempF * punct * (1 - 0.3 * c.dmgSusp[i]) * (1 + CAR.camberGrip * c.camber[i] * (2 - c.camber[i]));
 }
 
 // ---------------------------------------------------------------- dynamics
@@ -147,7 +148,7 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
       if (off) { offDrag += S.drag / 4; offWheels++; }
     }
     c.offtrack[i] = offWheels === 4 ? 1 : 0;
-    const capF = sp.mu * gripFactor(c, i, 0) * gripF * fzF;
+    const capF = sp.mu * gripFactor(c, i, 0) * gripF * fzF * c.frontGrip[i];
     const capR = sp.mu * gripFactor(c, i, 1) * gripR * fzR * c.rearGrip[i];
 
     // steering actuator
@@ -216,7 +217,7 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     const wm = tyreWear * WEAR_K * COMPOUNDS[c.compound[i]].wearRate * (1 + 0.5 * c.camber[i]) * dt;
     c.wearF[i] = Math.min(c.wearF[i] + wm * pF, 1);
     c.wearR[i] = Math.min(c.wearR[i] + wm * pR, 1);
-    const hm = HEAT_K * (1 + WAKE_HEAT * c.wake[i]) * (1 + 0.3 * c.camber[i]), cool = COOL_K * (1 + v / 40);
+    const hm = HEAT_K * (1 + WAKE_HEAT * c.wake[i]) * (1 + CAR.camberHeat * c.camber[i]), cool = COOL_K * (1 + v / 40);
     c.tempF[i] += (hm * pF - cool * (c.tempF[i] - T_AMBIENT)) * dt;
     c.tempR[i] += (hm * pR - cool * (c.tempR[i] - T_AMBIENT)) * dt;
     if (fuelBurn > 0) c.fuel[i] = Math.max(c.fuel[i] - fuelBurn * throttle * dt, 0);
