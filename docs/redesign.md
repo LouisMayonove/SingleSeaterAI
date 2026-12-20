@@ -1,0 +1,81 @@
+# Redesign: a season you watch
+
+Agreed 21 December 2026, built on branch `redesign`. It replaces the plan in `docs/ux.md`: the app grew
+from a lab, and its tabs, dialogs, Expert mode and menus sent the visitor back and forth. The new app
+has one path through it, in the order the engine already runs (`rl/season.js`).
+
+## The product
+
+```
+ 1 START ──► 2 PRE-SEASON ──► 3 WEEKEND × N ──► 4 CHAMPION
+```
+
+The season runs by itself once started: training and weekends go on unattended, and the screen always
+shows the latest thing worth watching (the newest race not yet seen, otherwise live training). The
+visitor can leave and come back; the season is saved after every step.
+
+**Season bar** (top, always): Pre-season · Monza · Spa · … · Champion, the current one marked. It shows
+where the season is. Its only action is replaying a past race; it is not a set of tabs.
+
+### 1. Start
+* Title, one sentence ("Ten AI teams start knowing nothing and teach themselves to race"), one choice
+  of length and one button:
+  * **Short season**: 3 circuits; **Full season**: all 10. Each shows its estimated time on this
+    computer.
+* A returning visitor sees their season as one card (stage, leader, time left) with **Continue**, and
+  **New season** under it (confirm: the old season is replaced).
+
+### 2. Pre-season: learning to drive
+* The track takes the screen: every team's latest timed run, the timing tower on it.
+* One line of progress: "Round 640 · 4 of 10 teams lap · first race in ~14 min".
+* Milestones (first corner, a team's first lap, every team lapping, track records) in a short list
+  beside the track, each with Watch.
+* Clicking a car or a tower row opens the **team card**; closing it returns to the track.
+* Ends on its own at the planned round; the first weekend starts.
+
+### 3. Weekend (one per circuit)
+In order, each a state of the same screen, moving on by itself:
+1. **Circuit intro**: map, length, corners, what makes it hard (the content of the old Tracks page).
+2. **Practice**: shown like the pre-season, on this circuit.
+3. **Qualifying**: the grid, with each team's best lap.
+4. **Race 1, Race 2**: the race as a broadcast (timing tower, play, pause, seek, speed).
+5. **Results**: points, the standings and how they moved.
+
+When the visitor catches up with the computation, they watch live practice until the next race is ready.
+
+### 4. Champion
+Final standings, the champion's team card, the season's highlights (each replayable), **New season**.
+
+### Team card (the one overlay)
+A team's name and colour, its personality (traits discovered from its network, `tabs/probe.js`), its
+brain at work (the network firing for the car on track, `netview.js`), its results so far, and the
+driver's view as a button inside it. Close returns to where the visitor was.
+
+## What is not in the product
+
+Expert mode, training settings, threads, Details, charts, timeline, diagnostics, the Runs menu and
+several saved runs, export and import, Plan the season, Stop before, Check now, the phase stepper,
+the Physics page, and Teams and Tracks as separate tabs (they live in the team card and circuit intro).
+
+All of it stays in **`lab.html`**: today's app, kept as it is for experiments, linked only from a small
+footer link. The product (`index.html`) never needs it.
+
+## How it is built
+
+* A new page shell: `web/index.html`, `web/css/app.css` rewritten, one module per screen under
+  `web/js/screens/` (start, preseason, weekend, champion, teamcard) and a small controller that picks
+  the screen from the season's stage.
+* Reused as they are: the engine (`rl/`, `session.js`, workers), `render.js` (track, cars, effects),
+  `tabs/tape.js` (replay), `tabs/netview.js`, `tabs/carview.js`, `tabs/probe.js`.
+* Today's `index.html`, `app.js` and `tabs/` move behind `lab.html` unchanged.
+* Rules from `docs/ui.md` still hold: no trademarks, no dependencies, works at 390 px.
+
+## Build order
+
+1. Move today's app to `lab.html`; empty shell for the new `index.html` with the season bar.
+2. Controller and Start screen (length choice, Continue, New season).
+3. Pre-season screen (track, tower, progress line, milestones).
+4. Weekend screen (intro, practice, qualifying, races, results) and auto-advance.
+5. Champion screen.
+6. Team card.
+7. Polish at 390 px and desktop; update `docs/ui.md`, `docs/files.md`, `README.md`; merge to `main`.
