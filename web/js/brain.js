@@ -59,14 +59,19 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
     obs[k++] = c.surfFL[i] / 3; obs[k++] = c.surfFR[i] / 3; obs[k++] = c.surfRL[i] / 3; obs[k++] = c.surfRR[i] / 3;
     const he = wrap(c.yaw[i] - tr.heading[c.seg[i]]);
     obs[k++] = Math.sin(he); obs[k++] = Math.cos(he);
+    // (tr.pointAt(s + d) without building an object: the segment by walking ahead, then the same sums)
+    let js = c.seg[i];
     for (const d of PREVIEW) {
-      const p = tr.pointAt(c.s[i] + d), dx = p.x - c.x[i], dy = p.y - c.y[i];
+      let sd = (c.s[i] + d) % tr.length; if (sd < 0) sd += tr.length;
+      js = tr.segAt(sd, js);
+      const t = sd - tr.cum[js], dx = tr.px[js] + tr.tx[js] * t + tr.nx[js] * 0 - c.x[i], dy = tr.py[js] + tr.ty[js] * t + tr.ny[js] * 0 - c.y[i];
       obs[k++] = (dx * cy + dy * sy) / d; obs[k++] = (-dx * sy + dy * cy) / d;
     }
     // each side ahead, from the centreline: track edge, wall, run-off surface (0 tarmac, 0.5 grass, 1 gravel).
     // Today's tracks are symmetric, so the left and right edges are equal; walls and run-off differ.
+    js = c.seg[i];
     for (const d of SIDE_PREVIEW) {
-      const j = tr.pointAt(c.s[i] + d).i;
+      const j = js = tr.segAt(c.s[i] + d, js);
       obs[k++] = tr.hw[j] / 10; obs[k++] = tr.hw[j] / 10;
       obs[k++] = tr.wallL[j] / 20; obs[k++] = tr.wallR[j] / 20;
       obs[k++] = tr.surfL[j] / 2; obs[k++] = tr.surfR[j] / 2;

@@ -848,3 +848,18 @@ before the change), fastest setting per value (number of drivers fastest at 0 / 
 No value has one best setting on every track any more, so the check passes. Low rear wing still costs
 completed laps (Monza: 2 of 20 at 0, 20 of 20 at 1): drivers trained with a heavy-downforce car cannot yet
 handle a light one; a run from scratch on the new car will show whether they learn to.
+
+## Training speed (20 December 2026, `performance` branch)
+
+Measured with `experiments/bench.mjs` (3 teams of the 5,769-round run, one core). Where a round's time goes:
+warm-up 28%, driving 37%, learning 25%, timed run 4%. Within driving, most of the time is the physics (12 steps
+of 1/120 s per decision), the track lookups for walls and the inputs, then the networks.
+
+| Change | Speed | Results |
+|---|---|---|
+| Practice cars' decisions in one batched network pass (`PPO.actMany`); aero sums and wheel surfaces without arrays in `integrate`; preview points ahead found by walking from the car's segment (`Track.segAt`) | about 5% faster | identical (same fingerprint) |
+| Timed run every few rounds instead of every round | at most 4% | not done: too little for what the screens would lose |
+| Physics at 60 Hz instead of 120 Hz | simulation 1.8x faster | not done: drivers trained at 120 Hz lap 3-4 s slower at 60 Hz (Monza 96.5 to 100.7 s median), so the car changes; only with a fresh run, after checking the physics at 60 Hz |
+| Warm start `'short'` (only up to the age where the round's decisions fit in the episode; about 7 s of warm-up per car instead of 20) | rounds about 17% faster | A/B, 15 rounds, 3 seeds (`quick-perf-warm`): solo laps 0.68 to 0.66, race finishes 0.20 to 0.18, contact 46 to 66. Kept as an option, off by default |
+
+The 32-bit network weights were not tried: JavaScript computes in 64-bit anyway, and results would change.

@@ -257,6 +257,29 @@ export class PPO {
     }
     return {a, mu, logp, v, mask};
   }
+  // act() for the n observations in rows i0 .. i0 + n - 1 of raw (each obsSize wide), the networks run as one
+  // batch: the same numbers as n calls of act() in turn (the same sums in the same order, the same noise draws in
+  // the same order), without their allocations. Writes per row the normalised observation to X, the sampled
+  // action (unclipped) to A, and the log probability, value and reverse mask to LOGP, V and MASK.
+  actMany(raw, X, i0, n, A, LOGP, V, MASK) {
+    const S = this.obsSize, M = this.actSize;
+    if (this._rowsN !== n) { this._xb = new Float64Array(n * S); this._rows = Int32Array.from({length: n}, (_, r) => r); this._rowsN = n; }
+    const xb = this._xb;
+    for (let r = 0; r < n; r++) this.norm.apply(raw, xb, (i0 + r) * S, r * S);
+    X.set(xb, i0 * S);
+    const MU = this.pi.forwardBatch(xb, this._rows, S), VV = this.vf.forwardBatch(xb, this._rows, S);
+    for (let r = 0; r < n; r++) {
+      const i = i0 + r, mask = this.revMasked(raw, i * S);
+      let logp = 0;
+      for (let j = 0; j < M; j++) {
+        const std = Math.exp(this.logStd[j]), e = this.rng.normal(0, 1);
+        A[i * M + j] = MU[r * M + j] + std * e;
+        if (j === 2 && mask) continue;
+        logp += -0.5 * e * e - this.logStd[j] - 0.5 * LOG2PI;
+      }
+      LOGP[i] = logp; V[i] = VV[r]; MASK[i] = mask ? 1 : 0;
+    }
+  }
   // retNorm: updates the running variance of the discounted return with this round's rewards R (rows t * Ne + e)
   // and returns its sd, by which the rewards are divided.
   returnScale(R, DONE, steps, Ne) {

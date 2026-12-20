@@ -410,6 +410,15 @@ export class Track {
     return o;
   }
 
+  // The segment pointAt(s) lands on, found by walking forward from segment `from` (when s lies ahead of it, as
+  // for points ahead of a car) instead of searching the whole lap: the same segment, much cheaper.
+  segAt(s, from = 0) {
+    s %= this.length; if (s < 0) s += this.length;
+    const cum = this.cum, n = this.n;
+    let i = from >= 0 && from < n && cum[from] <= s ? from : 0;
+    while (i + 1 < n && cum[i + 1] <= s) i++;
+    return i;
+  }
   // Position and heading at distance s along the lap, lateral offset d.
   pointAt(s, d = 0) {
     s %= this.length; if (s < 0) s += this.length;
