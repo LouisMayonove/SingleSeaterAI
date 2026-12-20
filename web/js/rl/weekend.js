@@ -10,7 +10,7 @@
 // strategy yet.
 
 import {Race} from '../race.js';
-import {drivingRace} from '../config.js';
+import {drivingRace, PHYSICS_HZ} from '../config.js';
 import {driverFrom} from './pack.js';
 import {DrivenRace} from './rollout.js';
 
@@ -38,8 +38,10 @@ const PASS_COOLDOWN = 15;            // s before the same two cars can be in the
 const TRACE_HZ = 1;                  // samples a second of each car's distance (timing without a replay)
 const BIN = 10;                      // m: timing points along the race distance (intervals between cars)
 
-export function seasonRaceConfig(laps) {
-  return drivingRace({mode: 'laps', nLaps: laps, timeLimit: 0, stewards: true, damageScale: 1, stuckTimeout: 6});
+// hz: the physics rate the race is run at (a weekend keeps the rate it started with, so its races replay
+// exactly; weekends saved before the rate was recorded ran at 120).
+export function seasonRaceConfig(laps, hz = PHYSICS_HZ) {
+  return drivingRace({mode: 'laps', nLaps: laps, timeLimit: 0, stewards: true, damageScale: 1, stuckTimeout: 6, dt: 1 / hz, controlEvery: hz / 20});
 }
 
 // One race between teams' drivers, step by step. Car i starts from grid slot i (spec.grid[i] is its team).
@@ -48,7 +50,7 @@ export class RaceRunner {
     const n = spec.grid.length;
     this.spec = spec; this.teams = spec.grid.slice();
     const ds = spec.grid.map(t => spec.drivers[t]);
-    this.race = new Race(track, n, n, seasonRaceConfig(spec.laps), {genes: ds.map(d => Float32Array.from(d.genes)), seed: spec.seed,
+    this.race = new Race(track, n, n, seasonRaceConfig(spec.laps, spec.hz), {genes: ds.map(d => Float32Array.from(d.genes)), seed: spec.seed,
       grid: Array.from({length: n}, (_, i) => i), names: spec.grid.map(String), timing: true});
     this.drive = new DrivenRace(this.race, ds.map(driverFrom), REPEAT);
     this.pos = new Int32Array(n); this.order().forEach((car, k) => { this.pos[car] = k + 1; });

@@ -41,6 +41,10 @@ export const COMPOUNDS = [
 ];
 export const MEDIUM = 1;
 
+// Physics steps a second. 60 since 20 December 2026 (was 120): laps within 0.1% of a 240 Hz reference, a sudden
+// steer overshoots 9% more (docs/physics.md). Must be a multiple of the drivers' 20 decisions a second.
+export const PHYSICS_HZ = 60;
+
 export function raceConfig(overrides = {}) {
   return {
     mode: 'laps',          // 'laps': finish nLaps fastest; 'time': go furthest in timeLimit
@@ -54,8 +58,8 @@ export function raceConfig(overrides = {}) {
     pitstops: true,
     pitLoss: 20,           // s lost for a stop
     stewards: true,
-    dt: 1 / 120,           // physics step
-    controlEvery: 6,       // drivers act every N physics steps (20 Hz)
+    dt: 1 / PHYSICS_HZ,    // physics step
+    controlEvery: PHYSICS_HZ / 20,   // drivers act every N physics steps (20 Hz)
     stuckTimeout: 6,
     ...overrides,
   };

@@ -14,6 +14,7 @@ import {TeamTrainer, timeEstimate, RACE_ROUND_COST} from './teams.js';
 import {driverState} from './pack.js';
 import {WEEKEND_DEFAULTS, gridFrom, reverseGrid} from './weekend.js';
 import {Rng} from '../rng.js';
+import {PHYSICS_HZ} from '../config.js';
 import {WEEKEND_PARAMS, changeParams} from './params.js';
 
 export const SESSIONS = ['practice', 'qualifying', 'race1', 'race2'];
@@ -211,7 +212,7 @@ export class Season {
   startWeekend() {
     const k = this.weekends.length, track = this.cfg.calendar[k];
     const {calendar, ...cfg} = this.cfg;
-    this.weekends.push({index: k, track, cfg, session: 'practice', drivers: null, practice: null, quali: null, race1: null, race2: null});
+    this.weekends.push({index: k, track, cfg, hz: PHYSICS_HZ, session: 'practice', drivers: null, practice: null, quali: null, race1: null, race2: null});
     // practice: a copy of the base trainer on this circuit alone, its practice cars among the other teams'
     // drivers (WEEKEND_DEFAULTS: by default all of them, spread around the lap)
     const st = this.pre.state();
@@ -233,7 +234,7 @@ export class Season {
   // A race's full spec (to run it or replay it): weekend k, 'race1' or 'race2'
   raceSpec(k, which) {
     const w = this.weekends[k], r = w[which];
-    return {track: w.track, laps: w.cfg.raceLaps, seed: r.seed, grid: r.grid, drivers: w.drivers};
+    return {track: w.track, laps: w.cfg.raceLaps, seed: r.seed, grid: r.grid, drivers: w.drivers, hz: w.hz ?? 120};   // physics rate: weekends saved before it was kept ran at 120 Hz
   }
 
   // ------------------------------------------------------------------ results

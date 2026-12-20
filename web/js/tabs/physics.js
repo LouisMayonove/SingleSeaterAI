@@ -7,7 +7,7 @@
 //
 // The tyre-temperature, wear, dirty-air and damage curves call the formulas and constants the
 // simulation itself uses (physics.js), so they cannot drift from it.
-import {G, RHO, CAR, COMPOUNDS} from '../config.js';
+import {G, RHO, CAR, COMPOUNDS, PHYSICS_HZ} from '../config.js';
 import {WEAR_K, HEAT_K, COOL_K, T_AMBIENT, T_BLANKET, wearGrip, tempGrip, wakeOf, damageFromHit, WAKE_DOWNFORCE, WAKE_DRAG, WAKE_HEAT} from '../physics.js';
 import {team} from '../config.js';
 import {LineChart} from '../chart.js';
@@ -204,7 +204,7 @@ export function init(root, ctx) {
     ['Most steering at the wheels', `${(sp.maxSteer * 180 / Math.PI).toFixed(0)}° at ${(sp.steerRate * 180 / Math.PI).toFixed(0)}°/s`],
     ['Most braking force', `${sp.maxBrakeForce / 1000} kN (rear brake-by-wire, no ABS on the fronts)`],
     ['Tyre wear / heating', `${WEAR_K} per J of sliding / ${HEAT_K} °C per J, cooling ${COOL_K}/s, ambient ${T_AMBIENT} °C`],
-    ['Simulation step', '1/120 s; drivers decide 10 times a second (every 0.1 s)'],
+    ['Simulation step', `1/${PHYSICS_HZ} s; drivers decide 10 times a second (every 0.1 s)`],
   ];
   $('.spec').innerHTML = `<tbody>${rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody>`;
   for (const b of root.querySelectorAll('.phys-jump button')) b.onclick = () => document.getElementById(b.dataset.to)?.scrollIntoView({behavior: 'smooth', block: 'start'});

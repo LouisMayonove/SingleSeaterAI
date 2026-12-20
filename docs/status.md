@@ -913,3 +913,27 @@ of 1/120 s per decision), the track lookups for walls and the inputs, then the n
 | Warm start `'short'` (only up to the age where the round's decisions fit in the episode; about 7 s of warm-up per car instead of 20) | rounds about 17% faster | A/B, 15 rounds, 3 seeds (`quick-perf-warm`): solo laps 0.68 to 0.66, race finishes 0.20 to 0.18, contact 46 to 66. Kept as an option, off by default |
 
 The 32-bit network weights were not tried: JavaScript computes in 64-bit anyway, and results would change.
+
+## Physics at 60 Hz (20 December 2026, `physics-60hz` branch)
+
+`PHYSICS_HZ` in `config.js`: physics steps of 1/60 s instead of 1/120 s; drivers still decide 20 times a second
+(10 with `repeat` 2), now every 3 steps instead of 6. Checked against a 240 Hz reference:
+
+| | 240 Hz | 120 Hz | 60 Hz |
+|---|---|---|---|
+| Test driver lap, Monza / Monaco / Spa / Silverstone / `gen:1008` (s) | 103.87 / 101.61 / 134.87 / 121.41 / 107.21 | within 0.05 | within 0.13 |
+| 0-200 km/h, braking 300-80 km/h, steady turn | 4.79 s, 90.0 m | same | 4.80 s, 90.2 m, same |
+| Sudden steer at 250 km/h, peak yaw rate | 0.492 | +2% | +9% |
+| Full lock at 5 m/s, yaw rate after 2 s | 0.760 | 0.760 | +12% |
+
+60 Hz is about the lowest this tyre model allows: the tyres' sideways force settles within about 0.0026 x speed
+(m/s) seconds, and a step longer than twice that oscillates. At 40 Hz that reaches 4.8 m/s, the edge of the
+low-speed blend (full lock at 5 m/s: -26%), and drivers trained at 120 Hz lost 20+ s a lap at Monza.
+
+* **Speed:** training rounds about 1.23x faster (bench.mjs, 3 teams x 3 rounds: 15.9 s to 12.9 s; driving and
+  warm-up 1.4x, learning unchanged); a 10-car season race 1.26x.
+* **Drivers trained at 120 Hz** lap 3-4 s slower at 60 Hz (they steer in sharp corrections tuned to the 120 Hz
+  car): start a fresh run, or expect a dip while an old run adapts. Track records of an old run were set at 120 Hz.
+* **Saved seasons:** each weekend keeps its physics rate (`hz`); weekends saved before have none and replay at
+  120 Hz, exactly as they ran (checked: same race result as the old code).
+* Not yet tested: a long run from scratch at 60 Hz.

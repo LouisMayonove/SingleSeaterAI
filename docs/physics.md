@@ -13,7 +13,7 @@ in about a minute.
 
 | Setting | Default | Where |
 |---|---|---|
-| Physics step | 1/120 s | `raceConfig().dt` |
+| Physics step | 1/60 s (1/120 s before 20 December 2026) | `raceConfig().dt`, `PHYSICS_HZ` |
 | Driver decisions | every 6 physics steps (20 Hz) | `raceConfig().controlEvery` |
 
 ## Vehicle model
