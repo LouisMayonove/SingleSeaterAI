@@ -1,5 +1,5 @@
 // The driver's network as neurons and links, to explore by hand (the Live tab's brain panel, docs/ux.md).
-// Inputs on the left in their groups (the driver's view colours), the two hidden layers, the three outputs.
+// Inputs on the left in their groups (the driver's view colours), the two hidden layers, the two outputs.
 // At rest every neuron shows its strongest pull right now. Hovering a neuron lights up what feeds it, with
 // the strongest pulls named in a tip; an input says what it measures. A click keeps a neuron selected.
 import {OBS_LABELS} from '../brain.js';
@@ -8,7 +8,7 @@ import {diverging} from './colors.js';
 import {esc} from '../util.js';
 
 const FONT = '"Bahnschrift", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
-const OUT_SAY = ['−1 steers right, +1 left', '−1 brakes, +1 full throttle', 'above 0 asks for reverse gear'];
+const OUT_SAY = ['−1 steers right, +1 left', '−1 brakes, +1 full throttle; braking 1 s at a standstill selects reverse'];
 const SHOW = 10;                     // incoming links drawn for the selected neuron; the tip names the first 5
 
 export class NetView {

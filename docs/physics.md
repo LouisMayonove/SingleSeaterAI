@@ -13,7 +13,7 @@ in about a minute.
 
 | Setting | Default | Where |
 |---|---|---|
-| Physics step | 1/120 s | `raceConfig().dt` |
+| Physics step | 1/60 s (1/120 s before 20 December 2026) | `raceConfig().dt`, `PHYSICS_HZ` |
 | Driver decisions | every 6 physics steps (20 Hz) | `raceConfig().controlEvery` |
 
 ## Vehicle model
@@ -27,12 +27,12 @@ A **dynamic bicycle model**: one front and one rear axle, with state
 | `r` | yaw rate |
 | `delta` | front wheel steering angle (rate-limited actuator: up to 0.42 rad, 24°, at 126°/s) |
 
-Controls are three numbers in [-1, 1]: **steering**, **pedal** (positive = throttle,
-negative = brake) and a **reverse request**. Reverse is its own gear, not part of the brake: it
-engages only when the request has been held above 0.5 for a full second at a standstill (below
-0.5 m/s), and goes back to forward gear when the request is released at a standstill. In reverse
-the throttle drives backwards; the brake always works against the motion. A driver that brakes
-hard to a standstill therefore just stops.
+Controls are two numbers in [-1, 1]: **steering** and **pedal** (positive = throttle, negative =
+brake). Reverse comes from the pedal: braking (below −0.5) held for a full second at a standstill
+(below 0.5 m/s) selects reverse, where the pedal is mirrored (braking drives backwards, the throttle
+brakes), and throttle at a standstill selects forward again. Until December 2026 reverse had its own
+output, a request held for 1 s at a standstill; it drifted while moving, where it had no effect to
+learn from, and left cars braking in reverse for good in races (docs/status.md).
 
 Full steering lock is 0.42 rad (24°) at the wheels, so the tightest turning circle is about 8 m
 (3.6 m wheelbase). It used to be 0.30 rad (11.6 m), which made Monaco's 7.7 m hairpin impossible

@@ -75,7 +75,7 @@ function situationsOn(tr) {
   return hit;
 }
 
-// A team's decision on an observation: [steer (-1 right .. 1 left), pedal (-1 brake .. 1 throttle), reverse].
+// A team's decision on an observation: [steer (-1 right .. 1 left), pedal (-1 brake .. 1 throttle)].
 const _o = new Float32Array(OBS_SIZE), _a = new Float32Array(N_ACT);
 export function decide(ppo, genes, obs) {
   _o.set(obs);

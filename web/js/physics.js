@@ -21,16 +21,15 @@ export const T_BLANKET = 85.0;
 const CIRCLE_OFFS = [1.8, 0.0, -1.8];   // collision shape: 3 circles along the body
 const CIRCLE_R = 1.0, HALF_LEN = 2.8, HALF_WID = 1.0;
 const HALF_TRACK = 0.85;                  // wheel centre from the car's centreline (m)
-const WHEEL_KEYS = ['surfFL', 'surfFR', 'surfRL', 'surfRR'];
 const E_CAR = 0.25, E_WALL = 0.15, MU_CONTACT = 0.35;
 
 const F64 = ['hw', 'x', 'y', 'yaw', 'vx', 'vy', 'r', 'delta', 'steer', 'pedal', 'axf',
-  'frontWing', 'rearWing', 'brakeBias', 'rearGrip', 'camber',
+  'frontWing', 'rearWing', 'brakeBias', 'frontGrip', 'rearGrip', 'camber',
   'wearF', 'wearR', 'tempF', 'tempR', 'slideF', 'slideR', 'fuel',
   'dmgWing', 'dmgFloor', 'dmgSusp', 'dmgChassis', 'punctF', 'punctR', 'steerPull',
   'ghost', 'wake', 'slip', 's', 'd', 'wallL', 'wallR',
   'wallImpact',
-  'revReq', 'revHold',
+  'revHold',
   'spinR', 'lockF'];   // for drawing only: rear wheelspin and front lock-up, 0..1 (see integrate)   // reverse-gear request (driver's third output) and how long it has been held at a standstill      // total wall impact speed above 2.5 m/s (m/s), for the time-trial score
 const U8 = ['active', 'dnf', 'offtrack', 'compound',
   'surfFL', 'surfFR', 'surfRL', 'surfRR',   // surface under each wheel: 0 track or kerb, 1 + run-off surface
@@ -54,6 +53,7 @@ export class Cars {
     this.rearWing[i] = genes[IDX.rear_wing];
     this.brakeBias[i] = decode(SETUP[IDX.brake_bias], genes[IDX.brake_bias]);
     this.rearGrip[i] = 1 + CAR.rearGripRange * genes[IDX.mech_balance];
+    this.frontGrip[i] = 1 - CAR.rearGripRange * (genes[IDX.mech_balance] - 0.5);   // same as before at 0.5
     this.camber[i] = genes[IDX.camber];
   }
   speed(i) { return Math.hypot(this.vx[i], this.vy[i]); }
@@ -108,12 +108,12 @@ export function gripFactor(c, i, axle) {
   const wearF = wearGrip(wear);
   const tempF = tempGrip(temp, cmp);
   const punct = 1 - 0.6 * (axle ? c.punctR[i] : c.punctF[i]);
-  return cmp.grip * wearF * tempF * punct * (1 - 0.3 * c.dmgSusp[i]) * (1 + 0.03 * c.camber[i]);
+  return cmp.grip * wearF * tempF * punct * (1 - 0.3 * c.dmgSusp[i]) * (1 + CAR.camberGrip * c.camber[i] * (2 - c.camber[i]));
 }
 
 // ---------------------------------------------------------------- dynamics
 export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
-  const sp = CAR, L = sp.wheelbase;
+  const sp = CAR, L = sp.wheelbase, wheelArr = c.wheelArr ??= [c.surfFL, c.surfFR, c.surfRL, c.surfRR];
   for (let i = 0; i < c.n; i++) {
     c.ghost[i] = Math.max(c.ghost[i] - dt, 0);
     if (!c.active[i]) continue;
@@ -122,7 +122,10 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     const v = Math.hypot(vx, vy), q = 0.5 * RHO * v * v;
 
     // aero
-    const [clf, clr, cda0] = aero(c, i);
+    // aero(c, i), without building an array every physics step
+    const fwg = c.frontWing[i], rwg = c.rearWing[i];
+    const clf = CAR.clfBase + CAR.clfRange * fwg, clr = CAR.clrBase + CAR.clrRange * rwg;
+    const cda0 = CAR.cdaBase + CAR.cdaFront * fwg + CAR.cdaRear * rwg;
     const loss = (1 - WAKE_DOWNFORCE * c.wake[i]) * (1 - 0.45 * c.dmgFloor[i]);
     const cda = cda0 * (1 - WAKE_DRAG * c.slip[i]) * (1 + 0.10 * c.dmgWing[i]);
     const downF = q * clf * loss * (1 - 0.6 * c.dmgWing[i]), downR = q * clr * loss;
@@ -141,13 +144,13 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
       const fwd = w < 2 ? sp.a : -sp.b, side = w % 2 ? -HALF_TRACK : HALF_TRACK;
       const dw = c.d[i] + fwd * srl + side * crl;                     // the wheel's offset from the centreline
       const off = Math.abs(dw) > c.hw[i] + KERB_WIDTH, code = off ? (dw > 0 ? c.runL[i] : c.runR[i]) : -1;
-      c[WHEEL_KEYS[w]][i] = code + 1;
+      wheelArr[w][i] = code + 1;
       const S = off ? SURFACES[code] : null, g = off ? S.grip : 1;
       if (w < 2) gripF += g / 2; else gripR += g / 2;
       if (off) { offDrag += S.drag / 4; offWheels++; }
     }
     c.offtrack[i] = offWheels === 4 ? 1 : 0;
-    const capF = sp.mu * gripFactor(c, i, 0) * gripF * fzF;
+    const capF = sp.mu * gripFactor(c, i, 0) * gripF * fzF * c.frontGrip[i];
     const capR = sp.mu * gripFactor(c, i, 1) * gripR * fzR * c.rearGrip[i];
 
     // steering actuator
@@ -158,14 +161,16 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
 
     // longitudinal forces
     const pedal = Math.max(-1, Math.min(1, c.pedal[i]));
-    const throttle = Math.max(pedal, 0), brake = Math.max(-pedal, 0);
-    // Reverse is its own gear, not part of the brake: it engages only after the reverse request has been
-    // held above 0.5 for 1 s at a standstill, and disengages when the request is released at a standstill.
-    // In reverse the throttle drives backwards; the brake always works against the motion.
+    let throttle = Math.max(pedal, 0), brake = Math.max(-pedal, 0);
+    // Reverse from the pedal: braking held for 1 s at a standstill selects reverse, where the pedal is mirrored
+    // (braking drives backwards, the throttle brakes); throttle at a standstill selects forward again. A separate
+    // reverse output, used until December 2026, drifted with nothing to learn from while moving and trapped cars
+    // in reverse in races (docs/status.md).
     const still = Math.abs(vx) < 0.5;
-    if (c.reverse[i]) { if (still && c.revReq[i] <= 0) c.reverse[i] = 0; c.revHold[i] = 0; }
-    else if (still && c.revReq[i] > 0.5) { c.revHold[i] += dt; if (c.revHold[i] >= 1) { c.reverse[i] = 1; c.revHold[i] = 0; } }
+    if (c.reverse[i]) { if (still && pedal > 0.1) c.reverse[i] = 0; c.revHold[i] = 0; }
+    else if (still && pedal < -0.5) { c.revHold[i] += dt; if (c.revHold[i] >= 1) { c.reverse[i] = 1; c.revHold[i] = 0; } }
     else c.revHold[i] = 0;
+    if (c.reverse[i]) [throttle, brake] = [brake, throttle];
     const rev = c.reverse[i] === 1, dir = vx > 0.5 ? 1 : vx < -0.5 ? -1 : 0;
     const fDrive = rev ? -3500 * throttle : throttle * Math.min(sp.power / Math.max(vx, 5), sp.maxDriveForce);
     const fBrake = brake * sp.maxBrakeForce * Math.abs(dir);
@@ -216,7 +221,7 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     const wm = tyreWear * WEAR_K * COMPOUNDS[c.compound[i]].wearRate * (1 + 0.5 * c.camber[i]) * dt;
     c.wearF[i] = Math.min(c.wearF[i] + wm * pF, 1);
     c.wearR[i] = Math.min(c.wearR[i] + wm * pR, 1);
-    const hm = HEAT_K * (1 + WAKE_HEAT * c.wake[i]) * (1 + 0.3 * c.camber[i]), cool = COOL_K * (1 + v / 40);
+    const hm = HEAT_K * (1 + WAKE_HEAT * c.wake[i]) * (1 + CAR.camberHeat * c.camber[i]), cool = COOL_K * (1 + v / 40);
     c.tempF[i] += (hm * pF - cool * (c.tempF[i] - T_AMBIENT)) * dt;
     c.tempR[i] += (hm * pR - cool * (c.tempR[i] - T_AMBIENT)) * dt;
     if (fuelBurn > 0) c.fuel[i] = Math.max(c.fuel[i] - fuelBurn * throttle * dt, 0);

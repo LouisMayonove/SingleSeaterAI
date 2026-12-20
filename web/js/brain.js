@@ -10,15 +10,19 @@ export const SIDE_PREVIEW = [0, 30, 80, 160, 300];
 export const SIDE_FIELDS = ['edge_left', 'edge_right', 'wall_left', 'wall_right', 'runoff_left', 'runoff_right'];
 // tightest corner (largest curvature) in each window ahead, metres
 export const CORNER_WINDOWS = [[0, 50], [50, 100], [100, 175], [175, 300]];
-// what the driver controls: steering (-1 right .. 1 left), pedal (-1 full brake .. 1 full throttle) and
-// the reverse-gear request (see physics.js: held above 0.5 for 1 s at a standstill)
-export const ACTIONS = ['steer', 'pedal', 'reverse'];
+// what the driver controls: steering (-1 right .. 1 left) and pedal (-1 full brake .. 1 full throttle; braking
+// held at a standstill selects reverse, see physics.js)
+export const ACTIONS = ['steer', 'pedal'];
 export const N_ACT = ACTIONS.length;
+// raceProgress: whether race_progress is filled in. Its scale differs between practice (distance / (episode
+// time x 70 m/s)) and timed runs or races (share of the race distance), so a driver would read the same moment
+// of a race differently in training and in a race; 0 until strategy needs it.
+export const OBS_OPTS = {raceProgress: false};
 export const N_OPP = 3;            // nearest opponents sensed
 export const OPP_RANGE = 80;
 
 export const OBS_LABELS = [
-  'speed', 'lateral_speed', 'yaw_rate', 'steer_angle', 'reverse_gear',
+  'speed', 'lateral_speed', 'yaw_rate', 'steer_angle', 'reverse_gear', 'last_steer', 'last_pedal',
   'track_offset', 'edge_left', 'edge_right', 'room_left', 'room_right',
   'surface_front_left', 'surface_front_right', 'surface_rear_left', 'surface_rear_right',
   'heading_sin', 'heading_cos',
@@ -48,6 +52,7 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
     const cy = Math.cos(c.yaw[i]), sy = Math.sin(c.yaw[i]), hw = c.hw[i] || tr.halfWidth;
     obs[k++] = c.vx[i] / 90; obs[k++] = c.vy[i] / 10; obs[k++] = c.r[i] / 1.5;
     obs[k++] = c.delta[i] / CAR.maxSteer; obs[k++] = c.reverse[i];
+    obs[k++] = c.steer[i]; obs[k++] = c.pedal[i];          // its last requests, so it can steer smoothly (steerChangeCost)
     // where the car is across the track: offset, distance to each edge (negative = beyond it) and wall,
     // and the surface under each wheel (0 track or kerb, then 1/3 tarmac, 2/3 grass, 1 gravel run-off)
     obs[k++] = c.d[i] / hw; obs[k++] = (hw - c.d[i]) / 10; obs[k++] = (hw + c.d[i]) / 10;
@@ -55,14 +60,19 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
     obs[k++] = c.surfFL[i] / 3; obs[k++] = c.surfFR[i] / 3; obs[k++] = c.surfRL[i] / 3; obs[k++] = c.surfRR[i] / 3;
     const he = wrap(c.yaw[i] - tr.heading[c.seg[i]]);
     obs[k++] = Math.sin(he); obs[k++] = Math.cos(he);
+    // (tr.pointAt(s + d) without building an object: the segment by walking ahead, then the same sums)
+    let js = c.seg[i];
     for (const d of PREVIEW) {
-      const p = tr.pointAt(c.s[i] + d), dx = p.x - c.x[i], dy = p.y - c.y[i];
+      let sd = (c.s[i] + d) % tr.length; if (sd < 0) sd += tr.length;
+      js = tr.segAt(sd, js);
+      const t = sd - tr.cum[js], dx = tr.px[js] + tr.tx[js] * t + tr.nx[js] * 0 - c.x[i], dy = tr.py[js] + tr.ty[js] * t + tr.ny[js] * 0 - c.y[i];
       obs[k++] = (dx * cy + dy * sy) / d; obs[k++] = (-dx * sy + dy * cy) / d;
     }
     // each side ahead, from the centreline: track edge, wall, run-off surface (0 tarmac, 0.5 grass, 1 gravel).
     // Today's tracks are symmetric, so the left and right edges are equal; walls and run-off differ.
+    js = c.seg[i];
     for (const d of SIDE_PREVIEW) {
-      const j = tr.pointAt(c.s[i] + d).i;
+      const j = js = tr.segAt(c.s[i] + d, js);
       obs[k++] = tr.hw[j] / 10; obs[k++] = tr.hw[j] / 10;
       obs[k++] = tr.wallL[j] / 20; obs[k++] = tr.wallR[j] / 20;
       obs[k++] = tr.surfL[j] / 2; obs[k++] = tr.surfR[j] / 2;
@@ -100,7 +110,7 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
       }
     }
     k += N_OPP * 5;
-    obs[k++] = clip(race.progress[i] / total, 0, 1);
+    obs[k++] = OBS_OPTS.raceProgress ? clip(race.progress[i] / total, 0, 1) : 0;
     obs[k++] = Math.min(race.lapsToPit(i), 5) / 5;
     const genes = race.genes[i];
     for (let g = 0; g < N_SETUP; g++) obs[k++] = genes[g] - 0.5;

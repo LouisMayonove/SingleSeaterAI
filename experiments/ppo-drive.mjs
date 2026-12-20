@@ -34,7 +34,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const load = m => import(pathToFileURL(path.join(ROOT, 'web', 'js', m)).href);
-const T = await load('tracks.js'), {OBS_SIZE, N_ACT, OBS_LABELS} = await load('brain.js'), {teamsConfig} = await load('rl/teams.js');
+const T = await load('tracks.js'), {OBS_SIZE, N_ACT, OBS_LABELS, OBS_OPTS} = await load('brain.js'), {teamsConfig} = await load('rl/teams.js');
 const {PPO} = await load('rl/ppo.js'), {DriveEnv} = await load('rl/env.js'), {trainRound, evaluate} = await load('rl/rollout.js');
 const {PackEnv, raceRun} = await load('rl/pack.js'), {fmtLap} = await load('rl/report.js');
 const {Rng} = await load('rng.js'), {N_GENES, IDX, randomGenes} = await load('setup.js');
@@ -52,6 +52,7 @@ const args = saved ? {...saved.args, ...(given.iterations ? {iterations: given.i
     ...(base ? {seed: base.args.seed, randomSetup: base.args.randomSetup} : {}),
     ...given, ppo: base ? base.ppo.cfg : {...app.ppo, ...given.ppo}, env: {...app.env, ...given.env}};
 delete args.resume;
+if (args.obs) Object.assign(OBS_OPTS, args.obs);   // input switches (brain.js OBS_OPTS), e.g. {"raceProgress": true}
 const logFile = path.join(ROOT, 'experiments', 'logs', `${args.name}.log`);
 const log = s => { console.log(s); fs.appendFileSync(logFile, s + '\n'); };
 if (saved) {

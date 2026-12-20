@@ -175,18 +175,23 @@ export class Adam {
 // Running mean and variance of the observations, so every input reaches the networks at a similar
 // scale whatever its units.
 export class RunningNorm {
-  constructor(n) { this.n = n; this.mean = new Float64Array(n); this.var = new Float64Array(n).fill(1); this.count = 1e-4; }
+  // counts: samples per input. An input that varies for the first time (rivals, dirty air or damage, met
+  // after thousands of rounds of zeros) restarts its statistics from that batch, instead of having its
+  // variance diluted by every earlier sample (which kept its scale tiny for hundreds of rounds).
+  constructor(n) { this.n = n; this.mean = new Float64Array(n); this.var = new Float64Array(n).fill(1); this.count = 1e-4; this.counts = new Float64Array(n).fill(1e-4); }
   update(X, rows) {
     const n = this.n, bm = new Float64Array(n), bv = new Float64Array(n);
     for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) bm[k] += X[r * n + k] / rows;
     for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) { const d = X[r * n + k] - bm[k]; bv[k] += d * d / rows; }
-    const tot = this.count + rows;
     for (let k = 0; k < n; k++) {
-      const d = bm[k] - this.mean[k];
+      const c = this.counts[k];
+      if (this.var[k] < UNSEEN_VAR && bv[k] >= UNSEEN_VAR) { this.mean[k] = bm[k]; this.var[k] = bv[k]; this.counts[k] = rows; continue; }
+      const tot = c + rows, d = bm[k] - this.mean[k];
       this.mean[k] += d * rows / tot;
-      this.var[k] = (this.var[k] * this.count + bv[k] * rows + d * d * this.count * rows / tot) / tot;
+      this.var[k] = (this.var[k] * c + bv[k] * rows + d * d * c * rows / tot) / tot;
+      this.counts[k] = tot;
     }
-    this.count = tot;
+    this.count += rows;
   }
   // An input that has never varied (variance under UNSEEN_VAR: rivals, dirty air or damage before a driver
   // has met them) passes through unscaled rather than divided by almost nothing, which would send its first
@@ -206,6 +211,12 @@ export const PPO_DEFAULTS = {
   hidden: [64, 64], vfHidden: null, lr: 3e-4,           // vfHidden: the critic's hidden layers (null: same as the policy's)
   gamma: 0.99, lam: 0.95, clip: 0.2, epochs: 6, minibatch: 256,
   entCoef: 0, vfCoef: 0.5, maxGradNorm: 0.5, logStdInit: -0.5, logStdMin: -3, targetKL: 0.03,
+  // klK3: KL estimate (r - 1) - log r, checked per minibatch;
+  // retNorm: rewards divided by a running sd of the discounted return; muBound: pulls policy means back into
+  // [-1, 1] (a mean past the clip no longer explores).
+  klK3: true, retNorm: false, muBound: 0,
+  // logStdMinEnd: the noise floor falls from logStdMin to this between updates logStdMinFrom and logStdMinTo (null: fixed)
+  logStdMinEnd: null, logStdMinFrom: 0, logStdMinTo: 1,
 };
 
 export class PPO {
@@ -245,6 +256,50 @@ export class PPO {
     }
     return {a, mu, logp, v};
   }
+  // act() for the n observations in rows i0 .. i0 + n - 1 of raw (each obsSize wide), the networks run as one
+  // batch: the same numbers as n calls of act() in turn (the same sums in the same order, the same noise draws in
+  // the same order), without their allocations. Writes per row the normalised observation to X, the sampled
+  // action (unclipped) to A, and the log probability and value to LOGP and V.
+  actMany(raw, X, i0, n, A, LOGP, V) {
+    const S = this.obsSize, M = this.actSize;
+    if (this._rowsN !== n) { this._xb = new Float64Array(n * S); this._rows = Int32Array.from({length: n}, (_, r) => r); this._rowsN = n; }
+    const xb = this._xb;
+    for (let r = 0; r < n; r++) this.norm.apply(raw, xb, (i0 + r) * S, r * S);
+    X.set(xb, i0 * S);
+    const MU = this.pi.forwardBatch(xb, this._rows, S), VV = this.vf.forwardBatch(xb, this._rows, S);
+    for (let r = 0; r < n; r++) {
+      const i = i0 + r;
+      let logp = 0;
+      for (let j = 0; j < M; j++) {
+        const std = Math.exp(this.logStd[j]), e = this.rng.normal(0, 1);
+        A[i * M + j] = MU[r * M + j] + std * e;
+        logp += -0.5 * e * e - this.logStd[j] - 0.5 * LOG2PI;
+      }
+      LOGP[i] = logp; V[i] = VV[r];
+    }
+  }
+  // retNorm: updates the running variance of the discounted return with this round's rewards R (rows t * Ne + e)
+  // and returns its sd, by which the rewards are divided.
+  returnScale(R, DONE, steps, Ne) {
+    const g = this.cfg.gamma, G = new Float64Array(Ne), st = this.ret ??= {var: 0, count: 0};
+    let q = 0;
+    for (let t = 0; t < steps; t++) for (let e = 0; e < Ne; e++) {
+      const i = t * Ne + e;
+      G[e] = g * G[e] + R[i]; q += G[e] * G[e];
+      if (DONE[i]) G[e] = 0;
+    }
+    const m = q / (steps * Ne);
+    const old = Math.min(st.count, 1e6), tot = old + steps * Ne;     // capped: follows reward changes between phases
+    st.var = (st.var * old + m * steps * Ne) / tot; st.count = tot;
+    return Math.sqrt(st.var) + 1e-8;
+  }
+  // the noise floor (log) at this update
+  stdFloor() {
+    const c = this.cfg;
+    if (c.logStdMinEnd == null) return c.logStdMin;
+    const f = Math.min(1, Math.max(0, (this.updates - c.logStdMinFrom) / Math.max(1, c.logStdMinTo - c.logStdMinFrom)));
+    return c.logStdMin + (c.logStdMinEnd - c.logStdMin) * f;
+  }
   value(raw, ro = 0) { return this.vf.forward(this.norm.apply(raw, this._x, ro, 0))[0]; }
 
   // buf: {X (normalised obs), A (actions), LOGP, ADV, RET, rows}. Returns training statistics.
@@ -272,12 +327,13 @@ export class PPO {
           const adv = (buf.ADV[r] - am) / as, ratio = Math.exp(logp - buf.LOGP[r]);
           const clipped = (adv > 0 && ratio > 1 + c.clip) || (adv < 0 && ratio < 1 - c.clip);
           piLoss -= Math.min(ratio * adv, Math.max(1 - c.clip, Math.min(1 + c.clip, ratio)) * adv) / n;
-          kl += (buf.LOGP[r] - logp) / n; epKl += buf.LOGP[r] - logp; epCount++;
+          const lr = logp - buf.LOGP[r], k = c.klK3 ? Math.expm1(lr) - lr : -lr;
+          kl += k / n; epKl += k; epCount++;
           if (clipped) clipFrac += 1 / n;
           const dLogp = clipped ? 0 : -ratio * adv / bn;       // d(policy loss)/d(log prob)
           for (let j = 0; j < M; j++) {
-            const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - MU[q * M + j]) / std;
-            dMu[q * M + j] = dLogp * z / std;
+            const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - MU[q * M + j]) / std, mu = MU[q * M + j];
+            dMu[q * M + j] = dLogp * z / std + (c.muBound ? c.muBound * (mu - Math.max(-1, Math.min(1, mu))) / bn : 0);
             gPi[nPi + j] += dLogp * (z * z - 1) - c.entCoef / bn;   // entropy bonus raises log std
           }
           count++;
@@ -294,8 +350,10 @@ export class PPO {
         const both = new Float64Array(nPi + M); both.set(this.pi.p); both.set(this.logStd, nPi);
         this.optPi.step(both, gPi);
         this.pi.p.set(both.subarray(0, nPi));
-        for (let j = 0; j < M; j++) this.logStd[j] = Math.max(c.logStdMin, both[nPi + j]);
+        const floor = this.stdFloor();
+        for (let j = 0; j < M; j++) this.logStd[j] = Math.max(floor, both[nPi + j]);
         this.optV.step(this.vf.p, gV);
+        if (c.klK3 && c.targetKL && epKl / epCount > c.targetKL) { stopped = true; break; }   // per minibatch
       }
       if (c.targetKL && epKl / epCount > c.targetKL) stopped = true;   // policy moved enough: stop early
     }
@@ -309,15 +367,16 @@ export class PPO {
   state() {
     const f = a => Float32Array.from(a), adam = o => ({m: f(o.m), v: f(o.v), t: o.t});
     return {cfg: this.cfg, obsSize: this.obsSize, actSize: this.actSize, pi: f(this.pi.p), vf: f(this.vf.p), logStd: f(this.logStd),
-      norm: {mean: f(this.norm.mean), var: f(this.norm.var), count: this.norm.count}, optPi: adam(this.optPi), optV: adam(this.optV),
-      updates: this.updates, rng: this.rng.state()};
+      norm: {mean: f(this.norm.mean), var: f(this.norm.var), count: this.norm.count, counts: f(this.norm.counts)}, optPi: adam(this.optPi), optV: adam(this.optV),
+      updates: this.updates, rng: this.rng.state(), ...(this.ret ? {ret: {...this.ret}} : {})};
   }
   static fromState(s) {
     const p = new PPO(s.obsSize, s.actSize, s.cfg);
     p.pi.p.set(s.pi); p.vf.p.set(s.vf); p.logStd.set(s.logStd);
     p.norm.mean.set(s.norm.mean); p.norm.var.set(s.norm.var); p.norm.count = s.norm.count;
+    if (s.norm.counts) p.norm.counts.set(s.norm.counts); else p.norm.counts.fill(s.norm.count);   // saved before counts per input
     for (const k of ['optPi', 'optV']) if (s[k]) { p[k].m.set(s[k].m); p[k].v.set(s[k].v); p[k].t = s[k].t; }
-    p.updates = s.updates; p.rng = Rng.fromState(s.rng);
+    p.updates = s.updates; p.rng = Rng.fromState(s.rng); if (s.ret) p.ret = {...s.ret};
     return p;
   }
 }

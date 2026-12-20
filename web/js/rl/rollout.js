@@ -14,32 +14,54 @@ import {gae, greedyAction} from './ppo.js';
 export const timedRunConfig = ({laps = 2, timeCap = 300, damage = 0, stuckTimeout = 3} = {}) => drivingRace({solo: true, mode: 'laps',
   nLaps: laps, timeLimit: timeCap, damageScale: damage, stuckTimeout});
 
+// Before a round: each env drives a random number of decisions, up to an episode's length, with the driver's
+// greedy action and without learning or statistics (sink off), so the round starts at every age of an episode.
+// warmStart 'short': only up to the age where the round's `steps` decisions still fit in the episode (cheaper:
+// about 7 s instead of 20 s of driving per car with the app's settings, at the cost of covering the start and
+// the end of episodes less often).
+export function warmUp(ppo, envs, rng, steps = 0) {
+  const act = new Float32Array(N_ACT);
+  for (const env of envs) {
+    const c = env.cfg, sink = env.sink, len = Math.round(c.episodeTime * 20 / (c.repeat || 1));
+    const n = rng.int(0, c.warmStart === 'short' ? Math.max(1, len - steps) : len);
+    env.sink = null;
+    for (let t = 0; t < n; t++) { greedyAction(ppo, env.obs, 0, act, 0); env.step(act); }
+    env.sink = sink;
+  }
+}
+
 // envs: DriveEnv[]; steps per env. Returns statistics of the round.
 export function trainRound(ppo, envs, steps) {
   const S = OBS_SIZE, Ne = envs.length, N = Ne * steps;
   const X = new Float32Array(N * S), RAW = new Float32Array(N * S), A = new Float64Array(N * N_ACT), LOGP = new Float64Array(N),
-    V = new Float64Array(N), R = new Float64Array(N), DONE = new Uint8Array(N);
-  const episodes = [];
+    V = new Float64Array(N), R = new Float64Array(N), BOOT = new Float64Array(N), DONE = new Uint8Array(N);
+  const episodes = [], envReward = new Float64Array(Ne), t0 = performance.now();
   for (let t = 0; t < steps; t++) for (let e = 0; e < Ne; e++) {
     const i = t * Ne + e, env = envs[e];
-    RAW.set(env.obs, i * S);
-    const d = ppo.act(env.obs, 0, X, i * S);
-    for (let j = 0; j < N_ACT; j++) A[i * N_ACT + j] = d.a[j];
-    LOGP[i] = d.logp; V[i] = d.v;
-    const r = env.step(d.a);
-    R[i] = r.reward;
+    if (e === 0) {                                    // every car's decision of this step, the networks run once for all
+      for (let k = 0; k < Ne; k++) RAW.set(envs[k].obs, (i + k) * S);
+      ppo.actMany(RAW, X, i, Ne, A, LOGP, V);
+    }
+    const r = env.step(A.subarray(i * N_ACT, (i + 1) * N_ACT));
+    R[i] = r.reward; envReward[e] += r.reward;
     if (r.done) {
       DONE[i] = 1; episodes.push(r.info);
-      if (r.truncated) R[i] += ppo.cfg.gamma * ppo.value(env.termObs);   // cut off, not failed: the critic estimates the rest
+      if (r.truncated) BOOT[i] = ppo.cfg.gamma * ppo.value(env.termObs);   // cut off, not failed: the critic estimates the rest
     }
   }
+  const t1 = performance.now();
+  const rewardPerStep = R.reduce((a, b) => a + b, 0) / N;
+  // retNorm: rewards in units of the running sd of the discounted return (the critic learns those units)
+  const sd = ppo.cfg.retNorm ? ppo.returnScale(R, DONE, steps, Ne) : 1;
+  for (let i = 0; i < N; i++) R[i] = R[i] / sd + BOOT[i];
   const lastV = envs.map(env => ppo.value(env.obs));
   const {ADV, RET} = gae(R, DONE, V, lastV, steps, Ne, ppo.cfg.gamma, ppo.cfg.lam);
   const st = ppo.update({X, A, LOGP, ADV, RET, rows: N});
   ppo.norm.update(RAW, N);
   const mean = k => episodes.length ? episodes.reduce((s, e) => s + +e[k], 0) / episodes.length : NaN;
   return {decisions: N, episodes: episodes.length, epDist: mean('dist'), epStuck: mean('failed'), epWall: mean('impact'),
-    rewardPerStep: R.reduce((a, b) => a + b, 0) / N, std: st.std, kl: st.kl, clipFrac: st.clipFrac, vLoss: st.vLoss};
+    rewardPerStep, envReward, std: st.std, kl: st.kl, clipFrac: st.clipFrac, vLoss: st.vLoss,
+    msDrive: Math.round(t1 - t0), msLearn: Math.round(performance.now() - t1)};
 }
 
 // A race driven by networks, without exploration noise: every `repeat` control steps each car's driver

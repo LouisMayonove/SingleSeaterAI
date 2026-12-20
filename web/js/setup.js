@@ -9,13 +9,13 @@ export const SETUP = [
   {name: 'front_wing', low: 0, high: 1, label: 'Front wing angle', unit: '%',
     effect: 'More front downforce: sharper turn-in, less understeer, a little more drag.'},
   {name: 'rear_wing', low: 0, high: 1, label: 'Rear wing angle', unit: '%',
-    effect: 'More rear downforce: traction and high-speed stability, but a lot more drag.'},
+    effect: 'More rear downforce: traction and high-speed stability, but much more drag (slower on the straights).'},
   {name: 'brake_bias', low: 0.50, high: 0.66, label: 'Brake bias', unit: '% front',
     effect: 'Share of braking on the front axle. Too far forward locks the fronts; too far back makes the rear nervous.'},
   {name: 'mech_balance', low: 0, high: 1, label: 'Suspension balance', unit: '',
-    effect: '0 = stiff rear (pointy, oversteers), 1 = soft rear (stable, understeers): rear grip x1.00 to x1.16.'},
+    effect: '0 = stiff rear (pointy, oversteers), 1 = soft rear (stable, understeers): rear grip x1.00 to x1.16, front grip x1.08 to x0.92.'},
   {name: 'camber', low: 0, high: 1, label: 'Camber', unit: '',
-    effect: 'More camber: up to 3% more grip, but tyres run up to 30% hotter and wear up to 50% faster.'},
+    effect: 'More camber: up to 4% more grip (3% at half), but tyres run up to 15% hotter and wear up to 50% faster.'},
 ];
 export const STRATEGY = [
   {name: 'stops', low: 0, high: 1, label: 'Stops', effect: 'Below 0.6 a one-stop race, above a two-stop race.'},

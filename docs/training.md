@@ -28,16 +28,17 @@ alone on track (see below). These rules apply when racing is added.
 
 ## What a driver is
 
-A driver is a neural network, the **policy** ([`web/js/rl/ppo.js`](../web/js/rl/ppo.js)): 103 inputs
-→ 32 → 32 → 3 neurons (tanh hidden layers), asked 10 times a second for **steering**, **pedal** and
-a **reverse request** (all −1 … 1; reverse needs the request held for 1 s at a standstill, see
-[physics.md](physics.md); each decision is held for two 20 Hz control steps). The inputs
+A driver is a neural network, the **policy** ([`web/js/rl/ppo.js`](../web/js/rl/ppo.js)): 105 inputs
+→ 32 → 32 → 2 neurons (tanh hidden layers), asked 10 times a second for **steering** and **pedal**
+(both −1 … 1; braking held for 1 s at a standstill selects reverse, see [physics.md](physics.md); each
+decision is held for two 20 Hz control steps). Changing the steering request costs a little reward
+(`steerChangeCost`, 0.1 per unit), and the driver sees its last requests, so it learns to steer smoothly. The inputs
 ([`web/js/brain.js`](../web/js/brain.js)) are rescaled by running averages of what the driver has
 seen, so every input matters on a similar scale.
 
 | Inputs | What they are |
 |---|---|
-| Motion (5) | speed, sideways speed, yaw rate, steering angle, whether it is in reverse gear |
+| Motion (7) | speed, sideways speed, yaw rate, steering angle, whether it is in reverse gear, its last steering and pedal request |
 | Where the car is (11) | offset from the centre, distance to each track edge and to each wall, the surface under each of the four wheels (track or kerb, tarmac, grass or gravel run-off), angle to the track |
 | Track ahead (20) | where the centreline is 10, 20, 35, 55, 80, 110, 150, 200, 260 and 300 m ahead (in the car's frame) |
 | Edges, walls and run-off ahead (30) | now and 30, 80, 160 and 300 m ahead, on each side: distance from the centreline to the track edge and to the wall, and the run-off surface. Today's tracks are symmetric, so the two edges are equal |
@@ -61,7 +62,7 @@ Proximal policy optimisation, in plain JavaScript with no libraries
   of the lap, for 256 decisions each (8,192 decisions, about 23 minutes of driving). Its outputs are
   the middle of a bell curve; the actual steering and pedal are drawn from it, so it keeps trying
   small variations (the exploration noise, which it learns to shrink). An episode ends when the car
-  makes no progress for 6 s, or is cut off after 40 s; the car then restarts somewhere else.
+  retires or is cut off after 40 s (stopping no longer ends it: a stopped car keeps paying the standing-still cost); the car then restarts somewhere else. Each round first drives every car a random 0 to 40 s into its episode (not trained on), so training sees every part of an episode, not only its first 25.6 s (a round: 256 decisions of 0.1 s), and practice-race statistics count survivors as well as failures.
   Starts: a quarter of the episodes start on the real start line from standstill, like the timed
   run. Of the others, 60% are **rolling starts**: the car is already moving at 30–100% of the
   fastest speed it could carry there (braking in time for what comes next, at most 306 km/h),

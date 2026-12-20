@@ -113,10 +113,10 @@ export class Race {
     return nxt > this.laps[i] ? nxt - this.laps[i] : 99;
   }
 
-  // actions: Float32Array/Array of length N_ACT * n (steer, pedal, reverse request per car)
+  // actions: Float32Array/Array of length N_ACT * n (steer, pedal per car)
   step(actions) {
     const c = this.c, cfg = this.cfg, tr = this.track, L = tr.length;
-    for (let i = 0; i < this.n; i++) { const b = N_ACT * i; c.steer[i] = actions[b]; c.pedal[i] = actions[b + 1]; c.revReq[i] = actions[b + 2]; }
+    for (let i = 0; i < this.n; i++) { const b = N_ACT * i; c.steer[i] = actions[b]; c.pedal[i] = actions[b + 1]; }
     for (let k = 0; k < cfg.controlEvery; k++) {
       integrate(c, tr, cfg.dt, cfg.tyreWear, this.fuelBurn);
       walls(c, tr, cfg.damageScale, this.rng);

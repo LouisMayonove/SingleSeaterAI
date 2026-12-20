@@ -12,6 +12,9 @@ purpose of every file, [training.md](training.md) for how training works, [physi
 **Published (`main`, 18 December):** pre-season training in three phases (alone; damage from round 1,500;
 practice races from round 3,000), training settings the user can change, time estimates, skid marks and
 smoke.
+**Published 20 December:** drivers with two outputs (reverse from the pedal) and smooth steering (they see
+their last requests; steering changes cost reward), damage from the start of the pre-season, 60 Hz physics
+(section "Smooth steering, pedal reverse, damage from the start" below). Earlier saved runs cannot be loaded.
 
 **Built since, not yet on `main`** (`ui-phase` and `experiments`, reviewed by the user in the local app):
 
@@ -770,3 +773,196 @@ In order of priority (20 December):
    with 8-10 seeds; curriculum by track difficulty.
 10. **Smaller items:** steering sawing on straights; track limits (running wide on tarmac run-off on
     purpose); asymmetric track edges; the cause of the Firefox freezes (watch the session log for restarts).
+
+## Smooth steering, pedal reverse, damage from the start (20 December 2026, now the defaults)
+
+Found by measuring trained drivers: every team's steering and pedal noise sat at the floor (0.18), and
+with that practice noise the drivers finished a third of 2-lap runs; the reverse output drifted while
+moving (no effect, so nothing to learn) and in 10-car races 40% of the stuck cars sat braking in reverse
+gear, unable to release it. Tests (`ppo-drive.mjs`, logs `nr-*`; `quick.mjs`, `quick-q1-race.json`), 4 seeds
+unless noted, completions over each seed's last 10 timed runs on 5 circuits:
+
+| Test | Result |
+|---|---|
+| Noise floor falling to 0.05 or 0.10 | steering on straights 5-10x calmer, laps faster, but 3-4x more stops: kept at 0.18 |
+| Steering change cost 0.1 + last requests as inputs (floor 0.18) | as calm, and 96% of runs completed (2 seeds) against 92% |
+| Damage from round 0 (ramp 300) without / with the steering cost, solo runs with damage | 97 / **144** of 200, against 106 for damage after 3,000 rounds (4,500 updates) |
+| + pedal reverse, then 1,000 updates of 4-car practice races | **121 of 200 races finished** (seeds 33, 18, 33, 37), against 71 (current path) and 75 (without pedal reverse) |
+
+Now the defaults: the reverse output is gone (reverse from the pedal, physics.md), the driver sees its last
+steering and pedal request (`last_steer`, `last_pedal`; 105 inputs, 2 outputs), steering changes cost 0.1
+per unit in solo practice (`env.steerChangeCost`), and damage with the 1.0 wall cost ramps in over the first
+300 rounds (`preseason.damageFrom` 0). Runs saved before this cannot be loaded. Also fixed: rolling starts
+moved the car without updating where it is across the track, so their first input was wrong.
+
+Still open: the tests raced 4 cars among drivers of the same path; the app's 10-car races are harder, and
+damage stays the main cause of retirements (cumulative, never repaired). Whether practice or early season
+races should use milder damage is a design question. The noise floor schedule (`ppo.logStdMinEnd`) remains
+as an option.
+
+## Training fixes from the ML review, short tests (20 December 2026, `experiments` branch)
+
+Each fix was tested with `experiments/quick.mjs`: from the 5,769-round run (phase 3), all 10 teams train
+15 rounds per arm, then greedy tests score them: solo timed runs (2 laps, damage 1) and 10-car grid races
+(2 laps, damage 1) on Monza, Silverstone, Monaco and Spa. 2-4 seeds per arm, so only large effects count.
+Logs: `experiments/logs/quick-*.json`.
+
+| Change | Result | Kept |
+|---|---|---|
+| Warm start: each round drives every car 0-40 s into its episode first | practice covers whole episodes; race.out 1.00 → 0.37 | yes |
+| Input scaling: a count per input, restarted when the input first varies | from unseen rival inputs: race finish 5% → 9%, contact −15% | yes |
+| Stopping does not end a practice episode (`stopEnds: false`), idle cost 0.05 → 0.2 | solo 2-lap runs 26% → 33%, race finish 9% → 13%, contact −30% | yes |
+| Stuck timeout 2 s; idle cost 0.2 alone; stuck cost 15 | no clear change | no |
+| KL as (r − 1) − log r, checked per minibatch (`klK3`) | solo 33% → 36%, race finish 9% → 11% | yes |
+| Reverse left out of the ratio when moving (`reverseMask`) | solo worse (33% → 28%) | no (option) |
+| Noise floor 0.10 instead of 0.18 | no clear change | no |
+| Pull policy means into [−1, 1] (`muBound`) | contact ×4 | no (option) |
+| race_progress set to 0 (`OBS_OPTS.raceProgress`; its scale differed between practice and races) | solo 36% → 59%, race finish 11% → 14% | yes |
+| Return normalisation (`retNorm`) | worse in 15 rounds (the critic must relearn its scale); needs a run from scratch | no (option) |
+| 10-car practice races | worse in 15 rounds | no |
+
+All kept changes together against the old code, 4 new seeds: solo 2-lap runs 25% → 64%, solo stops
+44% → 21%, race finishes 9% → 21%, contact 113 → 56 m/s per car. Every seed with the changes beat every
+seed without them on solo laps and race finishes.
+
+Not done: several seeds inside each team (conflicts with "teams never copy each other" and triples the
+cost), rivals from a pool of older snapshots (its benefit, avoiding drivers that only beat today's rivals,
+cannot show in 15 rounds). Short tests started from one trained run; a run from scratch is the next check,
+also for return normalisation and the lower noise floor.
+
+## Does the car setup matter? (20 December 2026, `experiments/setup-check.mjs`)
+
+Before bringing back setup evolution: the 10 drivers of the 5,769-round run, solo 2-lap runs without
+damage or noise, flying lap time, each setup value varied alone from 0 to 1 around the team's own setup.
+
+| Track | Drivers (own setup) | Random setups (median range) | Brake bias (median range: the noise floor) |
+|---|---|---|---|
+| gen:1008 | 94-104 s, 9/10 lap | 3.7 s | 0.8 s |
+| Monaco | 94-102 s, 6/10 | 4.4 s | 1.0 s |
+| Monza | 88-100 s, 5/10 | 9.5 s | 4.3 s |
+| Spa | 121-140 s, 7/10 | 10.4 s | 6.5 s |
+
+Brake bias changes nothing on average, so its spread is how much any small change of the car moves a
+brittle driver's lap (and whether it laps at all). Above that floor, three values have the same best
+setting on every track:
+
+* camber 0 is fastest everywhere (2-5 s faster than 1);
+* rear wing 1 is fastest everywhere, Monza and Spa included, and low rear wing loses laps (Spa: 1/10
+  complete at 0, 8/10 at 1);
+* suspension balance 1 is fastest on 3 of 4 tracks.
+
+So setup moves lap time by a few seconds, about a third of the gap between drivers, but there is no
+trade-off between tracks: maximum downforce and minimum camber win even at Monza. Evolution now would
+only push every team to the same corner of the setup space. First give the physics its trade-offs (wing
+drag against downforce, so Monza wants less wing; a cost for low camber), then repeat this check.
+
+### Physics trade-offs, and the check again (20 December 2026)
+
+Changes (config.js, physics.js): rear wing drag `cdaRear` 0.35 → 0.9 (on an ideal lap, from the speed
+limit, power and drag: low wing now wins at Monza and Spa, full wing at Monaco and Zandvoort; before, full
+wing won everywhere but Monza); suspension balance now takes front grip in exchange (front x1.08 at 0 to
+x0.92 at 1, unchanged at 0.5); camber grip with diminishing returns, `camberGrip` 0.04 x (2c - c²) (+3% at
+0.5, +4% at 1), extra heat 30% → 15% (`camberHeat`).
+
+The 5,769-round run's drivers, after 30 rounds on the new car (2 seeds, 20 drivers; solo 2-lap runs 66%, as
+before the change), fastest setting per value (number of drivers fastest at 0 / 0.25 / 0.5 / 0.75 / 1):
+
+| Value | gen:1008 | Monaco | Monza | Spa |
+|---|---|---|---|---|
+| rear wing | 0 5 5 4 4 | 0 3 1 3 5 | 1 2 10 2 5 | 1 1 6 4 5 |
+| camber | 13 4 0 0 1 | 6 5 0 1 0 | 3 3 7 5 2 | 2 6 3 6 1 |
+| suspension balance | 0 1 4 9 4 | 0 0 2 1 9 | 0 3 9 6 1 | 2 3 3 8 1 |
+| front wing | 7 5 4 2 0 | 8 1 3 0 0 | 4 3 5 2 6 | 2 2 4 5 5 |
+
+No value has one best setting on every track any more, so the check passes. Low rear wing still costs
+completed laps (Monza: 2 of 20 at 0, 20 of 20 at 1): drivers trained with a heavy-downforce car cannot yet
+handle a light one; a run from scratch on the new car will show whether they learn to.
+
+## Car setups that change during training, short tests (20 December 2026, `experiments` branch)
+
+The staged plan: default setup while learning to drive, then each team's own preset reached over about 100
+rounds, then the setup evolves. It is now an option, `setup` in `teamsConfig` (stages in `SETUP_STAGES`),
+off by default, so the app is unchanged. While it is on:
+* each practice car drives the team setup plus its own random offset of up to ±`spread` on each of the 5
+  setup values (cars in pairs with opposite offsets);
+* from `evolveFrom`, the team setup moves each round by `lr` times the mean offset, weighted by the cars'
+  centred reward ranks (an evolution strategy);
+* the history records `setup` per team per round.
+
+Tests: `experiments/quick.mjs` from the user's round-5769 run, on the new physics, with the run's setups
+as presets.
+* setup1: 30 rounds, seeds 1-2.
+* setup2: 60 rounds, seeds 3-4.
+
+| Test | Arm | Setup moved (mean per value) | Solo 2-lap runs completed | Race finish | Contact |
+|---|---|---|---|---|---|
+| setup1 | fixed setup | 0 | 0.66 | 0.15 | 90 |
+| setup1 | offsets ±0.1, no evolution | 0 | 0.66 | 0.16 | 87 |
+| setup1 | evolution, lr 0.2 | 0.02 | 0.51 | 0.30 | 66 |
+| setup1 | evolution, lr 0.5 | 0.06 | 0.69 | 0.24 | 59 |
+| setup2 | fixed setup | 0 | 0.55 | 0.18 | 59 |
+| setup2 | evolution, lr 0.5 | 0.08 | 0.76 | 0.18 | 67 |
+| setup2 | evolution, lr 1 | 0.12 | 0.68 | 0.20 | 57 |
+| setup2 | evolution, lr 0.5, offsets ±0.2 | 0.15 | 0.73 | 0.21 | 61 |
+
+* **Random offsets cost nothing.** With them, drivers completed as many solo runs as without (0.66
+  both), so the drivers can learn to read their car without losing driving.
+* **The setups move in a real direction.** A team's setup moving the same way in both seeds is the test
+  of signal:
+  * rear wing went up in 8 of 10 teams (lr 0.5) and 8 of 8 (offsets ±0.2), by 0.07-0.17 on average;
+  * suspension balance moved towards the rear, and camber up;
+  * brake bias and front wing moved like noise.
+
+  Wider offsets (±0.2) give the clearest signal.
+* **Setup evolution didn't hurt driving or the practice races.** In setup2 every evolution arm beat the
+  fixed setup on solo runs (0.68-0.76 against 0.55), with race finish and contact about the same. In
+  setup1, lr 0.2 was worse on solo runs (0.51) but better in races. Two seeds per arm are noisy.
+* **Not shown yet:**
+  * the switch from the default setup to the presets (stage 1b), which needs a run from scratch;
+  * whether the setups settle;
+  * whether they differ by track type: the practice tracks are mixed, so each team converges to one
+    compromise setup.
+
+  These drivers learned on a high-downforce car, so "more rear wing" may mean "more stable for this
+  driver" rather than "faster".
+
+Suggested settings for a run from scratch: lr 0.5, offsets ±0.1 to 0.2.
+
+## Training speed (20 December 2026, `performance` branch)
+
+Measured with `experiments/bench.mjs` (3 teams of the 5,769-round run, one core). Where a round's time goes:
+warm-up 28%, driving 37%, learning 25%, timed run 4%. Within driving, most of the time is the physics (12 steps
+of 1/120 s per decision), the track lookups for walls and the inputs, then the networks.
+
+| Change | Speed | Results |
+|---|---|---|
+| Practice cars' decisions in one batched network pass (`PPO.actMany`); aero sums and wheel surfaces without arrays in `integrate`; preview points ahead found by walking from the car's segment (`Track.segAt`) | about 5% faster | identical (same fingerprint) |
+| Timed run every few rounds instead of every round | at most 4% | not done: too little for what the screens would lose |
+| Physics at 60 Hz instead of 120 Hz | simulation 1.8x faster | not done: drivers trained at 120 Hz lap 3-4 s slower at 60 Hz (Monza 96.5 to 100.7 s median), so the car changes; only with a fresh run, after checking the physics at 60 Hz |
+| Warm start `'short'` (only up to the age where the round's decisions fit in the episode; about 7 s of warm-up per car instead of 20) | rounds about 17% faster | A/B, 15 rounds, 3 seeds (`quick-perf-warm`): solo laps 0.68 to 0.66, race finishes 0.20 to 0.18, contact 46 to 66. Kept as an option, off by default |
+
+The 32-bit network weights were not tried: JavaScript computes in 64-bit anyway, and results would change.
+
+## Physics at 60 Hz (20 December 2026, `physics-60hz` branch)
+
+`PHYSICS_HZ` in `config.js`: physics steps of 1/60 s instead of 1/120 s; drivers still decide 20 times a second
+(10 with `repeat` 2), now every 3 steps instead of 6. Checked against a 240 Hz reference:
+
+| | 240 Hz | 120 Hz | 60 Hz |
+|---|---|---|---|
+| Test driver lap, Monza / Monaco / Spa / Silverstone / `gen:1008` (s) | 103.87 / 101.61 / 134.87 / 121.41 / 107.21 | within 0.05 | within 0.13 |
+| 0-200 km/h, braking 300-80 km/h, steady turn | 4.79 s, 90.0 m | same | 4.80 s, 90.2 m, same |
+| Sudden steer at 250 km/h, peak yaw rate | 0.492 | +2% | +9% |
+| Full lock at 5 m/s, yaw rate after 2 s | 0.760 | 0.760 | +12% |
+
+60 Hz is about the lowest this tyre model allows: the tyres' sideways force settles within about 0.0026 x speed
+(m/s) seconds, and a step longer than twice that oscillates. At 40 Hz that reaches 4.8 m/s, the edge of the
+low-speed blend (full lock at 5 m/s: -26%), and drivers trained at 120 Hz lost 20+ s a lap at Monza.
+
+* **Speed:** training rounds about 1.23x faster (bench.mjs, 3 teams x 3 rounds: 15.9 s to 12.9 s; driving and
+  warm-up 1.4x, learning unchanged); a 10-car season race 1.26x.
+* **Drivers trained at 120 Hz** lap 3-4 s slower at 60 Hz (they steer in sharp corrections tuned to the 120 Hz
+  car): start a fresh run, or expect a dip while an old run adapts. Track records of an old run were set at 120 Hz.
+* **Saved seasons:** each weekend keeps its physics rate (`hz`); weekends saved before have none and replay at
+  120 Hz, exactly as they ran (checked: same race result as the old code).
+* Not yet tested: a long run from scratch at 60 Hz.
