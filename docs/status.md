@@ -848,3 +848,53 @@ before the change), fastest setting per value (number of drivers fastest at 0 / 
 No value has one best setting on every track any more, so the check passes. Low rear wing still costs
 completed laps (Monza: 2 of 20 at 0, 20 of 20 at 1): drivers trained with a heavy-downforce car cannot yet
 handle a light one; a run from scratch on the new car will show whether they learn to.
+
+## Car setups that change during training, short tests (20 December 2026, `experiments` branch)
+
+The staged plan: default setup while learning to drive, then each team's own preset reached over about 100
+rounds, then the setup evolves. It is now an option, `setup` in `teamsConfig` (stages in `SETUP_STAGES`),
+off by default, so the app is unchanged. While it is on:
+* each practice car drives the team setup plus its own random offset of up to ±`spread` on each of the 5
+  setup values (cars in pairs with opposite offsets);
+* from `evolveFrom`, the team setup moves each round by `lr` times the mean offset, weighted by the cars'
+  centred reward ranks (an evolution strategy);
+* the history records `setup` per team per round.
+
+Tests: `experiments/quick.mjs` from the user's round-5769 run, on the new physics, with the run's setups
+as presets.
+* setup1: 30 rounds, seeds 1-2.
+* setup2: 60 rounds, seeds 3-4.
+
+| Test | Arm | Setup moved (mean per value) | Solo 2-lap runs completed | Race finish | Contact |
+|---|---|---|---|---|---|
+| setup1 | fixed setup | 0 | 0.66 | 0.15 | 90 |
+| setup1 | offsets ±0.1, no evolution | 0 | 0.66 | 0.16 | 87 |
+| setup1 | evolution, lr 0.2 | 0.02 | 0.51 | 0.30 | 66 |
+| setup1 | evolution, lr 0.5 | 0.06 | 0.69 | 0.24 | 59 |
+| setup2 | fixed setup | 0 | 0.55 | 0.18 | 59 |
+| setup2 | evolution, lr 0.5 | 0.08 | 0.76 | 0.18 | 67 |
+| setup2 | evolution, lr 1 | 0.12 | 0.68 | 0.20 | 57 |
+| setup2 | evolution, lr 0.5, offsets ±0.2 | 0.15 | 0.73 | 0.21 | 61 |
+
+* **Random offsets cost nothing.** With them, drivers completed as many solo runs as without (0.66
+  both), so the drivers can learn to read their car without losing driving.
+* **The setups move in a real direction.** A team's setup moving the same way in both seeds is the test
+  of signal:
+  * rear wing went up in 8 of 10 teams (lr 0.5) and 8 of 8 (offsets ±0.2), by 0.07-0.17 on average;
+  * suspension balance moved towards the rear, and camber up;
+  * brake bias and front wing moved like noise.
+
+  Wider offsets (±0.2) give the clearest signal.
+* **Setup evolution didn't hurt driving or the practice races.** In setup2 every evolution arm beat the
+  fixed setup on solo runs (0.68-0.76 against 0.55), with race finish and contact about the same. In
+  setup1, lr 0.2 was worse on solo runs (0.51) but better in races. Two seeds per arm are noisy.
+* **Not shown yet:**
+  * the switch from the default setup to the presets (stage 1b), which needs a run from scratch;
+  * whether the setups settle;
+  * whether they differ by track type: the practice tracks are mixed, so each team converges to one
+    compromise setup.
+
+  These drivers learned on a high-downforce car, so "more rear wing" may mean "more stable for this
+  driver" rather than "faster".
+
+Suggested settings for a run from scratch: lr 0.5, offsets ±0.1 to 0.2.

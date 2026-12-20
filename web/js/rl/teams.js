@@ -14,7 +14,7 @@ import {TRAINING_PARAMS, changeParams} from './params.js';
 import {trainRound, evaluate, warmUp} from './rollout.js';
 import {OBS_SIZE, N_ACT} from '../brain.js';
 import {Rng} from '../rng.js';
-import {IDX, randomGenes} from '../setup.js';
+import {IDX, N_SETUP, randomGenes} from '../setup.js';
 
 export function teamsConfig(over = {}) {
   return {
@@ -41,9 +41,17 @@ export function teamsConfig(over = {}) {
     // drivers' solo driving. The timed run stays alone.
     preseason: {damageFrom: 1500, rampRounds: 200, damage: 1, wallCost: 1.0,
       racesFrom: 3000, raceShare: 0.25, cars: 5, gridShare: 0.5, spread: 150, contactCost: 1, contactFaultOnly: true, stopCost: 10, grassShare: 0.4},
+    // Staged car setups (experiments; null = off: each team keeps its random setup from round 0). With
+    // `setup`: every team drives the default setup (all 0.5) until presetFrom, then moves to its own preset
+    // over rampRounds; from presetFrom each practice car drives the team setup plus a random offset of up
+    // to +-spread on every setup value (pairs of cars with opposite offsets), so drivers learn to read their
+    // car; from evolveFrom the team setup moves each round by lr times the mean offset weighted by the
+    // centred ranks of the cars' practice reward (an evolution strategy on the 5 setup values).
+    setup: null,
     ...over,
   };
 }
+export const SETUP_STAGES = {presetFrom: 750, rampRounds: 100, spread: 0.1, evolveFrom: 1500, lr: 0.2};
 const PRESEASON_DEFAULTS = teamsConfig().preseason;
 // The pre-season's phases for screens: names, labels and a sentence each; phases(cfg) adds the round each
 // starts at in that run (counting from 0). What each phase does is phaseAt's.
@@ -112,6 +120,7 @@ export class TeamTrainer {
       id: t, genes: teamGenes(rng), ppo: new PPO(OBS_SIZE, N_ACT, cfg.ppo, rng.int(1, 1e9)), envSeed: rng.int(1, 1e9),
       decisions: 0, episodes: 0, records: {},          // records: per track, best lap time (s) and best distance (m)
     }));
+    if (cfg.setup) for (const t of this.teams) { t.preset = t.genes.slice(0, N_SETUP); t.genes.fill(0.5, 0, N_SETUP); }
     this.round = 0;
     this.history = [];                                 // per round: {round, track, seconds, teams: [{dist, laps, stuck, ...}]}
   }
@@ -133,11 +142,17 @@ export class TeamTrainer {
     }
     const pack = ph.races ? {envShare: ph.races, ...Object.fromEntries(PACK_KEYS.map(k => [k, p[k]]))} : null;
     const {hidden, vfHidden, ...learn} = this.cfg.ppo;
+    const su = this.cfg.setup && {...SETUP_STAGES, ...this.cfg.setup}, spread = su && this.round >= su.presetFrom ? su.spread : 0;
+    if (su && this.round < su.evolveFrom) for (const t of this.teams) {   // stages 1a and 1b: default, then towards the preset
+      t.preset ??= t.genes.slice(0, N_SETUP);                               // a run started without stages: its setup is the preset
+      const f = this.round < su.presetFrom ? 0 : Math.min(1, (this.round - su.presetFrom + 1) / Math.max(1, su.rampRounds));
+      for (let g = 0; g < N_SETUP; g++) t.genes[g] = 0.5 + (t.preset[g] - 0.5) * f;
+    }
     return this.teams.map(t => {
       const st = t.ppo.state();
       return {kind: 'team', team: t.id, round: this.round, ppo: {...st, cfg: {...st.cfg, ...learn}}, genes: Array.from(t.genes),
         seed: t.envSeed + this.round, pool: this.pool, evalTrack: track, cfg: {envs: this.cfg.envs, steps: this.cfg.steps, env, pack,
-          evalLaps: this.cfg.evalLaps, evalCap: this.cfg.evalCap, evalDamage: ph.damage},
+          evalLaps: this.cfg.evalLaps, evalCap: this.cfg.evalCap, evalDamage: ph.damage, ...(spread ? {setupSpread: spread} : {})},
         rivals: drivers ? drivers.filter(d => d.team !== t.id) : null};
     });
   }
@@ -167,6 +182,9 @@ export class TeamTrainer {
       if (!(prev.dist >= ev.dist)) t.records[track] = {...(t.records[track] || prev), dist: ev.dist};
       if (best !== null && !t.firstLap) { t.firstLap = {round: this.round, track, lap: best}; row.firstLap = true; }
       if (r.race) row.race = r.race;
+      const su = this.cfg.setup && {...SETUP_STAGES, ...this.cfg.setup};
+      if (su && r.offsets && this.round >= su.evolveFrom) evolveSetup(t.genes, r.offsets, r.train.envReward, su.lr);
+      if (su) row.setup = Array.from(t.genes.slice(0, N_SETUP), v => +v.toFixed(3));
       rec.teams[r.team] = row;
     }
     this.history.push(rec);
@@ -179,7 +197,7 @@ export class TeamTrainer {
     return {kind: 'ppo-teams', version: 1, cfg: this.cfg, pool: this.pool, round: this.round, rng: this.rng.state(), history: this.history,
       changes: this.changes ?? [],
       teams: this.teams.map(t => ({id: t.id, genes: Array.from(t.genes), ppo: t.ppo.state(), envSeed: t.envSeed, decisions: t.decisions,
-        episodes: t.episodes, records: t.records, firstLap: t.firstLap ?? null, raced: !!t.raced}))};
+        episodes: t.episodes, records: t.records, firstLap: t.firstLap ?? null, raced: !!t.raced, ...(t.preset ? {preset: Array.from(t.preset)} : {})}))};
   }
   static fromState(s) {
     if (s?.kind !== 'ppo-teams' || s.teams?.some(t => t.ppo.obsSize !== OBS_SIZE || t.ppo.actSize !== N_ACT))
@@ -197,6 +215,19 @@ export class TeamTrainer {
   }
 }
 
+// The team setup moves by lr times the mean of the cars' offsets weighted by the centred ranks of their
+// practice reward (-0.5 worst .. 0.5 best), each value kept in 0..1.
+function evolveSetup(genes, offsets, reward, lr) {
+  const n = reward.length, order = Array.from(reward.keys()).sort((a, b) => reward[a] - reward[b]), w = new Float64Array(n);
+  order.forEach((e, k) => w[e] = n > 1 ? k / (n - 1) - 0.5 : 0);
+  const sw = w.reduce((a, b) => a + Math.abs(b), 0) || 1;
+  for (let g = 0; g < N_SETUP; g++) {
+    let d = 0;
+    for (let e = 0; e < n; e++) d += w[e] * offsets[e][g];
+    genes[g] = Math.min(1, Math.max(0, genes[g] + lr * d / sw * 2));
+  }
+}
+
 // Worker side: train one team for a round and evaluate it. In phase 3 a share of its practice cars race
 // the other teams' drivers (PackEnv); their episodes are summed up in `race`.
 export function runTeamJob(job, getTrack) {
@@ -204,9 +235,20 @@ export function runTeamJob(job, getTrack) {
   const tracks = job.pool.map(k => getTrack(k)), pack = job.cfg.pack;
   const rivals = pack && job.rivals?.length ? job.rivals.map(d => ({ppo: driverFrom(d), genes: Float32Array.from(d.genes), team: d.team})) : [];
   const nPack = rivals.length ? Math.round(job.cfg.envs * pack.envShare) : 0, raceEps = [];
+  // setupSpread: each practice car drives the team setup plus its own offset (pairs with opposite offsets)
+  const sp = job.cfg.setupSpread || 0, offsets = sp ? [] : null;
+  const carGenes = e => {
+    if (!sp) return genes;
+    const o = e % 2 ? offsets[e - 1].map(v => -v) : Array.from({length: N_SETUP}, () => (rng.random() * 2 - 1) * sp);
+    offsets.push(o);
+    const g = Float32Array.from(genes);
+    for (let k = 0; k < N_SETUP; k++) g[k] = Math.min(1, Math.max(0, g[k] + o[k]));
+    return g;
+  };
   const envs = Array.from({length: job.cfg.envs}, (_, e) => {
-    if (e >= nPack) return new DriveEnv(tracks, rng, job.cfg.env, genes);
-    const pe = new PackEnv(tracks, rng, {...job.cfg.env, ...pack}, genes, rivals);
+    const cg = carGenes(e);
+    if (e >= nPack) return new DriveEnv(tracks, rng, job.cfg.env, cg);
+    const pe = new PackEnv(tracks, rng, {...job.cfg.env, ...pack}, cg, rivals);
     pe.sink = raceEps;
     return pe;
   });
@@ -216,6 +258,7 @@ export function runTeamJob(job, getTrack) {
   const race = nPack ? {episodes: raceEps.length, out: mean('failed'), retired: mean('retired'), contact: mean('contact'), atFault: mean('atFault'), dist: mean('dist')} : null;
   const ev = evaluate(ppo, getTrack(job.evalTrack), genes, {laps: job.cfg.evalLaps, timeCap: job.cfg.evalCap,
     stuckTimeout: job.cfg.env.stuckTimeout, repeat: job.cfg.env.repeat || 1, damage: job.cfg.evalDamage || 0});
-  return {kind: 'team', team: job.team, ppo: ppo.state(), train, eval: ev, race};
+  if (!sp) delete train.envReward;
+  return {kind: 'team', team: job.team, ppo: ppo.state(), train, eval: ev, race, ...(sp ? {offsets} : {})};
 }
 

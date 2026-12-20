@@ -8,6 +8,7 @@
 // An arm: {"env": {...}, "ppo": {...}, "preseason": {...}} merged into the run's settings, and "unseen":
 // "rivals" to make the rival, dirty-air and slipstream inputs unseen again (a run first entering phase 3),
 // "obs": {"raceProgress": false} for brain.js's OBS_OPTS, "oldNorm": true to use the input scaling as it was before 7d21492 (one count for every input).
+// "setup": {...} turns on staged car setups (SETUP_STAGES in teams.js) with the run's setups as presets.
 // "save": true writes each arm's trained run to experiments/checkpoints/quick-<name>-<arm>-s<seed>.json.
 // Results: experiments/logs/quick-<name>.json and a table on stdout.
 
@@ -44,6 +45,8 @@ if (process.argv[3] === '--arm') {
   const raw = fs.readFileSync(args.start), s = JSON.parse((args.start.endsWith('.gz') ? zlib.gunzipSync(raw) : raw).toString(), rev);
   const tt = TeamTrainer.fromState(s.pre ?? s);
   for (const k of ['env', 'ppo', 'preseason']) if (arm[k]) Object.assign(tt.cfg[k], arm[k]);
+  if (arm.setup) tt.cfg.setup = {...arm.setup};   // staged setups (teams.js SETUP_STAGES); the run's setups are the presets
+  const setup0 = tt.teams.map(t => Array.from(t.genes.slice(0, 5)));
   tt.teams.forEach(t => { t.envSeed += 1000 * seed; Object.assign(t.ppo.cfg, arm.ppo || {}); });
   if (arm.unseen === 'rivals') {
     const ks = OBS_LABELS.map((l, k) => /^(opp|dirty|slip)/.test(l) ? k : -1).filter(k => k >= 0);
@@ -69,7 +72,9 @@ if (process.argv[3] === '--arm') {
   const mean = (a, f) => a.reduce((s, x) => s + +f(x), 0) / a.length, last = train.slice(-5);
   console.log(JSON.stringify({arm: armName, seed, soloLaps: mean(solo, e => e.laps.length >= 2), soloStuck: mean(solo, e => e.stuck),
     soloDist: mean(solo, e => e.dist), raceFinish: mean(race, c => c.finished), raceRetired: mean(race, c => c.retired), raceStuck: mean(race, c => c.stuckOut),
-    raceDist: mean(race, c => c.dist), contact: mean(race, c => c.contact), trainOut: mean(last, x => x.out), trainStops: mean(last, x => x.stops)}));
+    raceDist: mean(race, c => c.dist), contact: mean(race, c => c.contact), trainOut: mean(last, x => x.out), trainStops: mean(last, x => x.stops),
+    setupMove: mean(tt.teams.flatMap((t, i) => setup0[i].map((v, g) => Math.abs(t.genes[g] - v))), v => v),
+    setup0, setup: tt.teams.map(t => Array.from(t.genes.slice(0, 5), v => +v.toFixed(3)))}));
   process.exit(0);
 }
 
@@ -90,7 +95,7 @@ await new Promise(done => {
   };
   feed();
 });
-const keys = ['soloLaps', 'soloStuck', 'soloDist', 'raceFinish', 'raceRetired', 'raceStuck', 'raceDist', 'contact', 'trainOut', 'trainStops'];
+const keys = ['setupMove', 'soloLaps', 'soloStuck', 'soloDist', 'raceFinish', 'raceRetired', 'raceStuck', 'raceDist', 'contact', 'trainOut', 'trainStops'];
 console.log('arm'.padEnd(14) + keys.map(k => k.padStart(11)).join(''));
 const table = {};
 for (const a of Object.keys(args.arms)) {
