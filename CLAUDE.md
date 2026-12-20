@@ -24,6 +24,7 @@ session's folder. Current layout (update it when it changes):
 | `SingleSeaterAI-experiments` | `experiments` | training, physics, tracks, experiments (the backend session) |
 | `SingleSeaterAI-imitation` | `imitation-check` | a knowledge-only check, never merged |
 | `SingleSeaterAI-simplify` | `simplify` | simplifying the code: dead code, shared helpers, removals |
+| `SingleSeaterAI-performance` | `performance` | training speed: profiling, faster code with identical results |
 
 `main` is the published app: every push to `main` deploys GitHub Pages. To commit to `main`, use a
 worktree of `main` (or merge your branch into it there), never a folder another session is using.

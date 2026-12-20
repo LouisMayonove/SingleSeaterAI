@@ -21,7 +21,6 @@ export const T_BLANKET = 85.0;
 const CIRCLE_OFFS = [1.8, 0.0, -1.8];   // collision shape: 3 circles along the body
 const CIRCLE_R = 1.0, HALF_LEN = 2.8, HALF_WID = 1.0;
 const HALF_TRACK = 0.85;                  // wheel centre from the car's centreline (m)
-const WHEEL_KEYS = ['surfFL', 'surfFR', 'surfRL', 'surfRR'];
 const E_CAR = 0.25, E_WALL = 0.15, MU_CONTACT = 0.35;
 
 const F64 = ['hw', 'x', 'y', 'yaw', 'vx', 'vy', 'r', 'delta', 'steer', 'pedal', 'axf',
@@ -114,7 +113,7 @@ export function gripFactor(c, i, axle) {
 
 // ---------------------------------------------------------------- dynamics
 export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
-  const sp = CAR, L = sp.wheelbase;
+  const sp = CAR, L = sp.wheelbase, wheelArr = c.wheelArr ??= [c.surfFL, c.surfFR, c.surfRL, c.surfRR];
   for (let i = 0; i < c.n; i++) {
     c.ghost[i] = Math.max(c.ghost[i] - dt, 0);
     if (!c.active[i]) continue;
@@ -123,7 +122,10 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     const v = Math.hypot(vx, vy), q = 0.5 * RHO * v * v;
 
     // aero
-    const [clf, clr, cda0] = aero(c, i);
+    // aero(c, i), without building an array every physics step
+    const fwg = c.frontWing[i], rwg = c.rearWing[i];
+    const clf = CAR.clfBase + CAR.clfRange * fwg, clr = CAR.clrBase + CAR.clrRange * rwg;
+    const cda0 = CAR.cdaBase + CAR.cdaFront * fwg + CAR.cdaRear * rwg;
     const loss = (1 - WAKE_DOWNFORCE * c.wake[i]) * (1 - 0.45 * c.dmgFloor[i]);
     const cda = cda0 * (1 - WAKE_DRAG * c.slip[i]) * (1 + 0.10 * c.dmgWing[i]);
     const downF = q * clf * loss * (1 - 0.6 * c.dmgWing[i]), downR = q * clr * loss;
@@ -142,7 +144,7 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
       const fwd = w < 2 ? sp.a : -sp.b, side = w % 2 ? -HALF_TRACK : HALF_TRACK;
       const dw = c.d[i] + fwd * srl + side * crl;                     // the wheel's offset from the centreline
       const off = Math.abs(dw) > c.hw[i] + KERB_WIDTH, code = off ? (dw > 0 ? c.runL[i] : c.runR[i]) : -1;
-      c[WHEEL_KEYS[w]][i] = code + 1;
+      wheelArr[w][i] = code + 1;
       const S = off ? SURFACES[code] : null, g = off ? S.grip : 1;
       if (w < 2) gripF += g / 2; else gripR += g / 2;
       if (off) { offDrag += S.drag / 4; offWheels++; }

@@ -252,12 +252,15 @@ export function runTeamJob(job, getTrack) {
     pe.sink = raceEps;
     return pe;
   });
-  if (job.cfg.env.warmStart ?? ENV_DEFAULTS.warmStart) warmUp(ppo, envs, rng);
-  const train = trainRound(ppo, envs, job.cfg.steps);
+  const t0 = performance.now();
+  if (job.cfg.env.warmStart ?? ENV_DEFAULTS.warmStart) warmUp(ppo, envs, rng, job.cfg.steps);
+  const t1 = performance.now(), train = trainRound(ppo, envs, job.cfg.steps), t2 = performance.now();
   const mean = k => raceEps.length ? +(raceEps.reduce((s, e) => s + +e[k], 0) / raceEps.length).toFixed(3) : null;
   const race = nPack ? {episodes: raceEps.length, out: mean('failed'), retired: mean('retired'), contact: mean('contact'), atFault: mean('atFault'), dist: mean('dist')} : null;
   const ev = evaluate(ppo, getTrack(job.evalTrack), genes, {laps: job.cfg.evalLaps, timeCap: job.cfg.evalCap,
     stuckTimeout: job.cfg.env.stuckTimeout, repeat: job.cfg.env.repeat || 1, damage: job.cfg.evalDamage || 0});
+  // where the worker's time went (ms): warm-up, driving and learning, timed run
+  train.ms = {warm: Math.round(t1 - t0), train: Math.round(t2 - t1), eval: Math.round(performance.now() - t2)};
   if (!sp) delete train.envReward;
   return {kind: 'team', team: job.team, ppo: ppo.state(), train, eval: ev, race, ...(sp ? {offsets} : {})};
 }
