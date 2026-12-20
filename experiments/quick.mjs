@@ -8,7 +8,7 @@
 // An arm: {"env": {...}, "ppo": {...}, "preseason": {...}} merged into the run's settings, and "unseen":
 // "rivals" to make the rival, dirty-air and slipstream inputs unseen again (a run first entering phase 3),
 // "obs": {"raceProgress": false} for brain.js's OBS_OPTS, "oldNorm": true to use the input scaling as it was before 7d21492 (one count for every input).
-// "phys": physics switches (physics.js PHYS_OPTS); "clearUnseen": true clears the weights of inputs that never varied.
+// "clearUnseen": true clears the weights of inputs that never varied.
 // "setup": {...} turns on staged car setups (SETUP_STAGES in teams.js) with the run's setups as presets.
 // "save": true writes each arm's trained run to experiments/checkpoints/quick-<name>-<arm>-s<seed>.json.
 // Results: experiments/logs/quick-<name>.json and a table on stdout.
@@ -31,7 +31,6 @@ if (process.argv[3] === '--arm') {
   const T = await load('tracks.js'), {TeamTrainer, runTeamJob} = await load('rl/teams.js'), {evaluate} = await load('rl/rollout.js');
   const {raceRun} = await load('rl/pack.js'), PPOm = await load('rl/ppo.js'), {OBS_LABELS, OBS_OPTS} = await load('brain.js');
   if (arm.obs) Object.assign(OBS_OPTS, arm.obs);
-  if (arm.phys) Object.assign((await load('physics.js')).PHYS_OPTS, arm.phys);   // physics switches, e.g. {"autoReverse": true}
   const rj = f => JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'tracks', f), 'utf8'));
   T.setCircuits(T.withTum(rj('circuits.json'), rj('tum-widths.json')));
   if (arm.oldNorm) PPOm.RunningNorm.prototype.update = function (X, rows) {

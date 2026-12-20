@@ -13,9 +13,6 @@ import {G, RHO, CAR, COMPOUNDS, MEDIUM} from './config.js';
 import {KERB_WIDTH, SURFACES} from './track.js';
 import {SETUP, IDX, DEFAULT_GENES, decode} from './setup.js';
 
-// Experiment switches (off: the physics as published). autoReverse: reverse is selected by the pedal (see integrate).
-export const PHYS_OPTS = {autoReverse: false};
-
 export const WEAR_K = 1.0e-7;     // wear per joule of sliding energy
 export const HEAT_K = 2.2e-4;     // deg C per joule of sliding energy
 export const COOL_K = 0.020;      // cooling rate (1/s), increased with speed
@@ -32,7 +29,7 @@ const F64 = ['hw', 'x', 'y', 'yaw', 'vx', 'vy', 'r', 'delta', 'steer', 'pedal', 
   'dmgWing', 'dmgFloor', 'dmgSusp', 'dmgChassis', 'punctF', 'punctR', 'steerPull',
   'ghost', 'wake', 'slip', 's', 'd', 'wallL', 'wallR',
   'wallImpact',
-  'revReq', 'revHold',
+  'revHold',
   'spinR', 'lockF'];   // for drawing only: rear wheelspin and front lock-up, 0..1 (see integrate)   // reverse-gear request (driver's third output) and how long it has been held at a standstill      // total wall impact speed above 2.5 m/s (m/s), for the time-trial score
 const U8 = ['active', 'dnf', 'offtrack', 'compound',
   'surfFL', 'surfFR', 'surfRL', 'surfRR',   // surface under each wheel: 0 track or kerb, 1 + run-off surface
@@ -165,20 +162,15 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     // longitudinal forces
     const pedal = Math.max(-1, Math.min(1, c.pedal[i]));
     let throttle = Math.max(pedal, 0), brake = Math.max(-pedal, 0);
-    // Reverse is its own gear, not part of the brake: it engages only after the reverse request has been
-    // held above 0.5 for 1 s at a standstill, and disengages when the request is released at a standstill.
-    // In reverse the throttle drives backwards; the brake always works against the motion.
+    // Reverse from the pedal: braking held for 1 s at a standstill selects reverse, where the pedal is mirrored
+    // (braking drives backwards, the throttle brakes); throttle at a standstill selects forward again. A separate
+    // reverse output, used until December 2026, drifted with nothing to learn from while moving and trapped cars
+    // in reverse in races (docs/status.md).
     const still = Math.abs(vx) < 0.5;
-    if (PHYS_OPTS.autoReverse) {
-      // reverse from the pedal alone (the reverse request is ignored): braking held 1 s at a standstill selects
-      // reverse, where braking drives backwards and the throttle brakes; throttle at a standstill selects forward
-      if (c.reverse[i]) { if (still && pedal > 0.1) c.reverse[i] = 0; c.revHold[i] = 0; }
-      else if (still && pedal < -0.5) { c.revHold[i] += dt; if (c.revHold[i] >= 1) { c.reverse[i] = 1; c.revHold[i] = 0; } }
-      else c.revHold[i] = 0;
-      if (c.reverse[i]) [throttle, brake] = [brake, throttle];
-    } else if (c.reverse[i]) { if (still && c.revReq[i] <= 0) c.reverse[i] = 0; c.revHold[i] = 0; }
-    else if (still && c.revReq[i] > 0.5) { c.revHold[i] += dt; if (c.revHold[i] >= 1) { c.reverse[i] = 1; c.revHold[i] = 0; } }
+    if (c.reverse[i]) { if (still && pedal > 0.1) c.reverse[i] = 0; c.revHold[i] = 0; }
+    else if (still && pedal < -0.5) { c.revHold[i] += dt; if (c.revHold[i] >= 1) { c.reverse[i] = 1; c.revHold[i] = 0; } }
     else c.revHold[i] = 0;
+    if (c.reverse[i]) [throttle, brake] = [brake, throttle];
     const rev = c.reverse[i] === 1, dir = vx > 0.5 ? 1 : vx < -0.5 ? -1 : 0;
     const fDrive = rev ? -3500 * throttle : throttle * Math.min(sp.power / Math.max(vx, 5), sp.maxDriveForce);
     const fBrake = brake * sp.maxBrakeForce * Math.abs(dir);

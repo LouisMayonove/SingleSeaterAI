@@ -34,13 +34,13 @@ export function warmUp(ppo, envs, rng, steps = 0) {
 export function trainRound(ppo, envs, steps) {
   const S = OBS_SIZE, Ne = envs.length, N = Ne * steps;
   const X = new Float32Array(N * S), RAW = new Float32Array(N * S), A = new Float64Array(N * N_ACT), LOGP = new Float64Array(N),
-    V = new Float64Array(N), R = new Float64Array(N), BOOT = new Float64Array(N), DONE = new Uint8Array(N), MASK = new Uint8Array(N);
+    V = new Float64Array(N), R = new Float64Array(N), BOOT = new Float64Array(N), DONE = new Uint8Array(N);
   const episodes = [], envReward = new Float64Array(Ne), t0 = performance.now();
   for (let t = 0; t < steps; t++) for (let e = 0; e < Ne; e++) {
     const i = t * Ne + e, env = envs[e];
     if (e === 0) {                                    // every car's decision of this step, the networks run once for all
       for (let k = 0; k < Ne; k++) RAW.set(envs[k].obs, (i + k) * S);
-      ppo.actMany(RAW, X, i, Ne, A, LOGP, V, MASK);
+      ppo.actMany(RAW, X, i, Ne, A, LOGP, V);
     }
     const r = env.step(A.subarray(i * N_ACT, (i + 1) * N_ACT));
     R[i] = r.reward; envReward[e] += r.reward;
@@ -56,7 +56,7 @@ export function trainRound(ppo, envs, steps) {
   for (let i = 0; i < N; i++) R[i] = R[i] / sd + BOOT[i];
   const lastV = envs.map(env => ppo.value(env.obs));
   const {ADV, RET} = gae(R, DONE, V, lastV, steps, Ne, ppo.cfg.gamma, ppo.cfg.lam);
-  const st = ppo.update({X, A, LOGP, ADV, RET, MASK, rows: N});
+  const st = ppo.update({X, A, LOGP, ADV, RET, rows: N});
   ppo.norm.update(RAW, N);
   const mean = k => episodes.length ? episodes.reduce((s, e) => s + +e[k], 0) / episodes.length : NaN;
   return {decisions: N, episodes: episodes.length, epDist: mean('dist'), epStuck: mean('failed'), epWall: mean('impact'),

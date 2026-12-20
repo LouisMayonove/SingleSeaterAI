@@ -11,8 +11,8 @@ import {diverging} from './colors.js';
 
 const FONT = '"Bahnschrift", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
 const GROUPS = [
-  {g: 'motion', name: 'Motion', color: '#e9e9ee', test: l => /^(speed|lateral_speed|yaw_rate|steer_angle|reverse_gear)/.test(l),
-    say: 'Speed, sliding and turning, the steering angle, and whether the car is in reverse gear.'},
+  {g: 'motion', name: 'Motion', color: '#e9e9ee', test: l => /^(speed|lateral_speed|yaw_rate|steer_angle|reverse_gear|last_)/.test(l),
+    say: 'Speed, sliding and turning, the steering angle, whether the car is in reverse gear, and its last steering and pedal request.'},
   {g: 'where', name: 'Where the car is', color: '#7dd3fc', test: l => /^(track_offset|edge_|room_|surface|heading_)/.test(l),
     say: 'Where the car sits across the track, the room to the edge and to the wall on each side, the surface under each wheel, and its angle to the track.'},
   {g: 'ahead', name: 'Track ahead', color: '#2dd4bf', test: l => /^preview/.test(l),
@@ -28,13 +28,13 @@ const GROUPS = [
   {g: 'corners', name: 'Corners ahead', color: '#f5c518', test: l => /^corner/.test(l), say: 'How tight the tightest corner is in each of four stretches ahead.'},
 ];
 const groupOf = OBS_LABELS.map(l => GROUPS.find(G => G.test(l)) ?? GROUPS[0]);
-const OUTS = ['Steer', 'Pedal', 'Reverse'];
+const OUTS = ['Steer', 'Pedal'];
 const nice = l => l.replace(/^preview(\d+)_x$/, 'line $1 m ahead, forward').replace(/^preview(\d+)_y$/, 'line $1 m ahead, sideways')
   .replace(/^ahead(\d+)_(\w+)_(left|right)$/, '$2 $3, $1 m ahead').replace(/^room_/, 'wall ').replace(/^opp(\d)_(\w+)$/, (_, k, f) => `rival ${+k + 1} ${({x: 'ahead', y: 'beside', vx: 'closing', vy: 'sideways speed', present: 'present'})[f]}`)
   .replace(/^corner(\d+)_(\d+)$/, 'tightest corner $1–$2 m ahead').replace(/^setup_/, 'setup: ').replace(/_/g, ' ');
 
 // The driver's network on one observation: inputs (normalised as the network sees them), hidden
-// layers (tanh) and the three outputs (steering, pedal, reverse request; clipped to -1..1 when applied).
+// layers (tanh) and the two outputs (steering, pedal; clipped to -1..1 when applied).
 function activations(ppo, raw) {
   const x = ppo.norm.apply(raw, new Float64Array(raw.length), 0, 0), net = ppo.pi;
   net.forward(x);
@@ -287,7 +287,7 @@ export function init(root, ctx) {
     const thr = Math.max(0, out[1]), brk = Math.max(0, -out[1]);
     oq('.thr').style.width = `${thr * 100}%`; oq('.thr-v').textContent = `${Math.round(thr * 100)}%`;
     oq('.brk').style.width = `${brk * 100}%`; oq('.brk-v').textContent = `${Math.round(brk * 100)}%`;
-    const rv = oq('.rev-v'); rv.textContent = reversing ? 'In reverse' : out[2] > 0.5 ? 'Asking' : 'Forward'; rv.classList.toggle('muted', !reversing && out[2] <= 0.5);
+    const rv = oq('.rev-v'); rv.textContent = reversing ? 'In reverse' : 'Forward'; rv.classList.toggle('muted', !reversing);
   }
 
   function drawMini(i) {

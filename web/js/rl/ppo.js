@@ -211,11 +211,10 @@ export const PPO_DEFAULTS = {
   hidden: [64, 64], vfHidden: null, lr: 3e-4,           // vfHidden: the critic's hidden layers (null: same as the policy's)
   gamma: 0.99, lam: 0.95, clip: 0.2, epochs: 6, minibatch: 256,
   entCoef: 0, vfCoef: 0.5, maxGradNorm: 0.5, logStdInit: -0.5, logStdMin: -3, targetKL: 0.03,
-  // reverseMask: the reverse request (action 2) counts in the probability ratio only near a standstill (speed
-  // input under reverseSpeed), where it can matter; klK3: KL estimate (r - 1) - log r, checked per minibatch;
+  // klK3: KL estimate (r - 1) - log r, checked per minibatch;
   // retNorm: rewards divided by a running sd of the discounted return; muBound: pulls policy means back into
   // [-1, 1] (a mean past the clip no longer explores).
-  reverseMask: false, reverseSpeed: 0.03, klK3: true, retNorm: false, muBound: 0,
+  klK3: true, retNorm: false, muBound: 0,
   // logStdMinEnd: the noise floor falls from logStdMin to this between updates logStdMinFrom and logStdMinTo (null: fixed)
   logStdMinEnd: null, logStdMinFrom: 0, logStdMinTo: 1,
 };
@@ -250,20 +249,18 @@ export class PPO {
     const mu = Float64Array.from(this.pi.forward(x)), v = this.vf.forward(x)[0];
     const a = new Float64Array(this.actSize);
     let logp = 0;
-    const mask = this.revMasked(raw, ro);
     for (let j = 0; j < this.actSize; j++) {
       const std = Math.exp(this.logStd[j]), e = deterministic ? 0 : this.rng.normal(0, 1);
       a[j] = mu[j] + std * e;
-      if (j === 2 && mask) continue;
       logp += -0.5 * e * e - this.logStd[j] - 0.5 * LOG2PI;
     }
-    return {a, mu, logp, v, mask};
+    return {a, mu, logp, v};
   }
   // act() for the n observations in rows i0 .. i0 + n - 1 of raw (each obsSize wide), the networks run as one
   // batch: the same numbers as n calls of act() in turn (the same sums in the same order, the same noise draws in
   // the same order), without their allocations. Writes per row the normalised observation to X, the sampled
-  // action (unclipped) to A, and the log probability, value and reverse mask to LOGP, V and MASK.
-  actMany(raw, X, i0, n, A, LOGP, V, MASK) {
+  // action (unclipped) to A, and the log probability and value to LOGP and V.
+  actMany(raw, X, i0, n, A, LOGP, V) {
     const S = this.obsSize, M = this.actSize;
     if (this._rowsN !== n) { this._xb = new Float64Array(n * S); this._rows = Int32Array.from({length: n}, (_, r) => r); this._rowsN = n; }
     const xb = this._xb;
@@ -271,15 +268,14 @@ export class PPO {
     X.set(xb, i0 * S);
     const MU = this.pi.forwardBatch(xb, this._rows, S), VV = this.vf.forwardBatch(xb, this._rows, S);
     for (let r = 0; r < n; r++) {
-      const i = i0 + r, mask = this.revMasked(raw, i * S);
+      const i = i0 + r;
       let logp = 0;
       for (let j = 0; j < M; j++) {
         const std = Math.exp(this.logStd[j]), e = this.rng.normal(0, 1);
         A[i * M + j] = MU[r * M + j] + std * e;
-        if (j === 2 && mask) continue;
         logp += -0.5 * e * e - this.logStd[j] - 0.5 * LOG2PI;
       }
-      LOGP[i] = logp; V[i] = VV[r]; MASK[i] = mask ? 1 : 0;
+      LOGP[i] = logp; V[i] = VV[r];
     }
   }
   // retNorm: updates the running variance of the discounted return with this round's rewards R (rows t * Ne + e)
@@ -297,8 +293,6 @@ export class PPO {
     st.var = (st.var * old + m * steps * Ne) / tot; st.count = tot;
     return Math.sqrt(st.var) + 1e-8;
   }
-  // whether this decision's reverse request is left out of the probability ratio (reverseMask, moving)
-  revMasked(raw, ro = 0) { return this.cfg.reverseMask && this.actSize > 2 && Math.abs(raw[ro]) > this.cfg.reverseSpeed; }
   // the noise floor (log) at this update
   stdFloor() {
     const c = this.cfg;
@@ -329,8 +323,7 @@ export class PPO {
         for (let q = 0; q < bn; q++) {
           const r = rows[q];
           let logp = 0;
-          const masked = buf.MASK?.[r];
-          for (let j = 0; j < M; j++) { if (masked && j === 2) continue; const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - MU[q * M + j]) / std; logp += -0.5 * z * z - this.logStd[j] - 0.5 * LOG2PI; }
+          for (let j = 0; j < M; j++) { const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - MU[q * M + j]) / std; logp += -0.5 * z * z - this.logStd[j] - 0.5 * LOG2PI; }
           const adv = (buf.ADV[r] - am) / as, ratio = Math.exp(logp - buf.LOGP[r]);
           const clipped = (adv > 0 && ratio > 1 + c.clip) || (adv < 0 && ratio < 1 - c.clip);
           piLoss -= Math.min(ratio * adv, Math.max(1 - c.clip, Math.min(1 + c.clip, ratio)) * adv) / n;
@@ -340,9 +333,8 @@ export class PPO {
           const dLogp = clipped ? 0 : -ratio * adv / bn;       // d(policy loss)/d(log prob)
           for (let j = 0; j < M; j++) {
             const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - MU[q * M + j]) / std, mu = MU[q * M + j];
-            const on = !(masked && j === 2);
-            dMu[q * M + j] = (on ? dLogp * z / std : 0) + (c.muBound ? c.muBound * (mu - Math.max(-1, Math.min(1, mu))) / bn : 0);
-            gPi[nPi + j] += (on ? dLogp * (z * z - 1) : 0) - c.entCoef / bn;   // entropy bonus raises log std
+            dMu[q * M + j] = dLogp * z / std + (c.muBound ? c.muBound * (mu - Math.max(-1, Math.min(1, mu))) / bn : 0);
+            gPi[nPi + j] += dLogp * (z * z - 1) - c.entCoef / bn;   // entropy bonus raises log std
           }
           count++;
         }

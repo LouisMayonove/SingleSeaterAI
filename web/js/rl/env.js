@@ -26,7 +26,8 @@ export const ENV_DEFAULTS = {
   repeat: 1,              // control steps each decision is held for (1 = 20 decisions a second, 2 = 10)
   idleCost: 0,            // reward lost per decision spent below idleSpeed (standing still earns nothing otherwise)
   idleSpeed: 3,           // m/s
-  steerChangeCost: 0,     // reward lost per unit of change of the steering request between decisions (smooth driving)
+  steerChangeCost: 0,     // reward lost per unit of change of the steering request between decisions (smooth driving; the
+                          // app's teams use 0.1, teams.js); practice races (pack.js) do not charge it
   stuckCost: 0,           // reward lost when the episode ends because the car got stuck or crashed out
   startLineShare: 0,      // share of episodes that start on the real start line (from standstill, like the timed run)
   rollingShare: 0,        // share of the other episodes that start on the move: random speed, line and angle

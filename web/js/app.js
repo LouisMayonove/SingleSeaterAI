@@ -423,7 +423,7 @@ function renderTables() {
   const raceCell = k => { const x = lastRace?.teams[k]?.race; return x ? `<td class="num">${Math.round(100 * x.out)}% out · ${x.atFault.toFixed(1)} m/s</td>` : '<td class="num muted">–</td>'; };
   const raceHead = lastRace ? `<th class="num" title="Its practice races in round ${lastRace.round + 1}: share of them it did not finish (stopped, crashed out or retired), then the car contact it caused, in m/s of impact per race">Practice races</th>` : '';
   ui.teams.innerHTML = `<thead><tr><th>Team</th><th class="num" title="Front / rear wing angle of the team's car">Wings F / R</th><th class="num" title="Simulated driving the team has practised">Practice</th>
-    <th class="num" title="Random variation on steering / pedal / reverse while practising: it shrinks as the driver gets sure of itself">Exploration</th><th class="num">Last timed run</th><th>First lap</th><th class="num">Records</th>${raceHead}</tr></thead><tbody>${teamRows(trainer).map((r, k) =>
+    <th class="num" title="Random variation on steering / pedal while practising: it shrinks as the driver gets sure of itself">Exploration</th><th class="num">Last timed run</th><th>First lap</th><th class="num">Records</th>${raceHead}</tr></thead><tbody>${teamRows(trainer).map((r, k) =>
     `<tr>${teamCell(r.team)}<td class="num">${Math.round(100 * r.front)}/${Math.round(100 * r.rear)}</td>
     <td class="num">${r.hours.toFixed(1)} h</td><td class="num">${r.noise.map(v => v.toFixed(2)).join(' / ')}</td><td class="num">${esc(r.now)}</td>
     <td>${r.firstLap ? `Round ${r.firstLap.round + 1}, ${esc(trackName(r.firstLap.track))}` : '<span class="muted">Not yet</span>'}</td><td class="num">${r.records}</td>${lastRace ? raceCell(k) : ''}</tr>`).join('')}</tbody>`;

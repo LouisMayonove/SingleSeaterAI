@@ -12,6 +12,9 @@ purpose of every file, [training.md](training.md) for how training works, [physi
 **Published (`main`, 18 December):** pre-season training in three phases (alone; damage from round 1,500;
 practice races from round 3,000), training settings the user can change, time estimates, skid marks and
 smoke.
+**Published 20 December:** drivers with two outputs (reverse from the pedal) and smooth steering (they see
+their last requests; steering changes cost reward), damage from the start of the pre-season, 60 Hz physics
+(section "Smooth steering, pedal reverse, damage from the start" below). Earlier saved runs cannot be loaded.
 
 **Built since, not yet on `main`** (`ui-phase` and `experiments`, reviewed by the user in the local app):
 
@@ -770,6 +773,32 @@ In order of priority (20 December):
    with 8-10 seeds; curriculum by track difficulty.
 10. **Smaller items:** steering sawing on straights; track limits (running wide on tarmac run-off on
     purpose); asymmetric track edges; the cause of the Firefox freezes (watch the session log for restarts).
+
+## Smooth steering, pedal reverse, damage from the start (20 December 2026, now the defaults)
+
+Found by measuring trained drivers: every team's steering and pedal noise sat at the floor (0.18), and
+with that practice noise the drivers finished a third of 2-lap runs; the reverse output drifted while
+moving (no effect, so nothing to learn) and in 10-car races 40% of the stuck cars sat braking in reverse
+gear, unable to release it. Tests (`ppo-drive.mjs`, logs `nr-*`; `quick.mjs`, `quick-q1-race.json`), 4 seeds
+unless noted, completions over each seed's last 10 timed runs on 5 circuits:
+
+| Test | Result |
+|---|---|
+| Noise floor falling to 0.05 or 0.10 | steering on straights 5-10x calmer, laps faster, but 3-4x more stops: kept at 0.18 |
+| Steering change cost 0.1 + last requests as inputs (floor 0.18) | as calm, and 96% of runs completed (2 seeds) against 92% |
+| Damage from round 0 (ramp 300) without / with the steering cost, solo runs with damage | 97 / **144** of 200, against 106 for damage after 3,000 rounds (4,500 updates) |
+| + pedal reverse, then 1,000 updates of 4-car practice races | **121 of 200 races finished** (seeds 33, 18, 33, 37), against 71 (current path) and 75 (without pedal reverse) |
+
+Now the defaults: the reverse output is gone (reverse from the pedal, physics.md), the driver sees its last
+steering and pedal request (`last_steer`, `last_pedal`; 105 inputs, 2 outputs), steering changes cost 0.1
+per unit in solo practice (`env.steerChangeCost`), and damage with the 1.0 wall cost ramps in over the first
+300 rounds (`preseason.damageFrom` 0). Runs saved before this cannot be loaded. Also fixed: rolling starts
+moved the car without updating where it is across the track, so their first input was wrong.
+
+Still open: the tests raced 4 cars among drivers of the same path; the app's 10-car races are harder, and
+damage stays the main cause of retirements (cumulative, never repaired). Whether practice or early season
+races should use milder damage is a design question. The noise floor schedule (`ppo.logStdMinEnd`) remains
+as an option.
 
 ## Training fixes from the ML review, short tests (20 December 2026, `experiments` branch)
 

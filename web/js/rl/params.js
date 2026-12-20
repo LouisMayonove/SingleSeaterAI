@@ -51,6 +51,8 @@ export const TRAINING_PARAMS = [
     say: 'A car with no progress for this long is stopped, in practice and in the timed run.'},
   {path: 'env.wallCost', group: 'practice', label: 'Wall cost (phase 1)', kind: 'number', min: 0, max: 5, step: 0.05, unit: 'per m/s',
     say: 'Reward lost per m/s of wall impact. In phase 2 it rises to the phase-2 wall cost.'},
+  {path: 'env.steerChangeCost', group: 'practice', label: 'Steering change cost', kind: 'number', min: 0, max: 1, step: 0.01, unit: 'per change',
+    say: 'Reward lost for changing the steering request between decisions. Smooth steering: fewer wall scrapes, less sliding.'},
   {path: 'env.idleCost', group: 'practice', label: 'Standing-still cost', kind: 'number', min: 0, max: 0.5, step: 0.01, unit: 'per decision',
     say: 'Reward lost for every decision spent below 3 m/s.'},
   {path: 'env.stuckCost', group: 'practice', label: 'Stopping or crashing out cost', kind: 'number', min: 0, max: 30, step: 0.5,

@@ -23,7 +23,9 @@ export function teamsConfig(over = {}) {
     // learning settings from the settings search of 18 December 2026 (set c04, docs/status.md): a higher
     // floor on the exploration noise and a small entropy bonus keep drivers exploring
     ppo: {...PPO_DEFAULTS, hidden: [32, 32], epochs: 3, lr: 4.33e-4, entCoef: 4.76e-4, logStdMin: -1.74, gamma: 0.98, targetKL: 0.037},
-    env: {...ENV_DEFAULTS, repeat: 2, stuckTimeout: 6, wallCost: 0.3, idleCost: 0.2, stuckCost: 5, startLineShare: 0.25, rollingShare: 0.6, cornerShare: 0.4},
+    // steerChangeCost: smooth steering (with the last requests as inputs); tests of 20 December 2026: steering on straights
+    // 5-10x calmer, and with damage from the start half the retirements (docs/status.md)
+    env: {...ENV_DEFAULTS, repeat: 2, stuckTimeout: 6, wallCost: 0.3, idleCost: 0.2, stuckCost: 5, startLineShare: 0.25, rollingShare: 0.6, cornerShare: 0.4, steerChangeCost: 0.1},
     evalLaps: 2, evalCap: 300,
     seed: 1, poolChoice: 'all',
     // The pre-season (docs/status.md, "Where the app is going"). Phase 1, getting round the tracks: alone,
@@ -39,7 +41,9 @@ export function teamsConfig(over = {}) {
     // line begin on the run-off beside the track, to learn to rejoin. Settings from the phase-3 experiments
     // of 18 December (docs/status.md): racing a quarter of the time and grass starts keep the most of the
     // drivers' solo driving. The timed run stays alone.
-    preseason: {damageFrom: 1500, rampRounds: 200, damage: 1, wallCost: 1.0,
+    // Damage from the start (20 December 2026): drivers that meet damage only after 1,500 rounds keep a wall-bouncing
+    // style; with damage ramped in over the first 300 rounds, they finish more runs with damage and more practice races.
+    preseason: {damageFrom: 0, rampRounds: 300, damage: 1, wallCost: 1.0,
       racesFrom: 3000, raceShare: 0.25, cars: 5, gridShare: 0.5, spread: 150, contactCost: 1, contactFaultOnly: true, stopCost: 10, grassShare: 0.4},
     // Staged car setups (experiments; null = off: each team keeps its random setup from round 0). With
     // `setup`: every team drives the default setup (all 0.5) until presetFrom, then moves to its own preset

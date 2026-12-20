@@ -10,21 +10,19 @@ export const SIDE_PREVIEW = [0, 30, 80, 160, 300];
 export const SIDE_FIELDS = ['edge_left', 'edge_right', 'wall_left', 'wall_right', 'runoff_left', 'runoff_right'];
 // tightest corner (largest curvature) in each window ahead, metres
 export const CORNER_WINDOWS = [[0, 50], [50, 100], [100, 175], [175, 300]];
-// what the driver controls: steering (-1 right .. 1 left), pedal (-1 full brake .. 1 full throttle) and
-// the reverse-gear request (see physics.js: held above 0.5 for 1 s at a standstill)
-export const ACTIONS = ['steer', 'pedal', 'reverse'];
+// what the driver controls: steering (-1 right .. 1 left) and pedal (-1 full brake .. 1 full throttle; braking
+// held at a standstill selects reverse, see physics.js)
+export const ACTIONS = ['steer', 'pedal'];
 export const N_ACT = ACTIONS.length;
 // raceProgress: whether race_progress is filled in. Its scale differs between practice (distance / (episode
 // time x 70 m/s)) and timed runs or races (share of the race distance), so a driver would read the same moment
 // of a race differently in training and in a race; 0 until strategy needs it.
-// lastAction (experiment): the race_progress and laps_to_pit slots carry the driver's last steering and pedal request
-// instead (both are constant in training today), so a smoothing cost can be judged without changing the input count.
-export const OBS_OPTS = {raceProgress: false, lastAction: false};
+export const OBS_OPTS = {raceProgress: false};
 export const N_OPP = 3;            // nearest opponents sensed
 export const OPP_RANGE = 80;
 
 export const OBS_LABELS = [
-  'speed', 'lateral_speed', 'yaw_rate', 'steer_angle', 'reverse_gear',
+  'speed', 'lateral_speed', 'yaw_rate', 'steer_angle', 'reverse_gear', 'last_steer', 'last_pedal',
   'track_offset', 'edge_left', 'edge_right', 'room_left', 'room_right',
   'surface_front_left', 'surface_front_right', 'surface_rear_left', 'surface_rear_right',
   'heading_sin', 'heading_cos',
@@ -54,6 +52,7 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
     const cy = Math.cos(c.yaw[i]), sy = Math.sin(c.yaw[i]), hw = c.hw[i] || tr.halfWidth;
     obs[k++] = c.vx[i] / 90; obs[k++] = c.vy[i] / 10; obs[k++] = c.r[i] / 1.5;
     obs[k++] = c.delta[i] / CAR.maxSteer; obs[k++] = c.reverse[i];
+    obs[k++] = c.steer[i]; obs[k++] = c.pedal[i];          // its last requests, so it can steer smoothly (steerChangeCost)
     // where the car is across the track: offset, distance to each edge (negative = beyond it) and wall,
     // and the surface under each wheel (0 track or kerb, then 1/3 tarmac, 2/3 grass, 1 gravel run-off)
     obs[k++] = c.d[i] / hw; obs[k++] = (hw - c.d[i]) / 10; obs[k++] = (hw + c.d[i]) / 10;
@@ -111,8 +110,8 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
       }
     }
     k += N_OPP * 5;
-    obs[k++] = OBS_OPTS.lastAction ? c.steer[i] : OBS_OPTS.raceProgress ? clip(race.progress[i] / total, 0, 1) : 0;
-    obs[k++] = OBS_OPTS.lastAction ? c.pedal[i] : Math.min(race.lapsToPit(i), 5) / 5;
+    obs[k++] = OBS_OPTS.raceProgress ? clip(race.progress[i] / total, 0, 1) : 0;
+    obs[k++] = Math.min(race.lapsToPit(i), 5) / 5;
     const genes = race.genes[i];
     for (let g = 0; g < N_SETUP; g++) obs[k++] = genes[g] - 0.5;
     // corners ahead, on a square-root scale like corner speed: 1 = a 40 m radius bend, 2 = 10 m
