@@ -997,6 +997,7 @@ body:not(.expert) .x-only { display: none !important; }
 
 /* the live view: the track and the brain side by side, the timing tower under the brain */
 #tab-train .live { display: flex; flex-direction: column; gap: var(--s4); }
+#tab-train .live > .stage-view { flex: none; }   /* as tall as its content: in a column, its 640px basis became a fixed height that cut off the playback bar */
 #tab-train .live.driving .brain-panel { display: none; }
 .live-under { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: var(--s4); align-items: start; }
 .live.driving .live-under { grid-template-columns: minmax(0, 1fr); }
