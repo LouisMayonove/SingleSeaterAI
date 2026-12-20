@@ -165,7 +165,7 @@ export function init(root, ctx) {
     $('.ss-pre-ready').innerHTML = rd ? `${Math.round(100 * rd.finishShare)}<small>%</small>` : '–';
     $('.ss-pre-ready').className = 'num ss-pre-ready ' + (rd ? (rd.warn ? 'tx-warn' : 'tx-good') : '');
     $('.ss-pre-text').textContent = se.base ? `The drivers were frozen after round ${base.toLocaleString()}. Each weekend's practice starts from them.`
-      : rd ? `Readiness measured at round ${rd.round.toLocaleString()}.` : 'Readiness is measured in the season setup.';
+      : rd ? `Readiness measured at round ${rd.round.toLocaleString()}.` : 'Race readiness not checked yet: the check runs when the pre-season ends, or now from the season setup.';
   }
 
   // finishing positions per team, race by race: a number, 'R' (retired) or '?' (not seen yet)
