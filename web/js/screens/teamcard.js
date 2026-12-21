@@ -7,7 +7,7 @@
 import {team} from '../config.js';
 import {esc} from '../util.js';
 import {getTrack, circuitList} from '../tracks.js';
-import {fmtLap} from '../rl/report.js';
+import {fmtLap, median, simHours} from '../rl/report.js';
 import {probeTracks, measure, fieldTraits, TRAITS} from '../tabs/probe.js';
 import {activations} from '../tabs/brain.js';
 import {NetView} from '../tabs/netview.js';
@@ -20,6 +20,82 @@ function personality(app) {
   const se = app.season, tt = se.practice ?? se.pre;
   const now = measure(tt.teams, probeTracks(circuitList).map(getTrack));
   return fieldTraits(tt.teams, se.ui.traitAvg && Object.keys(se.ui.traitAvg).length === tt.teams.length ? se.ui.traitAvg : now);
+}
+
+
+// A small line chart as SVG: series [{pts: [[x, y]], color, width, dash}], y from 0 to yMax; marks: [{x, label}]
+function chart(series, {yMax, yTicks = [], xMax, xLabel = '', marks = [], invert = false, H = 130} = {}) {
+  const W = 390, L = 34, R = W - 6, T = 8, B = H - 20;
+  const X = x => L + (R - L) * x / Math.max(1, xMax), Y = y => invert ? T + (B - T) * (y - 1) / Math.max(1, yMax - 1) : B - (B - T) * Math.min(y, yMax) / yMax;
+  const grid = yTicks.map(t => `<line x1="${L}" x2="${R}" y1="${Y(t.v)}" y2="${Y(t.v)}" class="gl"/><text x="${L - 4}" y="${Y(t.v) + 3}" text-anchor="end">${t.label}</text>`).join('');
+  const mk = marks.map(m => `<line x1="${X(m.x)}" x2="${X(m.x)}" y1="${T}" y2="${B}" class="mk"/><text x="${X(m.x) + 3}" y="${T + 8}" class="mkt">${esc(m.label)}</text>`).join('');
+  const lines = series.map(sr => sr.pts.length ? `<polyline fill="none" stroke="${sr.color}" stroke-width="${sr.width ?? 2}"${sr.dash ? ' stroke-dasharray="3 3"' : ''} points="${sr.pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ')}"/>`
+    + (sr.dots ? sr.pts.map(([x, y]) => `<circle cx="${X(x).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="3" fill="${sr.color}"/>`).join('') : '') : '').join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${mk}${lines}<text x="${R}" y="${H - 4}" text-anchor="end">${esc(xLabel)}</text></svg>`;
+}
+// rolling mean over w points, then at most n points kept
+function smoothDown(ys, w, n = 160) {
+  const out = [];
+  let sum = 0;
+  for (let i = 0; i < ys.length; i++) { sum += ys[i]; if (i >= w) sum -= ys[i - w]; out.push([i, sum / Math.min(i + 1, w)]); }
+  const step = Math.max(1, Math.ceil(out.length / n));
+  return out.filter((_, i) => i % step === 0 || i === out.length - 1);
+}
+
+// The team's learning curve and numbers from the pre-season's timed runs (one a round)
+function training(se, id, trackLen) {
+  const tt = se.pre, h = tt.history, t = tt.teams.find(x => x.id === id);
+  if (!h.length) return '<p class="muted">Nothing to show before the first round.</p>';
+  const mine = h.map(r => { const row = r.teams[id]; return row ? Math.min(2, row.laps.length >= 2 ? 2 : row.dist / trackLen(r.track)) : 0; });
+  const field = h.map(r => median(r.teams.map(row => Math.min(2, row.laps.length >= 2 ? 2 : row.dist / trackLen(r.track)))));
+  const w = Math.max(1, Math.round(h.length / 25));
+  const pre = tt.cfg.preseason ?? {}, marks = [];
+  if (pre.racesFrom && pre.racesFrom < h.length) marks.push({x: pre.racesFrom, label: 'Races'});
+  if (t?.firstLap) marks.push({x: t.firstLap.round, label: 'First lap'});
+  const recent = h.slice(-50).map(r => r.teams[id]).filter(Boolean);
+  const lapped = recent.filter(r => r.laps.length).length, crashed = recent.filter(r => r.dnf || r.stuck).length;
+  const recs = Object.keys(t?.records ?? {}).filter(k => (tt.teams.every(o => o.id === id || !(o.records?.[k]?.lap < t.records[k].lap)) && t.records[k].lap)).length;
+  const stat = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+  return `<p class="small muted">How far it gets in each round's timed run (2 laps), against the middle team of the field.</p>
+    ${chart([{pts: smoothDown(field, w), color: '#6b6b75', width: 1.5, dash: true}, {pts: smoothDown(mine, w), color: 'var(--c)'}],
+      {yMax: 2, xMax: h.length - 1, xLabel: `round ${h.length.toLocaleString()}`, marks,
+        yTicks: [{v: 0, label: '0'}, {v: 1, label: '1 lap'}, {v: 2, label: '2'}]})}
+    <p class="legend"><span><i style="background:var(--c)"></i>${esc(team(id).name)}</span><span><i class="dash"></i>Middle of the field</span></p>
+    <dl class="stats">
+      ${stat('Driving practised', `${simHours(t?.decisions ?? 0, tt.cfg).toFixed(1)} h`)}
+      ${stat('First lap', t?.firstLap ? `round ${(t.firstLap.round + 1).toLocaleString()}` : 'not yet')}
+      ${stat('Laps in the last 50 runs', `${Math.round(100 * lapped / Math.max(1, recent.length))}%`)}
+      ${stat('Crashed or stuck', `${Math.round(100 * crashed / Math.max(1, recent.length))}%`)}
+      ${stat('Lap records held', recs)}
+      ${stat('Wings front / rear', t ? `${Math.round(100 * t.genes[0])}% / ${Math.round(100 * t.genes[1])}%` : '–')}
+    </dl>`;
+}
+
+// The team's races so far (watched only): finishing positions and points against the leader
+function racing(se, id) {
+  const races = [];
+  for (const w of se.weekends) for (const which of ['race1', 'race2']) {
+    const r = w[which]; if (!r?.result || !r.seen) continue;
+    races.push({res: r.result, label: `${which === 'race1' ? 'R1' : 'R2'}`, track: w.track});
+  }
+  if (!races.length) return '';
+  const n = se.pre.teams.length, pts = new Map(se.pre.teams.map(t => [t.id, 0])), mine = [], lead = [], pos = [];
+  races.forEach((r, k) => {
+    for (const c of r.res.cars) pts.set(c.team, pts.get(c.team) + c.points);
+    const c = r.res.cars.find(x => x.team === id);
+    mine.push([k + 1, pts.get(id)]); lead.push([k + 1, Math.max(...pts.values())]);
+    if (c && c.status !== 'retired') pos.push([k + 1, c.pos]);
+  });
+  const top = Math.max(1, ...lead.map(p => p[1]));
+  const dnfs = races.filter(r => r.res.cars.find(x => x.team === id)?.status === 'retired').length;
+  return `<section><h3 class="label">Races</h3>
+    <p class="small muted">Finishing position in each race watched (gaps: retired).</p>
+    ${chart([{pts: pos, color: 'var(--c)', dots: true}], {yMax: n, invert: true, xMax: races.length + 1, xLabel: `${races.length} races`, H: 110,
+      yTicks: [{v: 1, label: 'P1'}, {v: Math.ceil(n / 2), label: `P${Math.ceil(n / 2)}`}, {v: n, label: `P${n}`}]})}
+    <p class="small muted">Points, against the leader's.</p>
+    ${chart([{pts: [[0, 0], ...lead], color: '#6b6b75', width: 1.5, dash: true}, {pts: [[0, 0], ...mine], color: 'var(--c)'}],
+      {yMax: top, xMax: races.length, H: 110, xLabel: '', yTicks: [{v: 0, label: '0'}, {v: top, label: String(top)}]})}
+    <p class="small muted">${dnfs} retirement${dnfs === 1 ? '' : 's'} in ${races.length} races.</p></section>`;
 }
 
 export function openTeam(app, id, brain = null) {
@@ -35,7 +111,7 @@ export function openTeam(app, id, brain = null) {
     const st = se.standings(), p = st.findIndex(r => r.team === id), r = st[p];
     season = r?.races ? `<p><b>P${p + 1}</b> in the championship · ${r.points} points · ${r.wins} win${r.wins === 1 ? '' : 's'} · ${r.podiums} podium${r.podiums === 1 ? '' : 's'}</p>` : '<p class="muted">No race watched yet.</p>';
   }
-  const recs = Object.entries(t?.records ?? {}).filter(([k]) => k.startsWith('real:')).sort((a, b) => a[1].lap - b[1].lap);
+  const recs = Object.entries(t?.records ?? {}).filter(([k, r]) => k.startsWith('real:') && r.lap).sort((a, b) => a[1].lap - b[1].lap);
   const el = document.createElement('aside');
   el.className = 'teamcard'; el.style.setProperty('--c', T.color);
   el.setAttribute('aria-label', `${T.name}: team card`);
@@ -48,9 +124,9 @@ export function openTeam(app, id, brain = null) {
       ${brain ? `<section><h3 class="label">Its brain, right now</h3><p class="tc-say"></p>
         <div class="tc-net-wrap"><canvas class="tc-net" role="img" aria-label="The network: inputs on the left, two layers of neurons, the decision on the right. Hover a neuron to see what feeds it."></canvas><div class="tip net-tip"></div></div>
         <p class="muted small">What the car senses on the left, its decision on the right. Blue pushes up, orange down. Hover a neuron to see what feeds it.</p></section>` : ''}
-      <section><h3 class="label">So far</h3>${season}
-        <p>${t?.firstLap ? `First lap in round ${(t.firstLap.round + 1).toLocaleString()}` : 'Has not completed a lap yet'}.</p>
-        ${recs.length ? `<ul class="recs">${recs.slice(0, 5).map(([k, r]) => `<li><span>${esc(app.trackName(k))}</span><span class="num">${fmtLap(r.lap)}</span></li>`).join('')}</ul>` : ''}</section>
+      ${se.stage !== 'preseason' ? `<section><h3 class="label">Championship</h3>${season}</section>${racing(se, id)}` : ''}
+      <section><h3 class="label">Learning</h3>${training(se, id, k => getTrack(k).length)}</section>
+      ${recs.length ? `<section><h3 class="label">Best laps</h3><ul class="recs">${recs.slice(0, 6).map(([k, r]) => `<li><span>${esc(app.trackName(k))}</span><span class="num">${fmtLap(r.lap)}</span></li>`).join('')}</ul></section>` : ''}
     </div>`;
   document.body.append(el);
   const card = {el, alive: true, close() { this.alive = false; el.remove(); if (open === this) open = null; }};
