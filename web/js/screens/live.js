@@ -20,15 +20,19 @@ const SESSION = 150, PACK_STUCK = 6;   // a practice session: s on track, s with
 const pref = (k, v) => { try { if (v !== undefined) localStorage.setItem('live.' + k, JSON.stringify(v)); return JSON.parse(localStorage.getItem('live.' + k)); } catch { return null; } };
 const fmtDist = m => m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`;
 
-// a practice session's start: every car on the move, spread evenly round the lap, behind the line by its
-// distance to it (as the lab's viewer does)
+// a practice session's start, for watching only (training spreads its cars its own way, untouched): every car
+// on the move in one bunch, GAP m apart in a random order, alternating sides of the track, so they meet and
+// interact; each behind the line by its distance to it, so its first time over it starts a flying lap
+const GAP = 35;
 function spread(race, rng = Math.random) {
   const c = race.c, tr = race.track, L = tr.length, n = race.n, vmax = tr.vmax ??= speedProfile(tr);
-  for (let i = 0; i < n; i++) {
-    const at = (i + 0.2 + 0.6 * rng()) * L / n, s = race.startAt + at, j = tr.pointAt(s).i, p = tr.pointAt(s, (rng() - 0.5) * tr.hw[j]);
+  const order = [...Array(n).keys()].sort(() => rng() - 0.5), head = rng() * L;
+  order.forEach((i, k) => {
+    const at = Math.max(1, (((head - k * GAP) % L) + L) % L), s = race.startAt + at, j = tr.pointAt(s).i;
+    const p = tr.pointAt(s, (k % 2 ? 0.35 : -0.35) * tr.hw[j]);
     c.x[i] = p.x; c.y[i] = p.y; c.yaw[i] = p.heading; c.seg[i] = p.i; c.vx[i] = 0.6 * Math.min(vmax[j], 80); c.vy[i] = 0; c.r[i] = 0;
     race.progress[i] = at - L;
-  }
+  });
   walls(c, tr, 0, race.rng);
   race.prevS.set(c.s); race.bestProgress.set(race.progress);
 }
