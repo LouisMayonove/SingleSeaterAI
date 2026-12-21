@@ -3,11 +3,16 @@
 How the app should look and behave. Read this before changing anything under `web/` that a person
 sees.
 
-The design was first drawn as static mockups, one page per tab; every one of them is now built in the
-app, so they were removed (December 2026; they are in the git history). The app itself is the
-reference: `web/css/app.css` and `web/index.html`. When this file and the app disagree, this file wins.
+**Two pages (December 2026).** The app, `web/index.html`, follows `docs/redesign.md`: one path (start,
+pre-season, race weekends, champion), a season bar that is not navigation, one panel over a screen (the
+team card), no tabs, menus, settings or Expert mode. Its styles are `web/css/app.css`, its screens
+`web/js/screens/`. Do not add controls to it that send the visitor elsewhere; anything for experiments
+belongs in the lab. The rules below on naming, colours, phone width and dependencies hold for both pages.
 
-### What the app shows
+The **lab**, `web/lab.html` (`css/lab.css`, `js/app.js`, `js/tabs/`), is the earlier app, kept for
+experiments. The rest of this file describes it.
+
+### What the lab shows
 
 * **The season story** (`docs/ux.md`): the app opens on a landing page (Start a season, or Continue a
   saved one); nothing runs before the visitor presses a button. Start a season plans a default season (all

@@ -17,7 +17,7 @@ export function mount(root, app) {
   const saved = app.saved;
   root.innerHTML = `
     <section class="start">
-      <h1 class="start-title">Ten AI teams start knowing nothing<br>and teach themselves to race.</h1>
+      <h1 class="start-title">Ten AI teams start knowing nothing and teach themselves to race.</h1>
       <ol class="start-path">
         <li><b>Pre-season</b><span>Random networks crash at the first corner, then learn to lap.</span></li>
         <li><b>Race weekends</b><span>Practice on the circuit, qualify, then two races for points.</span></li>

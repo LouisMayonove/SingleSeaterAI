@@ -16,8 +16,9 @@ const STEP = 0.05;   // simulated seconds per control step
 const fmtDist = m => m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`;
 
 export class Live {
-  constructor(el, trainerOf, {onPick = null} = {}) {
-    Object.assign(this, {el, trainerOf, onPick, focus: -1, acc: 0, last: 0, doneAt: 0, boardAt: 0, alive: true});
+  // what: 'Pre-season' or 'Practice', named over the tower
+  constructor(el, trainerOf, {onPick = null, what = 'Pre-season'} = {}) {
+    Object.assign(this, {el, trainerOf, onPick, what, focus: -1, acc: 0, last: 0, doneAt: 0, boardAt: 0, alive: true});
     el.innerHTML = `<div class="live"><canvas class="live-canvas" aria-label="The track: every team's latest timed run"></canvas>
       <div class="tower"><div class="tower-head"><b class="tw-track"></b><span class="tw-sub"></span></div><ol class="tw-rows"></ol></div>
       <p class="live-hint">Click a car to follow it</p></div>`;
@@ -69,7 +70,7 @@ export class Live {
     if (this.view.track !== tr) this.view.setTrack(tr);
     this.fx.clear();
     this.q('.tw-track').textContent = shortTrackName(key);
-    this.q('.tw-sub').textContent = tt.round === 0 ? 'Untrained drivers' : `Round ${tt.round.toLocaleString()} · timed run`;
+    this.q('.tw-sub').textContent = tt.round === 0 ? (this.what === 'Practice' ? 'Practice starts from the pre-season drivers' : 'Untrained drivers') : `${this.what} round ${tt.round.toLocaleString()} · timed run`;
   }
 
   // in a timed run: finished first (best lap), then by distance; stopped cars last

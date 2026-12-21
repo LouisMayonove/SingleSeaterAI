@@ -11,7 +11,6 @@ import {saveRun, loadRun, listRuns, importRun} from './store.js';
 import {Season} from './rl/season.js';
 import {SeasonRunner} from './session.js';
 import * as start from './screens/start.js';
-import * as working from './screens/working.js';
 import * as preseason from './screens/preseason.js';
 import * as weekend from './screens/weekend.js';
 import {nextToWatch} from './screens/weekend.js';
@@ -143,7 +142,7 @@ function screenFor() {
   if (se.stage === 'preseason') return 'preseason';
   return nextToWatch(se, app).mode === 'champion' ? 'champion' : 'weekend';   // preseason, weekend and champion screens come next (docs/redesign.md, build order)
 }
-const SCREENS = {start, working, preseason, weekend, champion};
+const SCREENS = {start, preseason, weekend, champion};
 function route() {
   const name = screenFor();
   paintBar();
@@ -164,7 +163,7 @@ function paintBar() {
   const w = $('work');
   w.hidden = !se;
   w.className = 'work' + (app.error ? ' err' : app.running ? ' on' : '');
-  w.textContent = app.error ? 'Stopped by an error' : app.running ? 'Training' : 'Paused';
+  w.textContent = !se ? '' : app.error ? 'Stopped by an error' : app.running ? (se.stage === 'preseason' || se.info().session === 'practice' ? 'Training' : 'Racing') : se.stage === 'finished' ? 'Every race is ready' : 'Paused';
   w.title = app.error ?? '';
   if (!se) return;
   // where the viewer is (the season may be computed ahead of what has been watched)

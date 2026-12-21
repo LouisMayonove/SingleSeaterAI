@@ -18,8 +18,8 @@ export function mount(root, app) {
   root.innerHTML = `
     <section class="champ" style="--c:${team(champ.team).color}">
       <div class="champ-head"><span class="label">Season ${se.number} champion</span>
-        <h1>${esc(tname(champ.team))}</h1>
-        <p class="muted">${champ.points} points, ${champ.wins} win${champ.wins === 1 ? '' : 's'}${second ? `, ${margin ? `${margin} ahead of ${esc(tname(second.team))}` : `level with ${esc(tname(second.team))} and ahead on countback`}` : ''}. Its driver started the pre-season knowing nothing.</p></div>
+        <h1>${champ.points ? esc(tname(champ.team)) : 'Nobody'}</h1>
+        <p class="muted">${!champ.points ? 'No car completed enough of a race to score: the drivers needed a longer pre-season.' : `${champ.points} points`}${!champ.points ? '' : `, ${champ.wins} win${champ.wins === 1 ? '' : 's'}${second ? `, ${margin ? `${margin} ahead of ${esc(tname(second.team))}` : `level with ${esc(tname(second.team))} and ahead on countback`}` : ''}. Its driver started the pre-season knowing nothing.`}</p></div>
       <div class="res-cols">
         <div><h3 class="label">Final standings</h3><table class="tbl">${rows}</table></div>
         <div><h3 class="label">Every race (click to watch again)</h3><ol class="hl-list">${races}</ol></div>

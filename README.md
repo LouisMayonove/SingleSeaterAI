@@ -18,7 +18,7 @@ Workers when it is served over http, so with [Node.js](https://nodejs.org) 18 or
 npm run serve        # then open http://localhost:8000
 ```
 
-Any static file server pointed at `web/` works too. Press **Start a season**: the browser trains
+Any static file server pointed at `web/` works too. Press **Start the season**: the browser trains
 on all its cores and replays every team's latest timed run live while they learn. The run is saved
 in the browser after every round, so you can close the page and carry on later.
 
@@ -30,14 +30,15 @@ in the browser after every round, so you can close the page and carry on later.
 
 ## The app
 
-| Tab | What it shows |
-|---|---|
-| Home | The landing page: start a season, or continue one saved in this browser |
-| Live | Start / pause; where the season is (pre-season testing, race weekends, champion); milestones on the track as they happen; the latest timed run of every team's driver beside the brain of the car you follow (its network firing, its decision, its team's personality); in Expert mode also which tracks, how many threads, the latest timed run of every team's driver with timing board, watched over the whole track, following one car, or in the driver's view (what that driver senses, its network firing and its decision, live); lap-share and laps-completed charts; teams and track-record tables; a timeline and a diagnostics summary to paste into an AI assistant; export and import of runs |
-| Championship | The calendar, the standings, each weekend's qualifying and races, and the race replays |
-| Teams | Every team's personality, discovered from how its network reacts to the same situations, and all the networks compared on one situation |
-| Tracks | Every circuit: map, corners, the speed limit and width along the lap, and where the width data came from |
-| Physics | Downforce, wing trade-offs, aero balance, corner speed, tyre grip, compounds, wear, dirty air and damage, computed from the simulation's own constants |
+One path, in order: **Start** (choose a short season, about 30 minutes of pre-season and three circuits,
+or a full one; or continue your saved season, or start from a file of trained drivers), **Pre-season**
+(the teams learn to drive, live on track), one **race weekend** per circuit (practice live, the grid, both
+races as broadcasts, the result and the championship) and the **Champion**. The season runs by itself and
+is saved after every step; click any car to open its team card (personality, its network firing, its season).
+
+`lab.html` keeps the earlier app for experiments: training settings, threads, charts, diagnostics, export
+and import, and the Teams, Tracks and Physics pages. Add `?quick` to the app's address for a test season of a
+few minutes.
 
 ## How it works
 
