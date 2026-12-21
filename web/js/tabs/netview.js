@@ -137,7 +137,7 @@ export class NetView {
     g.globalAlpha = 1;
   }
 
-  // the tip for the selected neuron, near (x, y) or, for a kept one, near the neuron itself
+  // the tip for the selected neuron, under the drawing at (x) or, for a kept one, under the neuron itself
   showTip(x, y) {
     const tip = this.tip, sel = this.sel;
     if (!sel || !this.data || !this.geo) { tip.style.display = 'none'; return; }
@@ -156,8 +156,11 @@ export class NetView {
     }
     tip.innerHTML = html + (this.pinned ? '<p class="muted">Kept selected: click it again to let go.</p>' : '<p class="muted">Click to keep it selected.</p>');
     tip.style.display = 'block';
+    // under the drawing, never over it: a neuron's links run across the whole height between the layers, so a
+    // tip beside the cursor hides the very connections it describes
+    // (above it when the window has no room below)
     const box = this.cv.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
-    tip.style.left = `${x + 16 + w > box.width ? Math.max(0, x - 16 - w) : x + 16}px`;
-    tip.style.top = `${Math.max(0, Math.min(y - 10, box.height - h))}px`;
+    tip.style.left = `${Math.max(0, Math.min(box.width - w, x - w / 2))}px`;
+    tip.style.top = `${box.bottom + 6 + h > innerHeight && box.top - 6 - h >= 0 ? -h - 6 : box.height + 6}px`;
   }
 }

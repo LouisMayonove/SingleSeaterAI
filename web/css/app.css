@@ -277,6 +277,8 @@ dialog.replay::backdrop { background: var(--bg); }
 .tc-net { display: block; width: 100%; height: 300px; }
 .net-tip { position: absolute; z-index: 3; display: none; width: 260px; pointer-events: none; padding: 6px 9px; font-size: 12px; background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--radius); }
 .net-tip p { margin: 4px 0 0; color: var(--text-2); line-height: 1.35; }
+.net-tip div { display: flex; justify-content: space-between; gap: 10px; }
+.net-tip p.muted { color: var(--muted); }
 .net-tip ul { list-style: none; margin: 4px 0 0; padding: 0; }
 .net-tip li { display: flex; justify-content: space-between; gap: 10px; }
 .net-tip .pos { color: #7cb7ff; } .net-tip .neg { color: #ff9b5a; }
