@@ -12,6 +12,7 @@ import {probeTracks, measure, fieldTraits, TRAITS} from '../tabs/probe.js';
 import {activations} from '../tabs/brain.js';
 import {NetView} from '../tabs/netview.js';
 import {sayOutputs} from '../tabs/brainpanel.js';
+import {COMPOUNDS} from '../config.js';
 
 let open = null;   // the card shown: {el, alive}
 
@@ -144,6 +145,48 @@ export function lapChart(se, id, key) {
     <p class="muted small">Each point is a timed run on this circuit (the training visits it every ${se.pre.pool?.length ?? '?'} rounds). Lower is faster.</p>`;
 }
 
+// ---------------------------------------------------------------- the car right now: damage and tyres
+// A top view of the car (nose up): each tyre coloured by its temperature against the compound's best
+// (blue cold, green right, red hot), the bodywork by its damage (grey none, red heavy), with the numbers.
+const CAR_SVG = `<svg class="car-top" viewBox="0 0 120 200" aria-hidden="true">
+  <rect class="part p-wing" x="22" y="6" width="76" height="12" rx="2"/>
+  <rect class="part p-chassis" x="44" y="18" width="32" height="150" rx="12"/>
+  <rect class="part p-floor" x="34" y="70" width="52" height="86" rx="6"/>
+  <rect class="part p-chassis2" x="48" y="74" width="24" height="40" rx="8"/>
+  <path class="part p-susp" d="M28 44 H92 M28 150 H92" stroke-width="4"/>
+  <rect class="part p-rwing" x="26" y="178" width="68" height="14" rx="2"/>
+  <rect class="tyre t-fl" x="8" y="28" width="20" height="34" rx="5"/><rect class="tyre t-fr" x="92" y="28" width="20" height="34" rx="5"/>
+  <rect class="tyre t-rl" x="6" y="130" width="22" height="38" rx="5"/><rect class="tyre t-rr" x="92" y="130" width="22" height="38" rx="5"/>
+</svg>`;
+const mix = (a, b, f) => a.map((v, k) => Math.round(v + (b[k] - v) * f));
+const rgb = a => `rgb(${a.join(',')})`;
+function tempColour(t, opt) {
+  const d = t - opt, cold = [80, 140, 255], ok = [34, 197, 94], hot = [255, 70, 60];
+  return rgb(d < 0 ? mix(ok, cold, Math.min(1, -d / 30)) : mix(ok, hot, Math.min(1, d / 25)));
+}
+const dmgColour = v => rgb(mix([70, 70, 80], [232, 32, 42], Math.min(1, v)));
+const pct = v => `${Math.round(100 * v)}%`;
+function carState(el, c, i) {
+  const cmp = COMPOUNDS[c.compound[i]], q = s => el.querySelector(s);
+  const tyre = (cls, t, punct) => { const r = q(cls); r.style.fill = punct ? '#111' : tempColour(t, cmp.tOpt); r.style.stroke = punct ? 'var(--red)' : 'none'; };
+  tyre('.t-fl', c.tempF[i], c.punctF[i]); tyre('.t-fr', c.tempF[i], c.punctF[i]);
+  tyre('.t-rl', c.tempR[i], c.punctR[i]); tyre('.t-rr', c.tempR[i], c.punctR[i]);
+  q('.p-wing').style.fill = dmgColour(c.dmgWing[i]);
+  q('.p-floor').style.fill = dmgColour(c.dmgFloor[i]);
+  q('.p-chassis').style.fill = q('.p-chassis2').style.fill = q('.p-rwing').style.fill = dmgColour(c.dmgChassis[i]);
+  q('.p-susp').style.stroke = dmgColour(c.dmgSusp[i]);
+  const kmh = Math.round(Math.hypot(c.vx[i], c.vy[i]) * 3.6);
+  const row = (k, v, bad = 0) => `<li><span>${k}</span><span class="cs-bar"><i style="width:${Math.min(100, 100 * bad)}%"></i></span><span class="num">${v}</span></li>`;
+  q('.cs-tyres').innerHTML = `<li class="cs-head"><span>${cmp.name[0].toUpperCase() + cmp.name.slice(1)} tyres · best at ${cmp.tOpt} °C</span></li>`
+    + row('Front temperature', `${Math.round(c.tempF[i])} °C`, Math.abs(c.tempF[i] - cmp.tOpt) / 30)
+    + row('Rear temperature', `${Math.round(c.tempR[i])} °C`, Math.abs(c.tempR[i] - cmp.tOpt) / 30)
+    + row('Front wear', c.punctF[i] ? 'puncture' : pct(c.wearF[i]), c.punctF[i] || c.wearF[i])
+    + row('Rear wear', c.punctR[i] ? 'puncture' : pct(c.wearR[i]), c.punctR[i] || c.wearR[i]);
+  q('.cs-dmg').innerHTML = row('Front wing', pct(c.dmgWing[i]), c.dmgWing[i]) + row('Floor', pct(c.dmgFloor[i]), c.dmgFloor[i])
+    + row('Suspension', pct(c.dmgSusp[i]), c.dmgSusp[i]) + row('Chassis', pct(c.dmgChassis[i]), c.dmgChassis[i]);
+  q('.cs-speed').textContent = c.dnf[i] ? 'Out' : `${kmh} km/h`;
+}
+
 export function openTeam(app, id, brain = null) {
   open?.close();
   const se = app.season, tt = se.pre, t = tt.teams.find(x => x.id === id), T = team(id);
@@ -167,6 +210,9 @@ export function openTeam(app, id, brain = null) {
       <section><h3 class="label">Personality</h3><p class="words">${words.map(w => `<span>${esc(w)}</span>`).join('')}</p>
         <ul class="traits">${traitRows}</ul>
         <p class="muted small">Measured by putting every team's network in the same situations and comparing what it decides. Nobody wrote it.</p></section>
+      ${brain ? `<section><h3 class="label">The car, right now <span class="cs-speed"></span></h3>
+        <div class="carstate">${CAR_SVG}<div><ul class="cs-list cs-tyres"></ul><h4 class="label">Damage</h4><ul class="cs-list cs-dmg"></ul></div></div>
+        <p class="muted small">Tyres: blue too cold, green at their best, red too hot. Bodywork: grey intact, red badly damaged.</p></section>` : ''}
       ${brain ? `<section><h3 class="label">Its brain, right now</h3><p class="tc-say"></p>
         <div class="tc-net-wrap"><canvas class="tc-net" role="img" aria-label="The network: inputs on the left, two layers of neurons, the decision on the right. Hover a neuron to see what feeds it."></canvas><div class="tip net-tip"></div></div>
         <p class="muted small">What the car senses on the left, its decision on the right. Blue pushes up, orange down. Hover a neuron to see what feeds it.</p></section>` : ''}
@@ -213,6 +259,7 @@ export function openTeam(app, id, brain = null) {
           const acts = activations(b.ppo, b.obs);
           net.draw(b.ppo, acts);
           el.querySelector('.tc-say').textContent = b.state ?? sayOutputs(acts.at(-1));
+          if (b.car) carState(el, b.car.c, b.car.i);
         }
       }
       requestAnimationFrame(tick);

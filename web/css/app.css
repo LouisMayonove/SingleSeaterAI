@@ -327,3 +327,15 @@ dialog.replay::backdrop { background: var(--bg); }
 .ctip { position: absolute; top: 100%; z-index: 5; margin-top: 2px; padding: 6px 9px; min-width: 150px; max-width: 280px; font-size: 12px; line-height: 1.45; color: var(--text-2);
   background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--radius); pointer-events: none; box-shadow: 0 6px 18px rgb(0 0 0 / .4); }
 .ctip b { color: var(--text); }
+.cs-speed { float: right; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.carstate { display: grid; grid-template-columns: 96px 1fr; gap: var(--s4); align-items: start; }
+.car-top { width: 96px; height: auto; }
+.car-top .part { fill: #46464f; stroke: none; transition: fill .3s; }
+.car-top .p-susp { fill: none; stroke: #46464f; }
+.car-top .tyre { stroke-width: 2; transition: fill .3s; }
+.cs-list { list-style: none; margin: 0 0 var(--s2); padding: 0; font-size: 12px; }
+.cs-list li { display: grid; grid-template-columns: 1fr 50px 64px; align-items: center; gap: var(--s2); padding: 2px 0; color: var(--text-2); }
+.cs-list li.cs-head { display: block; color: var(--muted); padding-bottom: 4px; }
+.cs-bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.cs-bar i { display: block; height: 100%; background: var(--yellow); }
+.carstate h4 { margin: 0 0 2px; }

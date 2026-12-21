@@ -83,7 +83,7 @@ export class Broadcast {
   brainOf(i) {
     return () => {
       const d = this.rr.drive, n = this.rr.race.n, L = d.obs.length / n, c = this.rr.race.c;
-      return {ppo: d.drivers[i], obs: d.obs.subarray(i * L, (i + 1) * L),
+      return {ppo: d.drivers[i], obs: d.obs.subarray(i * L, (i + 1) * L), car: {c, i},
         state: c.dnf[i] ? 'Out of the run' : this.rr.race.finished[i] ? 'Finished' : this.rr.race.stopped?.[i] ? 'Stopped: no progress for a few seconds' : null};
     };
   }
