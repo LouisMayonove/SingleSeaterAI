@@ -210,3 +210,24 @@ small.pen { color: var(--yellow); }
 }
 .link { background: none; border: 0; padding: 0; color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .link:hover { color: var(--text); }
+
+/* ---------------------------------------------------------------- season bar replays, replay dialog */
+.bar button { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.bar button:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+dialog.replay { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: var(--s4) var(--s5); border: 0; background: var(--bg); color: var(--text); }
+dialog.replay[open] { display: flex; flex-direction: column; gap: var(--s3); }
+dialog.replay::backdrop { background: var(--bg); }
+.rp-top { display: flex; align-items: center; gap: var(--s4); }
+.rp-top h2 { font: 700 22px var(--display); flex: 1; }
+.rp-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* ---------------------------------------------------------------- champion */
+.champ { max-width: 980px; width: 100%; margin: 0 auto; padding: var(--s6) var(--s5); display: flex; flex-direction: column; gap: var(--s6); }
+.champ-head { border-left: 4px solid var(--c); padding-left: var(--s4); }
+.champ-head h1 { font: 700 clamp(44px, 8vw, 80px)/1 var(--display); margin: var(--s1) 0 var(--s2); }
+.hl-list { list-style: none; margin: 0; padding: 0; }
+.hl-list li { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--s2); align-items: center; padding: var(--s1) 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.hl { display: flex; flex-direction: column; align-items: flex-start; background: none; border: 0; padding: var(--s1) var(--s2); border-radius: var(--radius); text-align: left; font-size: 13px; }
+.hl:hover { background: var(--raised); }
+.hl .muted { font-size: 11px; }
+@media (max-width: 600px) { .champ { padding: var(--s5) var(--s4); } dialog.replay { padding: var(--s3); } }

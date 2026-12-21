@@ -15,6 +15,8 @@ import * as working from './screens/working.js';
 import * as preseason from './screens/preseason.js';
 import * as weekend from './screens/weekend.js';
 import {nextToWatch} from './screens/weekend.js';
+import * as champion from './screens/champion.js';
+import {openReplay} from './screens/replay.js';
 
 const $ = id => document.getElementById(id);
 
@@ -53,6 +55,12 @@ const app = {
   trackName: shortTrackName,
   save: () => app.season ? persist(app.season.state()) : saving,
   refresh: () => route(),
+  // back to the start screen (from the champion): the finished season stays saved until a new one replaces it
+  toStart: async () => {
+    app.runner?.pause(); await saving;
+    app.season = null; app.after = null; app.saved = await latestSaved();
+    route();
+  },
   lengths: LENGTHS, roughMinutes: len => roughMinutes(len), roughPreseasonMinutes: len => roughPreseasonMinutes(len), calendarOf: len => calendarOf(len),
 };
 
@@ -131,9 +139,9 @@ function screenFor() {
   const se = app.season;
   if (!se) return 'start';
   if (se.stage === 'preseason') return 'preseason';
-  return nextToWatch(se, app).mode === 'champion' ? 'working' : 'weekend';   // preseason, weekend and champion screens come next (docs/redesign.md, build order)
+  return nextToWatch(se, app).mode === 'champion' ? 'champion' : 'weekend';   // preseason, weekend and champion screens come next (docs/redesign.md, build order)
 }
-const SCREENS = {start, working, preseason, weekend};
+const SCREENS = {start, working, preseason, weekend, champion};
 function route() {
   const name = screenFor();
   paintBar();
@@ -162,10 +170,16 @@ function paintBar() {
     ...se.cfg.calendar.map((k, i) => ({label: shortTrackName(k),
       state: !at ? '' : champ || i < at.k ? 'done' : i === at.k ? 'now' : ''})),
     {label: 'Champion', state: champ ? 'now' : ''}];
-  bar.innerHTML = steps.map(s => `<li class="${s.state}">${s.label}</li>`).join('');
+  // a weekend whose first race has been watched can be watched again from here
+  bar.innerHTML = steps.map((s, i) => {
+    const w = i > 0 ? se.weekends[i - 1] : null;
+    return `<li class="${s.state}">${w?.race1?.seen ? `<button data-replay="${i - 1}" title="Watch this weekend's races again">${s.label}</button>` : s.label}</li>`;
+  }).join('');
 }
 
 // ---------------------------------------------------------------- boot
+$('bar').addEventListener('click', e => { const b = e.target.closest('[data-replay]'); if (b) openReplay(app, +b.dataset.replay); });
+
 async function boot() {
   app.circuits = await loadCircuits('tracks/');
   $('attribution').textContent = app.circuits.attribution ?? '';
