@@ -30,7 +30,7 @@ export const pages = {
   },
 
   preseason(el, {app}) {
-    const p = pre(app) ?? {damageFrom: 0, rampRounds: 300, racesFrom: 3000, wearFrom: 2200, wearRamp: 500};
+    const p = pre(app) ?? {damageFrom: 0, rampRounds: 300, racesFrom: 3000};
     el.innerHTML = `
       <p>The pre-season is a series of training <b>rounds</b> (${link('rounds', 'what a round is')}). In each one, every team practises for
       about 23 minutes of simulated driving, learns from it, then drives a timed run alone: how far it gets is the
@@ -39,7 +39,7 @@ export const pages = {
         <dt>Learning to drive, with damage</dt><dd>Alone on track. Damage rises from nothing to a race's over the first
           ${n(p.rampRounds)} rounds, so hitting walls starts to cost: drivers that meet damage only later keep a wall-bouncing style.
           The first laps come here.</dd>
-        <dt>Tyre wear</dt><dd>From round ${n(p.wearFrom)} tyres wear, ramped in over ${n(p.wearRamp)} rounds, so the drivers meet worn tyres before racing on them.</dd>
+        <dt>Tyre wear</dt><dd>Tyres wear from the start, ramped in with damage over ${n(p.rampRounds)} rounds; practice runs start on tyres already worn (more often a little than a lot), and wearing them costs a little, so the drivers learn to spare them. Each team's compound is drawn with its car setup, and wear stays on in every session of the season.</dd>
         <dt>Learning to race</dt><dd>From round ${n(p.racesFrom)}, a quarter of the practice is ${link('practice-races', 'practice races')} against the
           other teams' latest drivers, with contact, slipstream and dirty air. The viewer shows practice sessions from then on.</dd>
       </dl>
