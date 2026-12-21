@@ -14,7 +14,7 @@ import {drivingRace} from '../config.js';
 import {OBS_SIZE, N_ACT, observe} from '../brain.js';
 import {walls} from '../physics.js';
 import {speedProfile} from '../limits.js';
-import {ENV_DEFAULTS, LearnerEnv, wornStart} from './env.js';
+import {ENV_DEFAULTS, LearnerEnv, wornStart, wearOf} from './env.js';
 import {DrivenRace} from './rollout.js';
 import {MLP, RunningNorm, greedyAction} from './ppo.js';
 
@@ -78,6 +78,7 @@ export class PackEnv extends LearnerEnv {
     }
     this.lastProgress = this.race.progress[0]; this.lastImpact = 0; this.lastContact = 0; this.epReturn = 0; this.epSteps = 0;
     for (let i = 0; i < n; i++) wornStart(this.race.c, i, rng, this.cfg);
+    this.lastWear = wearOf(this.race.c, 0);
     observe(this.race, this.obsAll);
     return this.obs;
   }

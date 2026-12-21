@@ -97,7 +97,7 @@ Each axle's grip is
 
 | Factor | Behaviour |
 |---|---|
-| Compound | soft 1.000, medium 0.975, hard 0.950 |
+| Compound | soft 1.000, medium 0.965, hard 0.940 |
 | Wear (0 = new, 1 = dead) | slow linear loss, then a **cliff** past 70% wear (−25% grip when fully worn) |
 | Temperature | best in the compound's window (soft 95°C, medium 100°C, hard 105°C), down to −20% when far off it |
 | Camber (setup) | up to +3% grip, but tyres run up to 30% hotter and wear up to 50% faster |
@@ -108,9 +108,11 @@ Each axle's grip is
 Both are driven by the **sliding power** of each axle: lateral force × lateral slip speed, plus a
 longitudinal term for braking and traction.
 
-* Wear rate = sliding energy × compound rate (soft ×1.7, medium ×1.0, hard ×0.6) × the race's
-  `tyreWear` multiplier. With the default calibration a medium loses about 8–12% per lap when
-  driven hard, so a 5-lap race has a real tyre strategy. Gentle driving wears tyres more slowly.
+* Wear rate = sliding energy × compound rate (soft ×1.30, medium ×0.60, hard ×0.28) × the race's
+  `tyreWear` multiplier. Calibrated on 21 December 2026 with the test driver (78% of the grip, the 10
+  real circuits) over a 5-lap race: softs end about 96% worn (90–100), mediums 52% (42–72), hards 24%
+  (20–33, still 97% of their grip). No pit stops, so the start compound is the strategy: softs fastest
+  early, hards steady. Harder driving wears tyres faster.
 * Temperature rises with sliding power, and cools towards ambient (30°C) faster at high speed.
   Tyres leave the pits on blankets at 85°C. Following another car makes them run hotter.
 

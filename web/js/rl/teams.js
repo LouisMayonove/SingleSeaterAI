@@ -43,10 +43,12 @@ export function teamsConfig(over = {}) {
     // drivers' solo driving. The timed run stays alone.
     // Damage from the start (20 December 2026): drivers that meet damage only after 1,500 rounds keep a wall-bouncing
     // style; with damage ramped in over the first 300 rounds, they finish more runs with damage and more practice races.
-    // Tyre wear (20 December 2026): from round wearFrom it rises from none to `wear` (1 = a race's) over
-    // wearRamp rounds, in practice, practice races and the timed run; practice episodes start on tyres already
-    // worn up to startWear, since a 40 s episode wears mediums by only a few per cent (docs/status.md).
-    preseason: {damageFrom: 0, rampRounds: 300, damage: 1, wallCost: 1.0, wearFrom: 2200, wearRamp: 500, wear: 1, startWear: 0.8,
+    // Tyre wear (21 December 2026): comes in with damage, on the same ramp, up to `wear` (1 = a race's), in
+    // practice, practice races and the timed run. Practice episodes start on worn tyres, 0 to startWear with
+    // density falling linearly to 0 at startWear (P(x) = 0.02 - 0.0002x for x in % when startWear is 1), since a
+    // 40 s episode wears tyres by only a few per cent; wearCost is a small reward lost per unit of wear (mean of
+    // both axles, 1 = a worn-out set), so drivers learn to spare their tyres a little.
+    preseason: {damageFrom: 0, rampRounds: 300, damage: 1, wallCost: 1.0, wear: 1, startWear: 1, wearCost: 10,
       racesFrom: 3000, raceShare: 0.25, cars: 5, gridShare: 0.5, spread: 150, contactCost: 1, contactFaultOnly: true, stopCost: 10, grassShare: 0.4},
     // Staged car setups (experiments; null = off: each team keeps its random setup from round 0). With
     // `setup`: every team drives the default setup (all 0.5) until presetFrom, then moves to its own preset
@@ -75,14 +77,14 @@ export function phases(cfg) {
 const PACK_KEYS = ['cars', 'gridShare', 'spread', 'contactCost', 'contactFaultOnly', 'stopCost'];
 
 // The pre-season phase of a round and its settings: {phase, damage, wallCost, ramp (0..1), races (share of
-// the practice cars racing; 0 before phase 3), tyreWear (its own ramp, from wearFrom)}. Damage and wall cost follow phase 2's ramp in phase 3 too.
+// the practice cars racing; 0 before phase 3), tyreWear (on the damage ramp)}. Damage and wall cost follow phase 2's ramp in phase 3 too.
 export function phaseAt(cfg, round) {
   const p = {...PRESEASON_DEFAULTS, ...cfg.preseason};
   const f = round < p.damageFrom ? 0 : Math.min(1, (round - p.damageFrom) / Math.max(1, p.rampRounds));
   const damage = p.damage * f, wallCost = cfg.env.wallCost + (p.wallCost - cfg.env.wallCost) * f;
   const races = round >= p.racesFrom && cfg.teams > 1 ? p.raceShare : 0;
   const phase = round >= p.racesFrom ? 3 : round >= p.damageFrom ? 2 : 1;
-  const tyreWear = round < p.wearFrom ? 0 : p.wear * Math.min(1, (round - p.wearFrom + 1) / Math.max(1, p.wearRamp));
+  const tyreWear = p.wear * f;
   return {phase, damage, wallCost, ramp: f, races, tyreWear};
 }
 
@@ -111,12 +113,9 @@ export function timeEstimate(tt, window = 30) {
 }
 
 
-// A team's car: its own random setup; strategy genes stay neutral until strategy matters (pit stops).
-function teamGenes(rng) {
-  const g = randomGenes(rng);
-  g[IDX.tyre1] = 0.5;                                  // mediums (wear is off for now)
-  return g;
-}
+// A team's car: its own random setup and start compound (tyre1: soft, medium or hard, a third each), drawn
+// when the season starts; the other strategy genes (stops) are unused without pit stops.
+const teamGenes = rng => randomGenes(rng);
 
 export class TeamTrainer {
   constructor(cfg = teamsConfig(), pool = []) {
@@ -141,7 +140,7 @@ export class TeamTrainer {
   jobs() {
     const track = this.trackFor(this.round), ph = this.phase(), p = {...PRESEASON_DEFAULTS, ...this.cfg.preseason};
     const env = {...this.cfg.env, damage: ph.damage, wallCost: ph.wallCost, ...(ph.races ? {grassShare: p.grassShare} : {}),
-      ...(ph.tyreWear ? {tyreWear: ph.tyreWear, startWear: p.startWear} : {})};
+      ...(ph.tyreWear ? {tyreWear: ph.tyreWear, startWear: p.startWear, wearCost: p.wearCost} : {})};
     // the tyre wear inputs were always 0 before wear: their never-trained weights are cleared once, as for racing
     if (ph.tyreWear) for (const t of this.teams) if (!t.wore) { t.ppo.clearUnseenInputs(); t.wore = true; }
     let drivers = null;

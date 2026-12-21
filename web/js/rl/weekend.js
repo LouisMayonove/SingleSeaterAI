@@ -6,8 +6,8 @@
 // with driver = driverState(ppo) of pack.js plus its car setup (genes). Drivers drive without exploration
 // noise, so a race is fully determined by its spec: the worker computes the result (runRace) and a page
 // replays the very same race (new RaceRunner(spec, track), step() at 20 Hz, then draw race).
-// No pit stops, tyre wear or fuel in season races (decided 19 December): the drivers do not choose a
-// strategy yet.
+// Tyre wear in every session (21 December 2026), each team on the compound chosen with its car setup; no
+// pit stops or fuel.
 
 import {Race} from '../race.js';
 import {drivingRace, PHYSICS_HZ} from '../config.js';

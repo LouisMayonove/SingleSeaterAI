@@ -14,7 +14,7 @@ export const PARAM_GROUPS = [
   {id: 'practice', name: 'Practice', say: 'How practice episodes start, end and are scored, alone on track.'},
   {id: 'timed', name: 'Timed run', say: 'The run alone from the start line after every round, the score of the round.'},
   {id: 'phase2', name: 'Pre-season phase 2: damage', say: 'When damage comes in, how fast, and how much hitting a wall then costs.'},
-  {id: 'wear', name: 'Tyre wear', say: 'When tyre wear comes in during the pre-season, how fast, and how worn the tyres are when a practice run starts.'},
+  {id: 'wear', name: 'Tyre wear', say: 'Tyre wear in the pre-season, which comes in with damage: how fast, how worn the tyres are when a practice run starts, and what wearing them costs.'},
   {id: 'phase3', name: 'Pre-season phase 3: practice races', say: 'When teams start racing each other in practice, and how those races are run and scored.'},
 ];
 
@@ -80,14 +80,12 @@ export const TRAINING_PARAMS = [
     say: 'Wall cost at the end of the ramp. 1.0 halved wall contact in tests; 2.0 and more made drivers timid.'},
 
   // tyre wear
-  {path: 'preseason.wearFrom', group: 'wear', label: 'Starts at round', kind: 'int', min: 0, max: 100000, step: 50,
-    say: 'The round from which tyre wear comes in, in practice, practice races and the timed run.'},
-  {path: 'preseason.wearRamp', group: 'wear', label: 'Rounds to full wear', kind: 'int', min: 1, max: 5000, step: 10,
-    say: 'Tyre wear rises steadily over this many rounds.'},
   {path: 'preseason.wear', group: 'wear', label: 'Tyre wear', kind: 'share', min: 0, max: 1, step: 0.05,
-    say: 'How fast tyres wear at the end of the ramp; 100% is a race\'s.'},
+    say: 'How fast tyres wear at the end of the damage ramp (wear comes in with damage); 100% is a race\'s.'},
   {path: 'preseason.startWear', group: 'wear', label: 'Worn tyres at the start', kind: 'share', min: 0, max: 1, step: 0.05,
-    say: 'Practice runs start on tyres already worn up to this much, so drivers learn worn tyres too: a 40 s run wears them by only a few per cent.'},
+    say: 'Practice runs start on tyres already worn up to this much, more often a little than a lot, so drivers learn worn tyres too: a 40 s run wears them by only a few per cent.'},
+  {path: 'preseason.wearCost', group: 'wear', label: 'Wear cost', kind: 'number', min: 0, max: 100, step: 1, unit: 'per worn-out set',
+    say: 'Reward lost for wearing tyres (a whole set worn out costs this much; 20 m of progress earns 1), so drivers learn to spare them a little.'},
 
   // phase 3
   {path: 'preseason.racesFrom', group: 'phase3', label: 'Starts at round', kind: 'int', min: 0, max: 100000, step: 50,

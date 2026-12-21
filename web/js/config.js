@@ -35,9 +35,11 @@ export const CAR = Object.freeze({
 });
 
 export const COMPOUNDS = [
-  {name: 'soft', letter: 'S', grip: 1.000, wearRate: 1.70, tOpt: 95.0, color: '#e62832'},
-  {name: 'medium', letter: 'M', grip: 0.975, wearRate: 1.00, tOpt: 100.0, color: '#fad228'},
-  {name: 'hard', letter: 'H', grip: 0.950, wearRate: 0.60, tOpt: 105.0, color: '#f0f0f0'},
+  // 21 December 2026: wider apart, so each has a real gain over a 5-lap race without stops: softs are about worn
+  // out at the end (fastest early), hards stay near their best grip (slower but steady), mediums in between
+  {name: 'soft', letter: 'S', grip: 1.000, wearRate: 1.30, tOpt: 95.0, color: '#e62832'},
+  {name: 'medium', letter: 'M', grip: 0.965, wearRate: 0.60, tOpt: 100.0, color: '#fad228'},
+  {name: 'hard', letter: 'H', grip: 0.940, wearRate: 0.28, tOpt: 105.0, color: '#f0f0f0'},
 ];
 export const MEDIUM = 1;
 
@@ -65,9 +67,9 @@ export function raceConfig(overrides = {}) {
   };
 }
 
-// The races the drivers run today: no tyre wear, fuel or pit stops (strategy is for later; raceConfig
-// keeps it). solo: one car alone on track, no collisions or dirty air (timed runs, qualifying, training).
-export const drivingRace = ({solo = false, ...overrides} = {}) => raceConfig({tyreWear: 0, fuelKg: 0, pitstops: false,
+// The races the drivers run today: tyre wear (always on after the pre-season, 21 December 2026), no fuel or pit
+// stops (raceConfig keeps them; training passes its own tyreWear). solo: one car alone on track, no collisions or dirty air (timed runs, qualifying, training).
+export const drivingRace = ({solo = false, ...overrides} = {}) => raceConfig({fuelKg: 0, pitstops: false,
   ...(solo ? {collisions: false, dirtyAir: false} : {}), ...overrides});
 
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];

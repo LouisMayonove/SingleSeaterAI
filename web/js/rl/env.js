@@ -12,11 +12,14 @@ import {N_GENES} from '../setup.js';
 import {speedProfile} from '../limits.js';
 import {walls} from '../physics.js';
 
-// Worn tyres at an episode's start for car i (see startWear); nothing, and no random draw, without wear.
+// Worn tyres at an episode's start for car i (see startWear): rear wear x in 0..startWear with a density falling
+// linearly to 0 at startWear (inverse of its distribution function), front 50-100% of that; nothing, and no random
+// draw, without wear.
 export function wornStart(c, i, rng, cfg) {
   if (!(cfg.tyreWear > 0 && cfg.startWear > 0)) return;
-  c.wearR[i] = rng.uniform(0, cfg.startWear); c.wearF[i] = c.wearR[i] * rng.uniform(0.5, 1);
+  c.wearR[i] = cfg.startWear * (1 - Math.sqrt(1 - rng.random())); c.wearF[i] = c.wearR[i] * rng.uniform(0.5, 1);
 }
+export const wearOf = (c, i) => (c.wearF[i] + c.wearR[i]) / 2;
 
 export const ENV_DEFAULTS = {
   episodeTime: 40,        // s; then the episode is cut off (not a failure: the critic estimates the rest)
@@ -29,8 +32,9 @@ export const ENV_DEFAULTS = {
   progressScale: 0.05,    // reward per metre of progress (20 m = 1)
   wallCost: 0.1,          // reward lost per m/s of wall impact above 2.5 m/s
   tyreWear: 0, damage: 0,
-  startWear: 0,           // with tyreWear: each episode's tyres start worn, rear 0 to startWear (front 50-100% of
-                          // that), so 40 s episodes also show worn tyres; no draw when off
+  startWear: 0,           // with tyreWear: each episode's tyres start worn, rear 0 to startWear, more often little
+                          // than much (front 50-100% of that), so 40 s episodes also show worn tyres; no draw when off
+  wearCost: 0,            // reward lost per unit of tyre wear (mean of both axles; 1 = a set worn out)
   repeat: 1,              // control steps each decision is held for (1 = 20 decisions a second, 2 = 10)
   idleCost: 0,            // reward lost per decision spent below idleSpeed (standing still earns nothing otherwise)
   idleSpeed: 3,           // m/s
@@ -63,7 +67,7 @@ function hardCorners(tr, radius) {
 // What both training worlds (this one and the practice races of pack.js) do at the end of a step. The
 // learner is car 0 of this.race; see() writes the observations.
 export class LearnerEnv {
-  // The reward: progress, minus the wall cost, idling and `cost` (the env's own costs this step). The
+  // The reward: progress, minus the wall cost, tyre wear, idling and `cost` (the env's own costs this step). The
   // episode ends when the car failed (stuck or out: failCost) or the time is up (truncated: cut off, not
   // failed, so the critic estimates the rest). Returns {reward, done, truncated, info}; this.obs is then the
   // next observation (after a reset, the new episode's first one). info(prog, impact, failed): the row of a
@@ -71,6 +75,7 @@ export class LearnerEnv {
   endStep(finished, failed, cost, failCost) {
     const c = this.cfg, race = this.race, prog = race.progress[0], impact = race.c.wallImpact[0];
     let reward = c.progressScale * (prog - this.lastProgress) - c.wallCost * (impact - this.lastImpact) - cost;
+    if (c.wearCost) { const w = wearOf(race.c, 0); reward -= c.wearCost * (w - this.lastWear); this.lastWear = w; }
     if (race.c.speed(0) < c.idleSpeed) reward -= c.idleCost;
     this.lastProgress = prog; this.lastImpact = impact;
     const done = failed || finished, truncated = finished && !failed;
@@ -121,7 +126,7 @@ export class DriveEnv extends LearnerEnv {
     if (this.rolling) this.rollingStart();
     this.lastProgress = this.race.progress[0]; this.lastImpact = 0; this.epReturn = 0; this.epSteps = 0;
     this.act?.fill(0);                                                  // a new car: no steering request yet (as c.steer)
-    wornStart(this.race.c, 0, this.rng, this.cfg);
+    wornStart(this.race.c, 0, this.rng, this.cfg); this.lastWear = wearOf(this.race.c, 0);
     observe(this.race, this.obs);
     return this.obs;
   }
