@@ -134,7 +134,7 @@ export class Broadcast {
     });
     this.view.insetLeft = this.el.clientWidth > 600 ? this.q('.tower').offsetWidth + 12 : 0;
     this.air.update(r.c, cars);
-    this.view.draw(cars, {focus: this.focus >= 0 ? this.focus : order[0], note: this.spec.track.startsWith('real:') ? '© OpenStreetMap contributors' : ''});
+    this.view.draw(cars, {focus: this.focus >= 0 ? this.focus : order[0], note: ''});
     if (t - this.boardAt > 250 || this.seekTo !== null) { this.boardAt = t; this.board(order); }
   }
 

@@ -167,7 +167,7 @@ export class Live {
     });
     this.view.insetLeft = this.el.clientWidth > 600 ? this.q('.tower').offsetWidth + 12 : 0;
     this.air.update(this.race.c, this.cars);
-    this.view.draw(this.cars, {focus: this.focus >= 0 ? this.focus : order[0], note: this.key.startsWith('real:') ? '© OpenStreetMap contributors' : ''});
+    this.view.draw(this.cars, {focus: this.focus >= 0 ? this.focus : order[0], note: ''});
     if (t - this.boardAt > 250) { this.boardAt = t; this.board(order); this.note(tt); }
     requestAnimationFrame(this.tick);
   }
