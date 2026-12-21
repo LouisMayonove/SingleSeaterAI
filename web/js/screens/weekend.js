@@ -51,7 +51,8 @@ export function nextToWatch(se, app) {
 }
 
 export function mount(root, app) {
-  root.innerHTML = `<section class="wk"><div class="status"><p class="st-line"></p><div class="meter"><i></i></div></div><div class="wk-body"></div></section>`;
+  root.innerHTML = `<section class="wk"><div class="scr-head"><div class="sh-title"><span class="label sh-kick"></span><h1 class="sh-h"></h1></div>
+    <ol class="sh-steps"></ol><p class="sh-eta"></p></div><div class="wk-body"></div></section>`;
   const $ = s => root.querySelector(s), body = $('.wk-body');
   let shown = null, part = null, timer = null, stepFrac = 0;
   const se = () => app.season;
@@ -68,20 +69,21 @@ export function mount(root, app) {
     status(want);
   }
 
+  // the weekend's title and its sessions as steps: the one being watched marked, practice filled as it trains
   function status(want) {
     const s = se(), w = s.weekends[want.k], key = w?.track ?? s.cfg.calendar[want.k];
     if (key == null) return;
-    const info = s.info(), parts = [`<b>${esc(app.trackName(key))}</b>`, `weekend ${want.k + 1} of ${s.cfg.calendar.length}`];
-    let frac = null;
-    if (want.mode === 'practice') {
-      parts.push(`practice, round ${info.round + 1} of ${info.rounds}`);
-      if (info.eta != null) parts.push(`qualifying in ${mins(info.eta)}`);
-      frac = (info.round + stepFrac) / info.rounds;
-    } else if (want.mode === 'waiting') parts.push(info.session === 'qualifying' ? 'qualifying' : `race ${RACE_NO[info.session]}: the cars are on track`);
-    else parts.push(`race ${RACE_NO[want.which]}${want.mode === 'results' ? ', result' : ''}`);
-    $('.st-line').innerHTML = parts.join(' · ');
-    $('.meter').hidden = frac === null;
-    if (frac !== null) $('.meter i').style.width = `${100 * Math.min(1, frac)}%`;
+    const info = s.info();
+    $('.sh-kick').textContent = `Weekend ${want.k + 1} of ${s.cfg.calendar.length}`;
+    $('.sh-h').innerHTML = `${esc(app.trackName(key))} <a class="gd-q" data-guide="circuit/${key}" href="#guide/circuit/${key}" title="This circuit in the guide">?</a>`;
+    const on = want.mode === 'practice' ? 0 : want.mode === 'waiting' ? 1 : want.which === 'race2' ? 3 : 2;
+    const prac = want.mode === 'practice' ? Math.min(1, (info.round + stepFrac) / info.rounds) : 1;
+    const steps = [['Practice', want.mode === 'practice' ? `round ${info.round + 1} of ${info.rounds}` : 'done'], ['Qualifying', ''],
+      ['Race 1', ''], ['Race 2', '']];
+    $('.sh-steps').innerHTML = steps.map(([name, sub], k) => `<li class="${k === on ? 'now' : k < on ? 'done' : ''}"><span class="st-n">${k < on ? '✓' : k + 1}</span>
+      <span class="st-t"><b>${name}${k === on && want.mode === 'results' ? ', result' : ''}</b>${sub ? `<span>${sub}</span>` : ''}${k === 0 ? `<i><u style="width:${100 * prac}%"></u></i>` : ''}</span></li>`).join('');
+    $('.sh-eta').innerHTML = want.mode === 'practice' && info.eta != null ? `Qualifying in ${mins(info.eta)} · <a data-guide="weekend" href="#guide/weekend">How a weekend works</a>`
+      : '<a data-guide="weekend" href="#guide/weekend">How a weekend works</a>';
   }
 
   // ------------------------------------------------------------ practice: the circuit, and practice live
@@ -99,7 +101,7 @@ export function mount(root, app) {
           <li><b>Qualifying</b><span>Best of ${fmt.qualiLaps} laps alone sets the grid.</span></li>
           <li><b>Race 1</b><span>From the qualifying grid.</span></li>
           <li><b>Race 2</b><span>Race 1's top ${fmt.reverseTop} start in reverse.</span></li>
-        </ol><p class="small"><a data-guide="weekend" href="#guide/weekend">How a weekend works</a></p>
+        </ol>
         <div class="pbest"><h2 class="label">Fastest in practice</h2><ol></ol></div>
       </aside></div>`;
     const v = new TrackView(body.querySelector('.thumb')); v.thin = true; v.setTrack(tr); v.draw([]);

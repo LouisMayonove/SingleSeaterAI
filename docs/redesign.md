@@ -14,8 +14,13 @@ The season runs by itself once started: training and weekends go on unattended, 
 shows the latest thing worth watching (the newest race not yet seen, otherwise live training). The
 visitor can leave and come back; the season is saved after every step.
 
-**Season bar** (top, always): Pre-season · Profiling · Monza · Spa · … · Champion, the current one marked. It shows
-where the season is. Its only action is replaying a past race; it is not a set of tabs.
+**Header** (always): the season as one timeline, from the pre-season (shaded by phase) through the profiling
+and every weekend to the flag. Red up to what is being watched, with a marker; lighter up to what the
+computer has already done, since it runs ahead. Finished weekends can be watched again from their name. On
+the right a status pill: what the computer is doing, when the next thing is ready, and Pause / Resume. Each
+screen then has its own header: the pre-season its phase, the number of teams that complete a lap and its
+phases as steps (the training figures in a Training card beside the track); a weekend its circuit and its
+sessions as steps.
 
 ### 1. Start
 * Title, one sentence ("Ten AI teams start knowing nothing and teach themselves to race"), one choice

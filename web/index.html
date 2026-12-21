@@ -18,11 +18,12 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
 
 <header class="top">
   <span class="wordmark">SingleSeater<b>AI</b></span>
-  <ol class="bar" id="bar" aria-label="Where the season is" hidden></ol>
-  <div class="work-box" id="workBox" hidden>
-    <span class="work" id="work"></span>
+  <div class="tl" id="timeline" aria-label="The season: where it is being watched, and how far the computer has got" hidden></div>
+  <div class="pill" id="workBox" hidden>
+    <span class="pill-dot" aria-hidden="true"></span>
+    <span class="pill-text" id="work" aria-live="polite"></span>
     <span class="work-meter" aria-hidden="true"><i id="workMeter"></i></span>
-    <button class="btn btn-sm" id="pauseBtn">Pause training</button>
+    <button class="pill-btn" id="pauseBtn" aria-label="Pause training"></button>
   </div>
   <button class="btn btn-sm guide-btn" data-guide="season">Guide</button>
 </header>
