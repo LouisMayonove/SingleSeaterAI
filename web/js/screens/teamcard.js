@@ -98,6 +98,9 @@ function racing(se, id) {
     <p class="small muted">${dnfs} retirement${dnfs === 1 ? '' : 's'} in ${races.length} races.</p></section>`;
 }
 
+// whole seconds as m:ss, for an axis (fmtLap's digits = 0 pads the seconds to three places)
+const mss = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+
 // Lap times on one circuit, round by round: the team's best lap in each timed run there (pre-season), then in
 // each practice round of a weekend there, against the best lap of the whole field in the same run.
 export function lapChart(se, id, key) {
@@ -118,7 +121,7 @@ export function lapChart(se, id, key) {
   const lastPre = runs.filter(r => r.label === 'pre').at(-1);
   return `${chart([{pts: field, color: '#6b6b75', width: 1.5, dash: true}, {pts, color: 'var(--c)', dots: pts.length < 40}],
       {yMin, yMax, xMax: Math.max(1, runs.length - 1), marks, H: 140, xLabel: `${runs.length} timed run${runs.length === 1 ? '' : 's'} here${lastPre ? `, last in round ${(lastPre.round + 1).toLocaleString()}` : ''}`,
-        yTicks: [{v: yMin, label: fmtLap(yMin, 0)}, {v: yMax, label: fmtLap(yMax, 0)}]})}
+        yTicks: [{v: yMin, label: mss(yMin)}, {v: yMax, label: mss(yMax)}]})}
     <p class="legend"><span><i style="background:var(--c)"></i>${esc(team(id).name)}'s best lap</span><span><i class="dash"></i>Fastest of the field</span></p>
     <p class="muted small">Each point is a timed run on this circuit (the training visits it every ${se.pre.pool?.length ?? '?'} rounds). Lower is faster.</p>`;
 }
