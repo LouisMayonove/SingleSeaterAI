@@ -314,3 +314,8 @@ dialog.replay::backdrop { background: var(--bg); }
   .status { padding-block: var(--s2); }
   .tower { max-height: calc(100% - 24px); overflow-y: auto; }
 }
+.chart-wrap { position: relative; }
+.chart .guide { stroke: var(--text-2); stroke-width: 1; }
+.ctip { position: absolute; top: 100%; z-index: 5; margin-top: 2px; padding: 6px 9px; min-width: 150px; max-width: 280px; font-size: 12px; line-height: 1.45; color: var(--text-2);
+  background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--radius); pointer-events: none; box-shadow: 0 6px 18px rgb(0 0 0 / .4); }
+.ctip b { color: var(--text); }

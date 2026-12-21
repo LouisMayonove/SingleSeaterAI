@@ -24,14 +24,19 @@ function personality(app) {
 
 
 // A small line chart as SVG: series [{pts: [[x, y]], color, width, dash}], y from 0 to yMax; marks: [{x, label}]
-function chart(series, {yMin = 0, yMax, yTicks = [], xMax, xLabel = '', marks = [], invert = false, H = 130} = {}) {
+// tip: optional x => html for the hover tip at x; tipXs: the x values it snaps to
+function chart(series, {yMin = 0, yMax, yTicks = [], xMax, xLabel = '', marks = [], invert = false, H = 130, tip = null, tipXs = []} = {}) {
   const W = 390, L = 34, R = W - 6, T = 8, B = H - 20;
   const X = x => L + (R - L) * x / Math.max(1, xMax), Y = y => invert ? T + (B - T) * (y - 1) / Math.max(1, yMax - 1) : B - (B - T) * (Math.min(y, yMax) - yMin) / Math.max(1e-9, yMax - yMin);
   const grid = yTicks.map(t => `<line x1="${L}" x2="${R}" y1="${Y(t.v)}" y2="${Y(t.v)}" class="gl"/><text x="${L - 4}" y="${Y(t.v) + 3}" text-anchor="end">${t.label}</text>`).join('');
   const mk = marks.map(m => `<line x1="${X(m.x)}" x2="${X(m.x)}" y1="${T}" y2="${B}" class="mk"/><text x="${X(m.x) + 3}" y="${T + 8}" class="mkt">${esc(m.label)}</text>`).join('');
   const lines = series.map(sr => sr.pts.length ? `<polyline fill="none" stroke="${sr.color}" stroke-width="${sr.width ?? 2}"${sr.dash ? ' stroke-dasharray="3 3"' : ''} points="${sr.pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ')}"/>`
     + (sr.dots ? sr.pts.map(([x, y]) => `<circle cx="${X(x).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="3" fill="${sr.color}"/>`).join('') : '') : '').join('');
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${mk}${lines}<text x="${R}" y="${H - 4}" text-anchor="end">${esc(xLabel)}</text></svg>`;
+  const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${mk}${lines}<text x="${R}" y="${H - 4}" text-anchor="end">${esc(xLabel)}</text>`
+    + (tip ? `<line class="guide" y1="${T}" y2="${B}" x1="-9" x2="-9"/>` : '') + '</svg>';
+  if (!tip) return svg;
+  const tips = tipXs.map(x => [+(X(x) / W).toFixed(4), tip(x)]);
+  return `<div class="chart-wrap" data-tips="${esc(JSON.stringify(tips))}">${svg}<div class="ctip" hidden></div></div>`;
 }
 // rolling mean over w points, then at most n points kept
 function smoothDown(ys, w, n = 160) {
@@ -43,7 +48,8 @@ function smoothDown(ys, w, n = 160) {
 }
 
 // The team's learning curve and numbers from the pre-season's timed runs (one a round)
-function training(se, id, trackLen) {
+function training(se, id, trackLen, trackName) {
+  const laps = v => v >= 2 ? 'both laps' : v >= 1 ? `1 lap + ${Math.round(100 * (v - 1))}%` : `${Math.round(100 * v)}% of a lap`;
   const tt = se.pre, h = tt.history, t = tt.teams.find(x => x.id === id);
   if (!h.length) return '<p class="muted">Nothing to show before the first round.</p>';
   const mine = h.map(r => { const row = r.teams[id]; return row ? Math.min(2, row.laps.length >= 2 ? 2 : row.dist / trackLen(r.track)) : 0; });
@@ -58,7 +64,11 @@ function training(se, id, trackLen) {
   const stat = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
   return `<p class="small muted">How far it gets in each round's timed run (2 laps), against the middle team of the field.</p>
     ${chart([{pts: smoothDown(field, w), color: '#6b6b75', width: 1.5, dash: true}, {pts: smoothDown(mine, w), color: 'var(--c)'}],
-      {yMax: 2, xMax: h.length - 1, xLabel: `round ${h.length.toLocaleString()}`, marks,
+      {tipXs: smoothDown(mine, w).map(p => p[0]), tip: x => {
+        const r = h[x], row = r.teams[id], lap = l => l == null ? '' : ` · best lap ${fmtLap(Math.min(...l))}`;
+        return `<b>Round ${(r.round + 1).toLocaleString()}</b> · ${esc(trackName(r.track))}<br>${esc(team(id).name)}: ${laps(mine[x])}${row?.laps.length ? lap(row.laps) : row?.dnf ? ' · crashed out' : row?.stuck ? ' · stopped' : ''}<br>Middle of the field: ${laps(field[x])}`
+          + (w > 1 ? `<br><span class="muted">Line averaged over ${w} rounds</span>` : '');
+      }, yMax: 2, xMax: h.length - 1, xLabel: `round ${h.length.toLocaleString()}`, marks,
         yTicks: [{v: 0, label: '0'}, {v: 1, label: '1 lap'}, {v: 2, label: '2'}]})}
     <p class="legend"><span><i style="background:var(--c)"></i>${esc(team(id).name)}</span><span><i class="dash"></i>Middle of the field</span></p>
     <dl class="stats">
@@ -72,11 +82,11 @@ function training(se, id, trackLen) {
 }
 
 // The team's races so far (watched only): finishing positions and points against the leader
-function racing(se, id) {
+function racing(se, id, trackName) {
   const races = [];
   for (const w of se.weekends) for (const which of ['race1', 'race2']) {
     const r = w[which]; if (!r?.result || !r.seen) continue;
-    races.push({res: r.result, label: `${which === 'race1' ? 'R1' : 'R2'}`, track: w.track});
+    races.push({res: r.result, label: `${which === 'race1' ? 'Race 1' : 'Race 2'}`, track: w.track});
   }
   if (!races.length) return '';
   const n = se.pre.teams.length, pts = new Map(se.pre.teams.map(t => [t.id, 0])), mine = [], lead = [], pos = [];
@@ -90,11 +100,15 @@ function racing(se, id) {
   const dnfs = races.filter(r => r.res.cars.find(x => x.team === id)?.status === 'retired').length;
   return `<section><h3 class="label">Races</h3>
     <p class="small muted">Finishing position in each race watched (gaps: retired).</p>
-    ${chart([{pts: pos, color: 'var(--c)', dots: true}], {yMax: n, invert: true, xMax: races.length + 1, xLabel: `${races.length} races`, H: 110,
+    ${chart([{pts: pos, color: 'var(--c)', dots: true}], {tipXs: races.map((_, k) => k + 1), tip: x => {
+        const r = races[x - 1], c = r.res.cars.find(y => y.team === id);
+        return `<b>${esc(trackName(r.track))} · ${r.label}</b><br>${!c ? '–' : c.status === 'retired' ? `Retired on lap ${c.dnfLap}` : `P${c.pos} from P${c.grid}${c.points ? ` · ${c.points} points` : ''}`}`;
+      }, yMax: n, invert: true, xMax: races.length + 1, xLabel: `${races.length} races`, H: 110,
       yTicks: [{v: 1, label: 'P1'}, {v: Math.ceil(n / 2), label: `P${Math.ceil(n / 2)}`}, {v: n, label: `P${n}`}]})}
     <p class="small muted">Points, against the leader's.</p>
     ${chart([{pts: [[0, 0], ...lead], color: '#6b6b75', width: 1.5, dash: true}, {pts: [[0, 0], ...mine], color: 'var(--c)'}],
-      {yMax: top, xMax: races.length, H: 110, xLabel: '', yTicks: [{v: 0, label: '0'}, {v: top, label: String(top)}]})}
+      {tipXs: races.map((_, k) => k + 1), tip: x => `<b>After ${esc(trackName(races[x - 1].track))} ${races[x - 1].label}</b><br>${esc(team(id).name)}: ${mine[x - 1][1]} points<br>Leader: ${lead[x - 1][1]} points`,
+        yMax: top, xMax: races.length, H: 110, xLabel: '', yTicks: [{v: 0, label: '0'}, {v: top, label: String(top)}]})}
     <p class="small muted">${dnfs} retirement${dnfs === 1 ? '' : 's'} in ${races.length} races.</p></section>`;
 }
 
@@ -119,8 +133,12 @@ export function lapChart(se, id, key) {
   const firstPractice = runs.findIndex(r => r.label === 'practice');
   const marks = firstPractice > 0 ? [{x: firstPractice, label: 'Weekend practice'}] : [];
   const lastPre = runs.filter(r => r.label === 'pre').at(-1);
+  const tip = k => {
+    const r = runs[k], mine = best(r.h.teams[id]), f = field.find(p => p[0] === k)?.[1];
+    return `<b>${r.label === 'pre' ? `Pre-season round ${(r.round + 1).toLocaleString()}` : `Weekend practice, round ${r.round + 1}`}</b><br>${esc(team(id).name)}: ${mine != null ? fmtLap(mine) : 'no lap'}<br>Fastest of the field: ${f != null ? fmtLap(f) : '–'}`;
+  };
   return `${chart([{pts: field, color: '#6b6b75', width: 1.5, dash: true}, {pts, color: 'var(--c)', dots: pts.length < 40}],
-      {yMin, yMax, xMax: Math.max(1, runs.length - 1), marks, H: 140, xLabel: `${runs.length} timed run${runs.length === 1 ? '' : 's'} here${lastPre ? `, last in round ${(lastPre.round + 1).toLocaleString()}` : ''}`,
+      {tip, tipXs: runs.map((_, k) => k), yMin, yMax, xMax: Math.max(1, runs.length - 1), marks, H: 140, xLabel: `${runs.length} timed run${runs.length === 1 ? '' : 's'} here${lastPre ? `, last in round ${(lastPre.round + 1).toLocaleString()}` : ''}`,
         yTicks: [{v: yMin, label: mss(yMin)}, {v: yMax, label: mss(yMax)}]})}
     <p class="legend"><span><i style="background:var(--c)"></i>${esc(team(id).name)}'s best lap</span><span><i class="dash"></i>Fastest of the field</span></p>
     <p class="muted small">Each point is a timed run on this circuit (the training visits it every ${se.pre.pool?.length ?? '?'} rounds). Lower is faster.</p>`;
@@ -152,14 +170,30 @@ export function openTeam(app, id, brain = null) {
       ${brain ? `<section><h3 class="label">Its brain, right now</h3><p class="tc-say"></p>
         <div class="tc-net-wrap"><canvas class="tc-net" role="img" aria-label="The network: inputs on the left, two layers of neurons, the decision on the right. Hover a neuron to see what feeds it."></canvas><div class="tip net-tip"></div></div>
         <p class="muted small">What the car senses on the left, its decision on the right. Blue pushes up, orange down. Hover a neuron to see what feeds it.</p></section>` : ''}
-      ${se.stage !== 'preseason' ? `<section><h3 class="label">Championship</h3>${season}</section>${racing(se, id)}` : ''}
-      <section><h3 class="label">Learning</h3>${training(se, id, k => getTrack(k).length)}</section>
+      ${se.stage !== 'preseason' ? `<section><h3 class="label">Championship</h3>${season}</section>${racing(se, id, app.trackName)}` : ''}
+      <section><h3 class="label">Learning</h3>${training(se, id, k => getTrack(k).length, app.trackName)}</section>
       ${recs.length ? `<section><h3 class="label">Best laps</h3><p class="muted small">Click a circuit for its lap times round by round.</p><ul class="recs">${recs.map(([k, r]) => `<li><button class="rec" data-k="${k}" aria-expanded="false"><span>${esc(app.trackName(k))}</span><span class="num">${fmtLap(r.lap)}</span></button><div class="lapchart" hidden></div></li>`).join('')}</ul></section>` : ''}
     </div>`;
   document.body.append(el);
   const card = {el, alive: true, close() { this.alive = false; el.remove(); if (open === this) open = null; }};
   open = card;
   el.querySelector('.tc-close').onclick = () => card.close();
+  // hover tips on the charts: the nearest point's values, a guide line at it
+  const hover = e => {
+    const wrap = e.target.closest?.('.chart-wrap');
+    for (const w of el.querySelectorAll('.chart-wrap')) if (w !== wrap) { w.querySelector('.ctip').hidden = true; w.querySelector('.guide').setAttribute('x1', -9); w.querySelector('.guide').setAttribute('x2', -9); }
+    if (!wrap) return;
+    const tips = wrap._tips ??= JSON.parse(wrap.dataset.tips), b = wrap.getBoundingClientRect(), f = (e.clientX - b.left) / b.width;
+    if (!tips.length) return;
+    const near = tips.reduce((a, t) => Math.abs(t[0] - f) < Math.abs(a[0] - f) ? t : a);
+    const tipEl = wrap.querySelector('.ctip'), g = wrap.querySelector('.guide'), vx = near[0] * 390;
+    g.setAttribute('x1', vx); g.setAttribute('x2', vx);
+    tipEl.innerHTML = near[1]; tipEl.hidden = false;
+    const left = near[0] * b.width, wTip = tipEl.offsetWidth;
+    tipEl.style.left = `${Math.max(0, Math.min(b.width - wTip, left - wTip / 2))}px`;
+  };
+  el.addEventListener('pointermove', hover);
+  el.addEventListener('pointerleave', () => hover({target: el}));
   el.addEventListener('click', e => {
     const b = e.target.closest('button.rec'); if (!b) return;
     const box = b.nextElementSibling, on = box.hidden;
