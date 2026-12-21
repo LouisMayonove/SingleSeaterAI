@@ -146,4 +146,5 @@ step: what is in `web/` is exactly what the browser runs.
 | `training.md` | Race rules, what a driver is, how the teams learn (PPO), what the experiments showed, the experiment tools |
 | `status.md` | Hand-off: what has been built, the latest results, the Monaco diagnosis and the next steps; how to set up on another computer |
 | `ui.md` | UI guidelines: design philosophy, constraints (no trademarks, no build, mobile), colours, type, components, charts, checks |
+| `tyre-strategy.md` | To address later: why tyres never wear and compounds are always mediums today, what exists, and the options (wear in the pre-season and races, pit stops, compound choice) |
 | `files.md` | This map of the project |
