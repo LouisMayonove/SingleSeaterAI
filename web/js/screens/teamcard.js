@@ -13,6 +13,7 @@ import {activations} from '../tabs/brain.js';
 import {NetView} from '../tabs/netview.js';
 import {sayOutputs} from '../tabs/brainpanel.js';
 import {COMPOUNDS} from '../config.js';
+import {airEffect} from './airflow.js';
 
 let open = null;   // the card shown: {el, alive}
 
@@ -184,6 +185,9 @@ function carState(el, c, i) {
     + row('Rear wear', c.punctR[i] ? 'puncture' : pct(c.wearR[i]), c.punctR[i] || c.wearR[i]);
   q('.cs-dmg').innerHTML = row('Front wing', pct(c.dmgWing[i]), c.dmgWing[i]) + row('Floor', pct(c.dmgFloor[i]), c.dmgFloor[i])
     + row('Suspension', pct(c.dmgSusp[i]), c.dmgSusp[i]) + row('Chassis', pct(c.dmgChassis[i]), c.dmgChassis[i]);
+  const air = airEffect(c, i);
+  q('.cs-air').innerHTML = row('Slipstream: drag', air.drag > 0.005 ? `−${pct(air.drag)}` : '–', air.drag / 0.35)
+    + row('Dirty air: downforce', air.down > 0.005 ? `−${pct(air.down)}` : '–', air.down / 0.4);
   q('.cs-speed').textContent = c.dnf[i] ? 'Out' : `${kmh} km/h`;
 }
 
@@ -211,8 +215,8 @@ export function openTeam(app, id, brain = null) {
         <ul class="traits">${traitRows}</ul>
         <p class="muted small">Measured by putting every team's network in the same situations and comparing what it decides. Nobody wrote it.</p></section>
       ${brain ? `<section><h3 class="label">The car, right now <span class="cs-speed"></span></h3>
-        <div class="carstate">${CAR_SVG}<div><ul class="cs-list cs-tyres"></ul><h4 class="label">Damage</h4><ul class="cs-list cs-dmg"></ul></div></div>
-        <p class="muted small">Tyres: blue too cold, green at their best, red too hot. Bodywork: grey intact, red badly damaged.</p></section>` : ''}
+        <div class="carstate">${CAR_SVG}<div><ul class="cs-list cs-tyres"></ul><h4 class="label">Damage</h4><ul class="cs-list cs-dmg"></ul><h4 class="label">Air from the car ahead</h4><ul class="cs-list cs-air"></ul></div></div>
+        <p class="muted small">Tyres: blue too cold, green at their best, red too hot. Bodywork: grey intact, red badly damaged. Close behind another car, its slipstream cuts drag (faster on straights) and its dirty air cuts downforce (less grip in corners).</p></section>` : ''}
       ${brain ? `<section><h3 class="label">Its brain, right now</h3><p class="tc-say"></p>
         <div class="tc-net-wrap"><canvas class="tc-net" role="img" aria-label="The network: inputs on the left, two layers of neurons, the decision on the right. Hover a neuron to see what feeds it."></canvas><div class="tip net-tip"></div></div>
         <p class="muted small">What the car senses on the left, its decision on the right. Blue pushes up, orange down. Hover a neuron to see what feeds it.</p></section>` : ''}

@@ -56,6 +56,7 @@ const app = {
   save: () => app.season ? persist(app.season.state()) : saving,
   refresh: () => route(),
   openTeam: (id, brain) => openTeam(app, id, brain),
+  closeTeam: () => closeTeam(),
   // back to the start screen (from the champion): the finished season stays saved until a new one replaces it
   toStart: async () => {
     app.runner?.pause(); await saving;

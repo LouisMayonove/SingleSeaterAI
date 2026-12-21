@@ -36,7 +36,7 @@ export function mount(root, app) {
   let shown = null, part = null, timer = null, stepFrac = 0;
   const se = () => app.season;
 
-  function clear() { part?.destroy?.(); part = null; clearInterval(timer); timer = null; body.replaceChildren(); }
+  function clear() { app.closeTeam?.(); part?.destroy?.(); part = null; clearInterval(timer); timer = null; body.replaceChildren(); }
 
   function render() {
     const want = nextToWatch(se(), app), key = JSON.stringify(want);

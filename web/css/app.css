@@ -339,3 +339,6 @@ dialog.replay::backdrop { background: var(--bg); }
 .cs-bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .cs-bar i { display: block; height: 100%; background: var(--yellow); }
 .carstate h4 { margin: 0 0 2px; }
+small.air { font-size: 10px; font-weight: 600; padding: 0 4px; border-radius: 3px; }
+small.air.tow { color: #7cb7ff; background: rgb(80 160 255 / .15); }
+small.air.dirty { color: #ffa75a; background: rgb(255 138 40 / .15); }

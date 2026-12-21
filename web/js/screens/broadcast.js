@@ -5,6 +5,7 @@
 //   const b = new Broadcast(el, spec, track, result, {title, sub, onFinish});   b.destroy();
 
 import {TrackView, TrackFx} from '../render.js';
+import {Airflow} from './airflow.js';
 import {team} from '../config.js';
 import {esc} from '../util.js';
 import {RaceRunner} from '../rl/weekend.js';
@@ -52,6 +53,7 @@ export class Broadcast {
     this.fx = new TrackFx();
     this.view = new TrackView(this.q('canvas'));
     this.view.fx = this.fx; this.view.enablePanZoom();
+    this.air = new Airflow(); this.view.underlay = this.air.draw;   // slipstream and dirty air ribbons
     this.view.onDetach = () => { this.focus = -1; };
     this.view.setTrack(track);
     this.view.onTap = (x, y, px) => {
@@ -131,6 +133,7 @@ export class Broadcast {
       return {x, y, yaw, color: team(this.rr.teams[i]).color, out: c.dnf[i] || r.finished[i], label: labelled ? code(this.rr.teams[i]) : ''};
     });
     this.view.insetLeft = this.el.clientWidth > 600 ? this.q('.tower').offsetWidth + 12 : 0;
+    this.air.update(r.c, cars);
     this.view.draw(cars, {focus: this.focus >= 0 ? this.focus : order[0], note: this.spec.track.startsWith('real:') ? '© OpenStreetMap contributors' : ''});
     if (t - this.boardAt > 250 || this.seekTo !== null) { this.boardAt = t; this.board(order); }
   }
@@ -147,7 +150,7 @@ export class Broadcast {
       const i = x.car, out = x.status === 'retired', fin = x.status === 'finished';
       const v = out ? 'Out' : k === 0 ? (fin ? 'Winner' : 'Leader') : s1(x.interval);
       return `<li data-i="${i}" class="${i === this.focus ? 'on' : ''}${out ? ' out' : ''}"><span class="pos">${x.pos}</span><i style="background:${team(x.team).color}"></i>`
-        + `<span class="nm">${team(x.team).name}${r.penalty[i] ? ` <small class="pen">+${r.penalty[i]}s</small>` : ''}${i === fl ? ' <small class="fl">FL</small>' : ''}</span><span class="v">${v}</span></li>`;
+        + `<span class="nm">${team(x.team).name}${r.penalty[i] ? ` <small class="pen">+${r.penalty[i]}s</small>` : ''}${i === fl ? ' <small class="fl">FL</small>' : ''}${(s => s ? ` <small class="air ${s}">${s === 'tow' ? 'tow' : 'dirty air'}</small>` : '')(this.air.state(i))}</span><span class="v">${v}</span></li>`;
     }).join('');
     const ev = rr.events();
     if (ev.length !== this.nEvents) {
