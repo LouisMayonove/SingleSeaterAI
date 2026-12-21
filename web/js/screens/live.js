@@ -12,7 +12,7 @@ import {timedRunConfig, DrivenRace} from '../rl/rollout.js';
 import {team, drivingRace} from '../config.js';
 import {speedProfile} from '../limits.js';
 import {walls} from '../physics.js';
-import {fmtLap} from '../rl/report.js';
+import {Timer, Tower, code, fmtT, timeCell, chip, tyreCell, damageCell} from './timing.js';
 
 const STEP = 0.05;   // simulated seconds per control step
 const EVERY = 10;
@@ -42,7 +42,7 @@ export class Live {
   constructor(el, trainerOf, {onPick = null, what = 'Pre-season'} = {}) {
     Object.assign(this, {el, trainerOf, onPick, what, focus: -1, acc: 0, last: 0, doneAt: 0, boardAt: 0, alive: true});
     el.innerHTML = `<div class="live"><canvas class="live-canvas" aria-label="The track: every team's latest timed run"></canvas>
-      <div class="tower"><div class="tower-head"><b class="tw-track"></b><span class="tw-sub"></span></div><ol class="tw-rows"></ol></div>
+      <div class="tower"></div>
       <div class="live-ctrl">
         <div class="seg" role="group" aria-label="Playback speed">${[1, 2, 5, 10].map(v => `<button data-speed="${v}">${v}×</button>`).join('')}</div>
         <button class="btn btn-sm lv-hold" aria-pressed="false" title="Keep watching this run: no automatic jump to newer drivers">Hold this run</button>
@@ -60,10 +60,7 @@ export class Live {
       (this.cars || []).forEach((c, i) => { const d = (c.x - x) ** 2 + (c.y - y) ** 2; if (d < bd) { bd = d; best = i; } });
       this.follow(best === this.focus ? -1 : best);
     };
-    this.q('.tw-rows').addEventListener('click', e => {
-      const li = e.target.closest('li[data-i]'); if (!li) return;
-      this.follow(+li.dataset.i === this.focus ? -1 : +li.dataset.i);
-    });
+    this.tower = new Tower(this.q('.tower'), {onPick: i => this.follow(i === this.focus ? -1 : i)});
     this.speed = pref('speed') ?? 10; this.hold = !!pref('hold');
     const sync = () => {
       el.querySelectorAll('[data-speed]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.speed === this.speed));
@@ -111,9 +108,9 @@ export class Live {
     Object.assign(this, {of: tt, race, round: tt.round, key, teams: tt.teams.map(t => t.id), prev: null, acc: 0, doneAt: 0, boardAt: 0});
     if (this.view.track !== tr) this.view.setTrack(tr);
     this.fx.clear();
-    this.q('.tw-track').textContent = shortTrackName(key);
+    this.timer = new Timer(race);
     const whose = tt.round === 0 ? (this.what === 'Practice' ? 'the pre-season drivers' : 'untrained drivers') : `${this.what.toLowerCase()} round ${tt.round.toLocaleString()} drivers`;
-    this.q('.tw-sub').textContent = session ? `Practice session, contact on · ${whose}` : `Timed run, alone · ${whose}`;
+    this.tower.head(shortTrackName(key), session ? `Practice session, contact on · ${whose}` : `Timed run, alone · ${whose}`);
   }
 
   // in a timed run: finished first (best lap), then by distance; stopped cars last. In a session: the best
@@ -141,7 +138,7 @@ export class Live {
       while (this.acc >= STEP && !r.done && n++ < 400) {
         const c = r.c;
         this.prev = {x: Float64Array.from(c.x), y: Float64Array.from(c.y), yaw: Float64Array.from(c.yaw)};
-        this.drive.step(); this.fx.step(r); this.acc -= STEP;
+        this.drive.step(); this.timer.step(); this.fx.step(r); this.acc -= STEP;
         // a session: a car's first time over the line starts its flying lap (it began behind it)
         if (this.session) for (let i = 0; i < r.n; i++) if (!this.flying[i] && r.progress[i] >= 0) { this.flying[i] = 1; r.lapStart[i] = r.t; }
       }
@@ -177,14 +174,44 @@ export class Live {
       : `Newer drivers in ${Math.max(1, EVERY - behind)} round${EVERY - behind === 1 ? '' : 's'}${behind ? ` · ${behind} behind training` : ''}`;
   }
 
+  // the tower: a timed run (alone) by distance, a practice session by best lap; [>] adds the columns after the
+  // narrow ones (timing.js)
   board(order) {
-    const r = this.race, c = r.c;
-    this.q('.tw-rows').innerHTML = order.map((i, k) => {
-      const out = c.dnf[i] || r.stopped[i];
-      const val = r.finished[i] || Number.isFinite(r.bestLap[i]) ? fmtLap(r.bestLap[i])
-        : this.session ? (out ? 'Out' : this.flying[i] ? 'on a lap' : 'out lap')
-        : out ? `Out · ${fmtDist(Math.max(0, r.progress[i]))}` : fmtDist(Math.max(0, r.progress[i]));
-      return `<li data-i="${i}" class="${i === this.focus ? 'on' : ''}${out ? ' out' : ''}"><span class="pos">${k + 1}</span><i style="background:${team(this.teams[i]).color}"></i><span class="nm">${r.names[i]}</span><span class="v">${val}</span></li>`;
-    }).join('');
+    const r = this.race, c = r.c, tm = this.timer, L = r.track.length, kmh = v => `${Math.round(v * 3.6)}`;
+    const status = i => c.dnf[i] ? chip('DNF', 'bad') : r.stopped[i] && !r.finished[i] ? chip('STOP', 'bad') : r.finished[i] ? chip('FIN') : '';
+    const fastest = Math.min(...order.map(i => r.bestLap[i]).filter(Number.isFinite));
+    let cols, rows;
+    if (this.session) {
+      cols = [P, BAR, CODE, {k: 'best', label: 'Best', w: 64, narrow: true, cls: 'num'}, {k: 'gap', label: 'Gap', w: 52, narrow: true, cls: 'num'},
+        {k: 'st', label: '', w: 44, narrow: true}, {k: 'last', label: 'Last', w: 64, cls: 'num'},
+        {k: 's1', label: 'S1', w: 38, cls: 'num'}, {k: 's2', label: 'S2', w: 38, cls: 'num'}, {k: 's3', label: 'S3', w: 38, cls: 'num'},
+        {k: 'laps', label: 'Laps', w: 34, cls: 'num'}, {k: 'top', label: 'Top', w: 36, cls: 'num', title: 'Top speed, km/h'},
+        {k: 'tyre', label: 'Tyre', w: 54, title: 'Compound and wear'}, {k: 'walls', label: 'Walls', w: 38, cls: 'num', title: 'Hits on the walls'}, {k: 'dmg', label: 'Damage', w: 72}];
+      rows = order.map((i, k) => {
+        const b = r.bestLap[i], [s1, s2, s3] = tm.sectorCells(i), out = c.dnf[i] || r.stopped[i];
+        return {i, color: team(this.teams[i]).color, out, cells: {pos: k + 1, code: code(this.teams[i]),
+          best: Number.isFinite(b) ? timeCell(b, fastest, b) : '<span class="t-none">no time</span>',
+          gap: Number.isFinite(b) && b > fastest ? `+${(b - fastest).toFixed(3)}` : '',
+          st: status(i) || (this.flying[i] ? '' : chip('OUT', 'dim')),
+          last: timeCell(r.lastLap[i], fastest, b), s1, s2, s3, laps: r.laps[i], top: kmh(tm.top[i]), tyre: tyreCell(c, i), walls: tm.hits[i], dmg: damageCell(c, i)}};
+      });
+    } else {
+      const rec = Object.fromEntries(this.of.teams.map(t => [t.id, t.records?.[this.key]]));
+      cols = [P, BAR, CODE, {k: 'main', label: 'Distance', w: 74, narrow: true, cls: 'num'}, {k: 'st', label: '', w: 44, narrow: true},
+        {k: 'best', label: 'Best lap', w: 64, cls: 'num'}, {k: 'rec', label: 'Its record', w: 74, cls: 'num', title: 'Its best lap here in the pre-season, or how far it got'},
+        {k: 'top', label: 'Top', w: 36, cls: 'num', title: 'Top speed, km/h'}, {k: 'walls', label: 'Walls', w: 38, cls: 'num', title: 'Hits on the walls'},
+        {k: 'off', label: 'Off', w: 36, cls: 'num', title: 'Share of the time with four wheels off the track'}, {k: 'dmg', label: 'Damage', w: 72}];
+      rows = order.map((i, k) => {
+        const p = Math.max(0, r.progress[i]), lap = Math.floor(p / L), R = rec[this.teams[i]];
+        return {i, color: team(this.teams[i]).color, out: c.dnf[i] || r.stopped[i] && !r.finished[i], cells: {pos: k + 1, code: code(this.teams[i]),
+          main: r.finished[i] ? fmtT(r.finishTime?.[i] ?? r.t) : `L${lap + 1} · ${Math.round(100 * (p - lap * L) / L)}%`,
+          st: status(i), best: timeCell(r.bestLap[i], fastest, r.bestLap[i]),
+          rec: R?.lap ? fmtT(R.lap) : R?.dist ? fmtDist(R.dist) : '<span class="t-none">–</span>',
+          top: kmh(tm.top[i]), walls: tm.hits[i], off: `${Math.round(100 * tm.offShare(i))}%`, dmg: damageCell(c, i)}};
+      });
+    }
+    this.tower.render(cols, rows, this.focus);
   }
 }
+
+const P = {k: 'pos', label: '', w: 18, narrow: true, cls: 'pos'}, BAR = {k: 'bar', label: '', w: 4, narrow: true, cls: 'tw-bar'}, CODE = {k: 'code', label: '', w: 34, narrow: true, cls: 'code'};

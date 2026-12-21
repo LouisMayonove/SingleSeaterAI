@@ -90,6 +90,7 @@ step: what is in `web/` is exactly what the browser runs.
 | `driverview.js` | What the clicked car senses, nose up with the track turning around it, every sensor decoded from its own inputs (adapted from the lab's driver's view) |
 | `profiling.js` | The profiling at the end of the pre-season: its test jobs (laps alone, test races, situation tests on every circuit) and their analysis into rankings and strong and weak points |
 | `profile.worker.js` | The worker that runs one profiling job |
+| `timing.js` | The timing tower of the live track and the race broadcast: team codes, coloured lap and sector times, status chips, sliding rows, [>] for more columns per session; the sector timer |
 | `svgchart.js` | Small SVG line charts with hover tips, for the team card and the guide |
 | `profile.js` | The profiling screen: progress, then each team's strong and weak points and every test's ranking |
 | `airflow.js` | Slipstream and dirty air for watching: ribbons between cars in the team card's driver view, and its figures |

@@ -62,6 +62,16 @@ When the visitor catches up with the computation, they watch live practice until
 ### 4. Champion
 Final standings, the champion's team card, the season's highlights (each replayable), **New season**.
 
+### Timing tower
+
+One component (`screens/timing.js`) for the live track and the broadcast, in the style of a real timing
+screen. Narrow by default; `[>]` widens it into a table. Timed runs: distance, its record, top speed, wall
+hits, time off, damage. Practice: best lap and gap, then last lap, sectors (thirds of the lap timed on the
+page), laps, top speed, tyre, walls, damage. Race: places gained, interval to the car ahead (yellow under
+1 s; click for the gap to the leader), tyre, status, then lap and sector times, trend of the interval,
+stops, penalties, air, passes, damage. Qualifying is a timing sheet on the grid card, with each car's gain
+over its pre-season driver.
+
 ### Team card (the one overlay)
 A team's name and colour, its personality (traits discovered from its network, `tabs/probe.js`), its
 brain at work (the network firing for the car on track, `netview.js`), its results so far, and the
