@@ -9,13 +9,29 @@ import {Race} from '../race.js';
 import {getTrack, shortTrackName} from '../tracks.js';
 import {TrackView, TrackFx} from '../render.js';
 import {timedRunConfig, DrivenRace} from '../rl/rollout.js';
-import {team} from '../config.js';
+import {team, drivingRace} from '../config.js';
+import {speedProfile} from '../limits.js';
+import {walls} from '../physics.js';
 import {fmtLap} from '../rl/report.js';
 
 const STEP = 0.05;   // simulated seconds per control step
-const EVERY = 10;   // rounds of training between automatic restarts
+const EVERY = 10;
+const SESSION = 150, PACK_STUCK = 6;   // a practice session: s on track, s without progress before a car is stopped   // rounds of training between automatic restarts
 const pref = (k, v) => { try { if (v !== undefined) localStorage.setItem('live.' + k, JSON.stringify(v)); return JSON.parse(localStorage.getItem('live.' + k)); } catch { return null; } };
 const fmtDist = m => m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`;
+
+// a practice session's start: every car on the move, spread evenly round the lap, behind the line by its
+// distance to it (as the lab's viewer does)
+function spread(race, rng = Math.random) {
+  const c = race.c, tr = race.track, L = tr.length, n = race.n, vmax = tr.vmax ??= speedProfile(tr);
+  for (let i = 0; i < n; i++) {
+    const at = (i + 0.2 + 0.6 * rng()) * L / n, s = race.startAt + at, j = tr.pointAt(s).i, p = tr.pointAt(s, (rng() - 0.5) * tr.hw[j]);
+    c.x[i] = p.x; c.y[i] = p.y; c.yaw[i] = p.heading; c.seg[i] = p.i; c.vx[i] = 0.6 * Math.min(vmax[j], 80); c.vy[i] = 0; c.r[i] = 0;
+    race.progress[i] = at - L;
+  }
+  walls(c, tr, 0, race.rng);
+  race.prevS.set(c.s); race.bestProgress.set(race.progress);
+}
 
 export class Live {
   // what: 'Pre-season' or 'Practice', named over the tower
@@ -79,19 +95,31 @@ export class Live {
   start() {
     const tt = this.trainerOf(), r = Math.max(0, tt.round - 1), ph = tt.phase(r), cfg = tt.cfg;
     const key = tt.trackFor(r), tr = getTrack(key), n = tt.teams.length;
-    const race = new Race(tr, n, 1, timedRunConfig({laps: cfg.evalLaps, timeCap: cfg.evalCap, damage: ph.damage, tyreWear: ph.tyreWear || 0, stuckTimeout: cfg.env.stuckTimeout}),
-      {genes: tt.teams.map(t => t.genes), seed: 1, names: tt.teams.map(t => team(t.id).name), timing: true});
+    // from phase 3 (learning to race), and in a weekend's practice: a practice session, every car on track at
+    // once with collisions on, as the teams now train; before, the timed run alone
+    const session = ph.phase === 3, opts = {genes: tt.teams.map(t => t.genes), seed: 1 + tt.round, names: tt.teams.map(t => team(t.id).name), timing: true};
+    const race = session
+      ? new Race(tr, n, n, drivingRace({mode: 'time', timeLimit: SESSION, stewards: false, damageScale: ph.damage, tyreWear: ph.tyreWear || 0, stuckTimeout: PACK_STUCK}), opts)
+      : new Race(tr, n, 1, timedRunConfig({laps: cfg.evalLaps, timeCap: cfg.evalCap, damage: ph.damage, tyreWear: ph.tyreWear || 0, stuckTimeout: cfg.env.stuckTimeout}), {...opts, seed: 1});
+    if (session) spread(race);
+    this.session = session; this.flying = new Uint8Array(n);
     this.drive = new DrivenRace(race, tt.teams.map(t => t.ppo), cfg.env.repeat || 1);
     Object.assign(this, {of: tt, race, round: tt.round, key, teams: tt.teams.map(t => t.id), prev: null, acc: 0, doneAt: 0, boardAt: 0});
     if (this.view.track !== tr) this.view.setTrack(tr);
     this.fx.clear();
     this.q('.tw-track').textContent = shortTrackName(key);
-    this.q('.tw-sub').textContent = tt.round === 0 ? (this.what === 'Practice' ? 'Practice starts from the pre-season drivers' : 'Untrained drivers') : `${this.what} round ${tt.round.toLocaleString()} · timed run`;
+    const whose = tt.round === 0 ? (this.what === 'Practice' ? 'the pre-season drivers' : 'untrained drivers') : `${this.what.toLowerCase()} round ${tt.round.toLocaleString()} drivers`;
+    this.q('.tw-sub').textContent = session ? `Practice session, contact on · ${whose}` : `Timed run, alone · ${whose}`;
   }
 
-  // in a timed run: finished first (best lap), then by distance; stopped cars last
+  // in a timed run: finished first (best lap), then by distance; stopped cars last. In a session: the best
+  // flying lap, then those without one by distance; cars out last
   order() {
     const r = this.race, c = r.c, idx = [...Array(r.n).keys()];
+    if (this.session) {
+      const lap = i => Number.isFinite(r.bestLap[i]) ? r.bestLap[i] : Infinity;
+      return idx.sort((a, b) => (c.dnf[a] - c.dnf[b]) || lap(a) - lap(b) || r.progress[b] - r.progress[a]);
+    }
     const cls = i => r.finished[i] ? 0 : c.dnf[i] || r.stopped[i] ? 2 : 1;
     return idx.sort((a, b) => cls(a) - cls(b) || (r.finished[a] && r.finished[b] ? r.bestLap[a] - r.bestLap[b] : r.progress[b] - r.progress[a]));
   }
@@ -110,6 +138,8 @@ export class Live {
         const c = r.c;
         this.prev = {x: Float64Array.from(c.x), y: Float64Array.from(c.y), yaw: Float64Array.from(c.yaw)};
         this.drive.step(); this.fx.step(r); this.acc -= STEP;
+        // a session: a car's first time over the line starts its flying lap (it began behind it)
+        if (this.session) for (let i = 0; i < r.n; i++) if (!this.flying[i] && r.progress[i] >= 0) { this.flying[i] = 1; r.lapStart[i] = r.t; }
       }
     } else if (!this.doneAt) this.doneAt = t;
     // the next run, from the latest drivers: after EVERY rounds, or once this one has ended and a newer round exists
@@ -147,7 +177,9 @@ export class Live {
     const r = this.race, c = r.c;
     this.q('.tw-rows').innerHTML = order.map((i, k) => {
       const out = c.dnf[i] || r.stopped[i];
-      const val = r.finished[i] || Number.isFinite(r.bestLap[i]) ? fmtLap(r.bestLap[i]) : out ? `Out · ${fmtDist(Math.max(0, r.progress[i]))}` : fmtDist(Math.max(0, r.progress[i]));
+      const val = r.finished[i] || Number.isFinite(r.bestLap[i]) ? fmtLap(r.bestLap[i])
+        : this.session ? (out ? 'Out' : this.flying[i] ? 'on a lap' : 'out lap')
+        : out ? `Out · ${fmtDist(Math.max(0, r.progress[i]))}` : fmtDist(Math.max(0, r.progress[i]));
       return `<li data-i="${i}" class="${i === this.focus ? 'on' : ''}${out ? ' out' : ''}"><span class="pos">${k + 1}</span><i style="background:${team(this.teams[i]).color}"></i><span class="nm">${r.names[i]}</span><span class="v">${val}</span></li>`;
     }).join('');
   }
