@@ -28,10 +28,15 @@ function milestones(tt, trackName) {
 export function mount(root, app) {
   root.innerHTML = `
     <section class="pre">
-      <div class="status"><p class="st-line"></p><div class="phasebar"></div><p class="st-facts"></p></div>
+      <div class="scr-head">
+        <div class="sh-title"><span class="label sh-kick"></span><h1 class="sh-h"></h1></div>
+        <div class="sh-fig"></div>
+        <ol class="sh-steps"></ol>
+      </div>
       <div class="pre-body">
         <div class="pre-track"></div>
-        <aside class="moments"><h2 class="label">Milestones</h2><ol class="mo-list"></ol></aside>
+        <aside class="moments"><section class="train-card"><h2 class="label">Training</h2><dl class="tc-facts"></dl></section>
+          <h2 class="label">Milestones</h2><ol class="mo-list"></ol></aside>
       </div>
     </section>`;
   const $ = s => root.querySelector(s);
@@ -50,28 +55,25 @@ export function mount(root, app) {
   const paint = () => {
     const se = app.season, tt = se.pre, info = se.info(), N = info.rounds;
     const lapping = tt.history.at(-1)?.teams.filter(r => r.laps.length).length ?? 0;
-    const parts = [`<b>Pre-season</b>`, `${tt.round.toLocaleString()}${N ? ` of ${N.toLocaleString()}` : ''} rounds done`,
-      tt.round ? `${lapping} of ${tt.teams.length} teams complete a lap` : 'the drivers know nothing yet'];
-    if (N && tt.round >= N) parts.push('test races, then the first weekend');
-    else if (!app.running) parts.push('training paused');
-    else if (info.eta != null) parts.push(`first race weekend in about ${mins(info.eta)}`);
-    $('.st-line').innerHTML = parts.join(' · ');
-    if (N) {
-      const at = tt.round + (app.running ? stepFrac : 0), segs = segments(tt, N);
-      $('.phasebar').innerHTML = segs.map(g => {
-        const f = Math.max(0, Math.min(1, (at - g.from) / (g.to - g.from))), now = at >= g.from && at < g.to;
-        return `<div class="ph${now ? ' now' : f >= 1 ? ' done' : ''}" style="flex:${g.to - g.from}"><span class="ph-bar"><i style="width:${100 * f}%"></i></span>`
-          + `<span class="ph-name">${g.say}</span><span class="ph-r">rounds ${(g.from + 1).toLocaleString()}–${g.to.toLocaleString()}</span></div>`;
-      }).join('');
-    }
+    const at = tt.round + (app.running ? stepFrac : 0), segs = N ? segments(tt, N) : [];
+    const cur = segs.findIndex(g => at >= g.from && at < g.to), now = segs[cur] ?? segs.at(-1);
+    // the title: the phase under way; the figure that matters in it; the phases as steps
+    $('.sh-kick').textContent = N && tt.round >= N ? 'Pre-season · over' : `Pre-season${segs.length ? ` · phase ${Math.max(0, cur) + 1} of ${segs.length}` : ''}`;
+    $('.sh-h').innerHTML = `${esc(N && tt.round >= N ? 'Test races' : now?.say ?? 'Learning to drive')} <a class="gd-q" data-guide="preseason" href="#guide/preseason" title="The pre-season in the guide">?</a>`;
+    $('.sh-fig').innerHTML = tt.round ? `<b>${lapping}<small>/${tt.teams.length}</small></b><span>teams complete<br>a lap</span>` : '<b>0</b><span>rounds yet:<br>they know nothing</span>';
+    $('.sh-steps').innerHTML = segs.map((g, k) => {
+      const f = Math.max(0, Math.min(1, (at - g.from) / (g.to - g.from)));
+      return `<li class="${k === cur ? 'now' : f >= 1 ? 'done' : ''}"><span class="st-n">${f >= 1 ? '✓' : k + 1}</span><span class="st-t"><b>${g.say}</b><span>rounds ${(g.from + 1).toLocaleString()}–${g.to.toLocaleString()}</span><i><u style="width:${100 * f}%"></u></i></span></li>`;
+    }).join('');
+    // the details, in the side panel
     const trained = tt.history.reduce((a, h) => a + (h.seconds || 0), 0);
-    const facts = [];
-    if (app.running) facts.push(`this round ${Math.round(100 * stepFrac)}% done`);
-    if (info.perRound) facts.push(`${(60 / info.perRound).toFixed(1)} rounds a minute`);
-    if (trained) facts.push(`trained for ${ago(trained)}`);
     const dist = tt.history.at(-1)?.teams.reduce((a, r) => Math.max(a, r.dist ?? 0), 0);
-    if (dist) facts.push(`furthest in the last timed run ${dist < 1000 ? Math.round(dist) + ' m' : (dist / 1000).toFixed(1) + ' km'}`);
-    $('.st-facts').textContent = facts.join(' · ');
+    const facts = [['Rounds', `${tt.round.toLocaleString()}${N ? ` / ${N.toLocaleString()}` : ''}`],
+      ['This round', app.running ? `${Math.round(100 * stepFrac)}%` : 'paused'],
+      ['Pace', info.perRound ? `${(60 / info.perRound).toFixed(1)} rounds / min` : '–'], ['Trained for', trained ? ago(trained) : '–'],
+      ['Furthest, last run', dist ? (dist < 1000 ? Math.round(dist) + ' m' : (dist / 1000).toFixed(1) + ' km') : '–'],
+      ['First weekend', N && tt.round >= N ? 'after the tests' : info.eta != null ? `in ~${mins(info.eta)}` : '–']];
+    $('.tc-facts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
     const list = milestones(tt, app.trackName).slice(0, 12);
     $('.mo-list').innerHTML = list.length ? list.map(m => `<li><span class="mo-r">Round ${m.round.toLocaleString()}</span>
       <b${m.color ? ` style="--c:${m.color}"` : ''}>${m.kind}</b><span>${esc(m.text)}</span></li>`).join('')

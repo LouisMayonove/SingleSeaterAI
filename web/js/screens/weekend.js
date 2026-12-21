@@ -14,6 +14,7 @@ import {TrackView} from '../render.js';
 import {stats} from '../tabs/tracks.js';
 import {fmtLap} from '../rl/report.js';
 import {esc} from '../util.js';
+import {timeCell, code as tcode} from './timing.js';
 
 const RACE_NO = {race1: 1, race2: 2};
 const mins = s => s < 90 ? 'about a minute' : `about ${Math.round(s / 60)} min`;
@@ -21,6 +22,25 @@ const tname = t => team(t).name;
 const chip = t => `<i class="tc" style="background:${team(t).color}"></i>`;
 
 // What to show: the first race not yet seen, the result just watched, or the weekend under way.
+// qualifying as a timing sheet: best lap (purple for pole), gap to pole, every timed lap (purple: the session's
+// fastest, green: the car's own best), and against its pre-season driver on the same laps (what practice gave it)
+function qualiTable(grid, qual) {
+  const all = [...qual.values()], pole = Math.min(...all.map(q => q.best ?? Infinity)), fastestLap = Math.min(...all.flatMap(q => q.laps ?? []));
+  const n = Math.max(...all.map(q => (q.laps ?? []).length), 0);
+  const rows = grid.map((t, p) => {
+    const q = qual.get(t) ?? {}, laps = q.laps ?? [];
+    const lapCells = Array.from({length: n}, (_, k) => `<td class="num">${timeCell(laps[k], fastestLap, q.best ?? Infinity)}</td>`).join('');
+    const gain = q.best && q.base ? q.best - q.base : null;
+    return `<tr><td class="num pos">${p + 1}</td><td><i class="tc" style="background:${team(t).color}"></i><b class="qcode">${tcode(t)}</b></td>
+      <td class="num">${q.best ? timeCell(q.best, pole, q.best) : `<span class="t-none">${q.retired ? 'crashed' : 'no time'}</span>`}</td>
+      <td class="num muted">${q.best && q.best > pole ? `+${(q.best - pole).toFixed(3)}` : ''}</td>${lapCells}
+      <td class="num">${gain == null ? '' : `<span class="${gain < 0 ? 't-g' : 't-bad'}">${gain < 0 ? '−' : '+'}${Math.abs(gain).toFixed(2)}</span>`}</td></tr>`;
+  }).join('');
+  return `<div class="q-scroll"><table class="tbl qtbl"><tr><th></th><th></th><th class="num">Best</th><th class="num">Gap</th>${Array.from({length: n}, (_, k) => `<th class="num">Lap ${k + 1}</th>`).join('')}
+    <th class="num" title="Its best lap against its pre-season driver's on the same laps: what the weekend's practice gave it">Practice</th></tr>${rows}</table></div>`;
+}
+const raceOnePos = (w, t) => { const c = w.race1?.result?.cars.find(x => x.team === t); return c ? (c.status === 'retired' ? 'race 1: DNF' : `race 1: P${c.pos}`) : ''; };
+
 export function nextToWatch(se, app) {
   if (app.after) return {mode: 'results', ...app.after};
   for (const w of se.weekends) for (const which of ['race1', 'race2'])
@@ -31,7 +51,8 @@ export function nextToWatch(se, app) {
 }
 
 export function mount(root, app) {
-  root.innerHTML = `<section class="wk"><div class="status"><p class="st-line"></p><div class="meter"><i></i></div></div><div class="wk-body"></div></section>`;
+  root.innerHTML = `<section class="wk"><div class="scr-head"><div class="sh-title"><span class="label sh-kick"></span><h1 class="sh-h"></h1></div>
+    <ol class="sh-steps"></ol><p class="sh-eta"></p></div><div class="wk-body"></div></section>`;
   const $ = s => root.querySelector(s), body = $('.wk-body');
   let shown = null, part = null, timer = null, stepFrac = 0;
   const se = () => app.season;
@@ -48,20 +69,21 @@ export function mount(root, app) {
     status(want);
   }
 
+  // the weekend's title and its sessions as steps: the one being watched marked, practice filled as it trains
   function status(want) {
     const s = se(), w = s.weekends[want.k], key = w?.track ?? s.cfg.calendar[want.k];
     if (key == null) return;
-    const info = s.info(), parts = [`<b>${esc(app.trackName(key))}</b>`, `weekend ${want.k + 1} of ${s.cfg.calendar.length}`];
-    let frac = null;
-    if (want.mode === 'practice') {
-      parts.push(`practice, round ${info.round + 1} of ${info.rounds}`);
-      if (info.eta != null) parts.push(`qualifying in ${mins(info.eta)}`);
-      frac = (info.round + stepFrac) / info.rounds;
-    } else if (want.mode === 'waiting') parts.push(info.session === 'qualifying' ? 'qualifying' : `race ${RACE_NO[info.session]}: the cars are on track`);
-    else parts.push(`race ${RACE_NO[want.which]}${want.mode === 'results' ? ', result' : ''}`);
-    $('.st-line').innerHTML = parts.join(' · ');
-    $('.meter').hidden = frac === null;
-    if (frac !== null) $('.meter i').style.width = `${100 * Math.min(1, frac)}%`;
+    const info = s.info();
+    $('.sh-kick').textContent = `Weekend ${want.k + 1} of ${s.cfg.calendar.length}`;
+    $('.sh-h').innerHTML = `${esc(app.trackName(key))} <a class="gd-q" data-guide="circuit/${key}" href="#guide/circuit/${key}" title="This circuit in the guide">?</a>`;
+    const on = want.mode === 'practice' ? 0 : want.mode === 'waiting' ? 1 : want.which === 'race2' ? 3 : 2;
+    const prac = want.mode === 'practice' ? Math.min(1, (info.round + stepFrac) / info.rounds) : 1;
+    const steps = [['Practice', want.mode === 'practice' ? `round ${info.round + 1} of ${info.rounds}` : 'done'], ['Qualifying', ''],
+      ['Race 1', ''], ['Race 2', '']];
+    $('.sh-steps').innerHTML = steps.map(([name, sub], k) => `<li class="${k === on ? 'now' : k < on ? 'done' : ''}"><span class="st-n">${k < on ? '✓' : k + 1}</span>
+      <span class="st-t"><b>${name}${k === on && want.mode === 'results' ? ', result' : ''}</b>${sub ? `<span>${sub}</span>` : ''}${k === 0 ? `<i><u style="width:${100 * prac}%"></u></i>` : ''}</span></li>`).join('');
+    $('.sh-eta').innerHTML = want.mode === 'practice' && info.eta != null ? `Qualifying in ${mins(info.eta)} · <a data-guide="weekend" href="#guide/weekend">How a weekend works</a>`
+      : '<a data-guide="weekend" href="#guide/weekend">How a weekend works</a>';
   }
 
   // ------------------------------------------------------------ practice: the circuit, and practice live
@@ -71,7 +93,7 @@ export function mount(root, app) {
     body.innerHTML = `<div class="split"><div class="pre-track"></div>
       <aside class="side">
         <div class="intro"><canvas class="thumb" aria-hidden="true"></canvas>
-          <h2>${esc(c?.name ?? app.trackName(key))}</h2><p class="muted">${esc(c?.country ?? '')}</p>
+          <h2>${esc(c?.name ?? app.trackName(key))} <a class="gd-q" data-guide="circuit/${key}" href="#guide/circuit/${key}" title="This circuit in the guide">?</a></h2><p class="muted">${esc(c?.country ?? '')}</p>
           <dl class="facts"><div><dt>Lap</dt><dd>${(tr.length / 1000).toFixed(2)} km</dd></div><div><dt>Corners</dt><dd>${st.corners}</dd></div>
             <div><dt>Longest straight</dt><dd>${Math.round(st.straight)} m</dd></div><div><dt>Races</dt><dd>2 × ${fmt.raceLaps} laps</dd></div></dl></div>
         <ol class="programme">
@@ -102,12 +124,13 @@ export function mount(root, app) {
   function race({k, which}) {
     const s = se(), w = s.weekends[k], r = w[which], spec = s.raceSpec(k, which), tr = getTrack(w.track);
     const qual = new Map((w.quali ?? []).map(q => [q.team, q]));
-    const gridRows = r.grid.map((t, p) => `<li><span class="pos">${p + 1}</span>${chip(t)}<span>${tname(t)}</span><span class="num muted">${which === 'race1' && qual.get(t)?.best ? fmtLap(qual.get(t).best) : ''}</span></li>`).join('');
+    const gridRows = which === 'race1' && w.quali ? qualiTable(r.grid, qual)
+      : `<ol class="grid-list">${r.grid.map((t, p) => `<li><span class="pos">${p + 1}</span>${chip(t)}<span>${tname(t)}</span><span class="num muted">${raceOnePos(w, t)}</span></li>`).join('')}</ol>`;
     body.innerHTML = `<div class="race-wrap"></div>
       <div class="grid-card" role="dialog" aria-label="Starting grid">
         <span class="label">${which === 'race1' ? 'Qualifying result' : `Race 2 grid: race 1's top ${w.cfg.reverseTop} reversed`}</span>
         <h2>${which === 'race1' ? `Pole: ${esc(tname(r.grid[0]))}` : `${esc(tname(r.grid[0]))} starts first`}</h2>
-        <ol class="grid-list">${gridRows}</ol>
+        ${gridRows}
         <button class="btn btn-primary btn-big gc-go">Start the race</button><span class="muted small gc-count"></span></div>`;
     const bc = new Broadcast(body.querySelector('.race-wrap'), spec, tr, r.result, {
       title: `Race ${RACE_NO[which]}`, sub: `${w.cfg.raceLaps} laps · ${which === 'race1' ? 'grid from qualifying' : `top ${w.cfg.reverseTop} of race 1 reversed`}`,

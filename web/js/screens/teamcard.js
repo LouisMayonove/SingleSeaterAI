@@ -10,6 +10,7 @@ import {getTrack, circuitList} from '../tracks.js';
 import {fmtLap, median, simHours} from '../rl/report.js';
 import {probeTracks, measure, fieldTraits, TRAITS} from '../tabs/probe.js';
 import {fmtTest} from './profiling.js';
+import {chart, chartTips} from './svgchart.js';
 import {activations} from '../tabs/brain.js';
 import {NetView} from '../tabs/netview.js';
 import {DriverView} from './driverview.js';
@@ -40,25 +41,10 @@ function profileSection(p, id) {
     const cls = mine.strong.includes(T.id) ? 'good' : mine.weak.includes(T.id) ? 'bad' : '';
     return `<li class="${cls}" title="${esc(T.say)}"><span>${esc(T.name)}</span><span class="num">${fmtTest(T, T.rank[k].value)}</span><span class="num muted">${k + 1} of ${T.rank.length}</span></li>`;
   }).join('');
-  return `<section><h3 class="label">Profile</h3><ul class="tc-prof">${rows}</ul>
+  return `<section><h3 class="label">Profile <a class="gd-q" data-guide="profiling" href="#guide/profiling" title="In the guide">?</a></h3><ul class="tc-prof">${rows}</ul>
     <p class="muted small">Tested at the end of the pre-season on every circuit, alone and in test races. Green: among the best three, clearly. Orange: among the worst three. Hover a test for what it measures.</p></section>`;
 }
 
-// A small line chart as SVG: series [{pts: [[x, y]], color, width, dash}], y from 0 to yMax; marks: [{x, label}]
-// tip: optional x => html for the hover tip at x; tipXs: the x values it snaps to
-function chart(series, {yMin = 0, yMax, yTicks = [], xMax, xLabel = '', marks = [], invert = false, H = 130, tip = null, tipXs = []} = {}) {
-  const W = 390, L = 34, R = W - 6, T = 8, B = H - 20;
-  const X = x => L + (R - L) * x / Math.max(1, xMax), Y = y => invert ? T + (B - T) * (y - 1) / Math.max(1, yMax - 1) : B - (B - T) * (Math.min(y, yMax) - yMin) / Math.max(1e-9, yMax - yMin);
-  const grid = yTicks.map(t => `<line x1="${L}" x2="${R}" y1="${Y(t.v)}" y2="${Y(t.v)}" class="gl"/><text x="${L - 4}" y="${Y(t.v) + 3}" text-anchor="end">${t.label}</text>`).join('');
-  const mk = marks.map(m => `<line x1="${X(m.x)}" x2="${X(m.x)}" y1="${T}" y2="${B}" class="mk"/><text x="${X(m.x) + 3}" y="${T + 8}" class="mkt">${esc(m.label)}</text>`).join('');
-  const lines = series.map(sr => sr.pts.length ? `<polyline fill="none" stroke="${sr.color}" stroke-width="${sr.width ?? 2}"${sr.dash ? ' stroke-dasharray="3 3"' : ''} points="${sr.pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ')}"/>`
-    + (sr.dots ? sr.pts.map(([x, y]) => `<circle cx="${X(x).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="3" fill="${sr.color}"/>`).join('') : '') : '').join('');
-  const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${mk}${lines}<text x="${R}" y="${H - 4}" text-anchor="end">${esc(xLabel)}</text>`
-    + (tip ? `<line class="guide" y1="${T}" y2="${B}" x1="-9" x2="-9"/>` : '') + '</svg>';
-  if (!tip) return svg;
-  const tips = tipXs.map(x => [+(X(x) / W).toFixed(4), tip(x)]);
-  return `<div class="chart-wrap" data-tips="${esc(JSON.stringify(tips))}">${svg}<div class="ctip" hidden></div></div>`;
-}
 // rolling mean over w points, then at most n points kept
 function smoothDown(ys, w, n = 160) {
   const out = [];
@@ -197,7 +183,7 @@ function carState(el, c, i) {
   q('.p-susp').style.stroke = dmgColour(c.dmgSusp[i]);
   const kmh = Math.round(Math.hypot(c.vx[i], c.vy[i]) * 3.6);
   const row = (k, v, bad = 0) => `<li><span>${k}</span><span class="cs-bar"><i style="width:${Math.min(100, 100 * bad)}%"></i></span><span class="num">${v}</span></li>`;
-  q('.cs-tyres').innerHTML = `<li class="cs-head"><span>${cmp.name[0].toUpperCase() + cmp.name.slice(1)} tyres · best at ${cmp.tOpt} °C</span></li>`
+  q('.cs-tyres').innerHTML = `<li class="cs-head"><span>${cmp.name[0].toUpperCase() + cmp.name.slice(1)} tyres · best at ${cmp.tOpt} °C</span> <a class="gd-q" data-guide="tyres" href="#guide/tyres" title="In the guide">?</a></li>`
     + row('Front temperature', `${Math.round(c.tempF[i])} °C`, Math.abs(c.tempF[i] - cmp.tOpt) / 30)
     + row('Rear temperature', `${Math.round(c.tempR[i])} °C`, Math.abs(c.tempR[i] - cmp.tOpt) / 30)
     + row('Front wear', c.punctF[i] ? 'puncture' : pct(c.wearF[i]), c.punctF[i] || c.wearF[i])
@@ -230,44 +216,29 @@ export function openTeam(app, id, brain = null) {
   el.innerHTML = `
     <div class="tcard-head"><h2>${esc(T.name)}</h2><button class="btn btn-icon tc-close" aria-label="Close">✕</button></div>
     <div class="tcard-body">
-      ${brain ? `<section><h3 class="label">What it sees</h3>
+      ${brain ? `<section><h3 class="label">What it sees <a class="gd-q" data-guide="sensing" href="#guide/sensing" title="In the guide">?</a></h3>
         <div class="dv-wrap"><canvas class="dv-track" aria-hidden="true"></canvas><canvas class="dv-see" role="img" aria-label="The track around the car, nose up, with what each of its sensors reports drawn where the network thinks it is"></canvas></div>
         <div class="dv-keys">${GROUPS.filter(G => ['ahead', 'sides', 'corners', 'where', 'rivals', 'tyres', 'damage'].includes(G.g)).map(G => `<button data-g="${G.g}" style="--g:${G.color}">${G.name}</button>`).join('')}</div>
         <p class="muted small dv-say">Drawn from the car's own inputs, so this is the track as its network knows it. Hover a colour here, an input of the network below, or the car's tyres and damage to light it up everywhere.</p></section>
-      <section><h3 class="label">Its brain, right now</h3><p class="tc-say"></p>
+      <section><h3 class="label">Its brain, right now <a class="gd-q" data-guide="network" href="#guide/network" title="In the guide">?</a></h3><p class="tc-say"></p>
         <div class="tc-net-wrap"><canvas class="tc-net" role="img" aria-label="The network: inputs on the left, two layers of neurons, the decision on the right. Hover a neuron to see what feeds it."></canvas><div class="tip net-tip"></div></div>
         <p class="muted small">What the car senses on the left, its decision on the right. Blue pushes up, orange down. Hover a neuron to see what feeds it.</p></section>` : ''}
       ${brain ? `<section><h3 class="label">The car, right now <span class="cs-speed"></span></h3>
-        <div class="carstate" data-lit="">${CAR_SVG}<div><ul class="cs-list cs-tyres" data-g="tyres"></ul><h4 class="label">Damage</h4><ul class="cs-list cs-dmg" data-g="damage"></ul><h4 class="label">Air from the car ahead</h4><ul class="cs-list cs-air" data-g="damage"></ul></div></div>
+        <div class="carstate" data-lit="">${CAR_SVG}<div><ul class="cs-list cs-tyres" data-g="tyres"></ul><h4 class="label">Damage <a class="gd-q" data-guide="damage" href="#guide/damage" title="In the guide">?</a></h4><ul class="cs-list cs-dmg" data-g="damage"></ul><h4 class="label">Air from the car ahead <a class="gd-q" data-guide="air" href="#guide/air" title="In the guide">?</a></h4><ul class="cs-list cs-air" data-g="damage"></ul></div></div>
         <p class="muted small">Tyres: blue too cold, green at their best, red too hot. Bodywork: grey intact, red badly damaged. Close behind another car, its slipstream cuts drag (faster on straights) and its dirty air cuts downforce (less grip in corners).</p></section>` : ''}
-      <section><h3 class="label">Personality</h3><p class="words">${words.map(w => `<span>${esc(w)}</span>`).join('')}</p>
+      <section><h3 class="label">Personality <a class="gd-q" data-guide="personality" href="#guide/personality" title="In the guide">?</a></h3><p class="words">${words.map(w => `<span>${esc(w)}</span>`).join('')}</p>
         <ul class="traits">${traitRows}</ul>
         <p class="muted small">${profileOf(se) ? 'Measured at the end of the pre-season by putting every team\'s network in the same situations on every circuit and comparing what it decides.' : 'Measured by putting every team\'s network in the same situations and comparing what it decides.'} Nobody wrote it.</p></section>
       ${profileOf(se) ? profileSection(profileOf(se), id) : ''}
       ${se.stage !== 'preseason' ? `<section><h3 class="label">Championship</h3>${season}</section>${racing(se, id, app.trackName)}` : ''}
-      <section><h3 class="label">Learning</h3>${training(se, id, k => getTrack(k).length, app.trackName)}</section>
+      <section><h3 class="label">Learning <a class="gd-q" data-guide="rounds" href="#guide/rounds" title="In the guide">?</a></h3>${training(se, id, k => getTrack(k).length, app.trackName)}</section>
       ${recs.length ? `<section><h3 class="label">Best laps</h3><p class="muted small">Click a circuit for its lap times round by round.</p><ul class="recs">${recs.map(([k, r]) => `<li><button class="rec" data-k="${k}" aria-expanded="false"><span>${esc(app.trackName(k))}</span><span class="num">${fmtLap(r.lap)}</span></button><div class="lapchart" hidden></div></li>`).join('')}</ul></section>` : ''}
     </div>`;
   document.body.append(el);
   const card = {el, alive: true, close() { this.alive = false; el.remove(); if (open === this) open = null; }};
   open = card;
   el.querySelector('.tc-close').onclick = () => card.close();
-  // hover tips on the charts: the nearest point's values, a guide line at it
-  const hover = e => {
-    const wrap = e.target.closest?.('.chart-wrap');
-    for (const w of el.querySelectorAll('.chart-wrap')) if (w !== wrap) { w.querySelector('.ctip').hidden = true; w.querySelector('.guide').setAttribute('x1', -9); w.querySelector('.guide').setAttribute('x2', -9); }
-    if (!wrap) return;
-    const tips = wrap._tips ??= JSON.parse(wrap.dataset.tips), b = wrap.getBoundingClientRect(), f = (e.clientX - b.left) / b.width;
-    if (!tips.length) return;
-    const near = tips.reduce((a, t) => Math.abs(t[0] - f) < Math.abs(a[0] - f) ? t : a);
-    const tipEl = wrap.querySelector('.ctip'), g = wrap.querySelector('.guide'), vx = near[0] * 390;
-    g.setAttribute('x1', vx); g.setAttribute('x2', vx);
-    tipEl.innerHTML = near[1]; tipEl.hidden = false;
-    const left = near[0] * b.width, wTip = tipEl.offsetWidth;
-    tipEl.style.left = `${Math.max(0, Math.min(b.width - wTip, left - wTip / 2))}px`;
-  };
-  el.addEventListener('pointermove', hover);
-  el.addEventListener('pointerleave', () => hover({target: el}));
+  chartTips(el);
   el.addEventListener('click', e => {
     const b = e.target.closest('button.rec'); if (!b) return;
     const box = b.nextElementSibling, on = box.hidden;

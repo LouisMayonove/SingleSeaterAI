@@ -62,6 +62,19 @@ step: what is in `web/` is exactly what the browser runs.
 | `teams.js` | The ten independent teams: their settings (`teamsConfig`) and the pre-season phases (`phaseAt`), each team's policy, critic and car setup, the jobs sent to workers each round (in phase 3 with the other teams' drivers as rivals), settings changed during a run (`setParams`), records of results, save and restore |
 | `report.js` | Turns the run's history into the Train tab's words and numbers: the status sentence, tiles, teams table, track records, timeline and the diagnostics text for an AI assistant |
 
+### `web/js/guide/`: the guide
+
+| File | What it is for |
+|---|---|
+| `guide.js` | The guide panel: contents, search, page addresses (`#guide/<id>`), and the `data-guide` links from the rest of the app |
+| `pages/season.js` | How a season runs, the pre-season, the profiling, a race weekend |
+| `pages/drivers.js` | What a car senses and the network (a team's real network in the profiling's situations), personality |
+| `pages/training.js` | Trial and error, rewards (with a calculator), a training round, practice races, separate teams |
+| `pages/physics.js` | The car and its setup (wing sliders), tyres, slipstream and dirty air, damage, contact; charts from the simulation's own formulas |
+| `pages/sandbox.js` | "What if": a team's driver in a changed car next to its unchanged ghost, on the page only |
+| `pages/circuits.js` | All circuits, and one page each: map, corners, this season's fastest laps there |
+| `pages/glossary.js` | The glossary |
+
 ### `web/js/screens/`: the app's screens
 
 | File | Purpose |
@@ -77,6 +90,8 @@ step: what is in `web/` is exactly what the browser runs.
 | `driverview.js` | What the clicked car senses, nose up with the track turning around it, every sensor decoded from its own inputs (adapted from the lab's driver's view) |
 | `profiling.js` | The profiling at the end of the pre-season: its test jobs (laps alone, test races, situation tests on every circuit) and their analysis into rankings and strong and weak points |
 | `profile.worker.js` | The worker that runs one profiling job |
+| `timing.js` | The timing tower of the live track and the race broadcast: team codes, coloured lap and sector times, status chips, sliding rows, [>] for more columns per session; the sector timer |
+| `svgchart.js` | Small SVG line charts with hover tips, for the team card and the guide |
 | `profile.js` | The profiling screen: progress, then each team's strong and weak points and every test's ranking |
 | `airflow.js` | Slipstream and dirty air for watching: ribbons between cars in the team card's driver view, and its figures |
 
@@ -131,4 +146,5 @@ step: what is in `web/` is exactly what the browser runs.
 | `training.md` | Race rules, what a driver is, how the teams learn (PPO), what the experiments showed, the experiment tools |
 | `status.md` | Hand-off: what has been built, the latest results, the Monaco diagnosis and the next steps; how to set up on another computer |
 | `ui.md` | UI guidelines: design philosophy, constraints (no trademarks, no build, mobile), colours, type, components, charts, checks |
+| `tyre-strategy.md` | To address later: why tyres never wear and compounds are always mediums today, what exists, and the options (wear in the pre-season and races, pit stops, compound choice) |
 | `files.md` | This map of the project |

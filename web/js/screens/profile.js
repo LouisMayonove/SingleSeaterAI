@@ -48,7 +48,7 @@ export function mount(root, app) {
     el.innerHTML = `${p.trial ? `<p class="prof-trial">Trial profiling (?profile) of the drivers after ${p.round.toLocaleString()} pre-season rounds. Not saved; the season's own profiling still runs when the pre-season ends.</p>` : ''}<div class="prof-head"><h2>What the pre-season made of them</h2>
         <p class="muted">Every team's driver tested on all ${n} circuits: ${LAPS} laps alone and ${2 * GRIDS} test races on each, and the situation tests. Strong and weak points are where a team is among the best or worst three, clearly apart from the rest. Click a team for its card.</p></div>
       <div class="prof-teams">${cards}</div>
-      <div class="prof-tests"><h3 class="label">Every test, best first <span class="muted small">(hover a test for what it measures)</span></h3>
+      <div class="prof-tests"><h3 class="label">Every test, best first <a class="gd-q" data-guide="profiling" href="#guide/profiling" title="In the guide">?</a> <span class="muted small">(hover a test for what it measures)</span></h3>
         <div class="prof-scroll"><table class="tbl prof-tbl">${rows}</table></div>
         ${p.tests.some(t => t.rank.length < 2) ? `<p class="muted small">No result yet for: ${p.tests.filter(t => t.rank.length < 2).map(t => esc(t.name.toLowerCase())).join(', ')}. Too few cars completed laps or drove far enough.</p>` : ''}</div>
       <div class="res-next"><button class="btn btn-primary btn-big pf-go">${p.trial ? 'Close the trial' : 'Go to the first race weekend'}</button><span class="muted small pf-count"></span><button class="link pf-stay">Stay here</button></div>`;

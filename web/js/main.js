@@ -3,10 +3,11 @@
 //   no season open → start;  pre-season → preseason;  weekends → weekend;  finished → champion.
 // Screens are modules under screens/ with mount(root, app) → {update(event), destroy()}.
 
-import {TeamTrainer, teamsConfig} from './rl/teams.js';
+import {TeamTrainer, teamsConfig, phases} from './rl/teams.js';
 import {applyParams} from './rl/params.js';
 import {loadCircuits, defaultPool, circuitList, shortTrackName} from './tracks.js';
 import {WorkerPool} from './pool.js';
+import {esc} from './util.js';
 import {saveRun, loadRun, listRuns, importRun} from './store.js';
 import {Season} from './rl/season.js';
 import {SeasonRunner} from './session.js';
@@ -18,6 +19,7 @@ import * as champion from './screens/champion.js';
 import {openReplay} from './screens/replay.js';
 import {openTeam, closeTeam} from './screens/teamcard.js';
 import * as profile from './screens/profile.js';
+import {initGuide} from './guide/guide.js';
 import {profileJobs, analyse} from './screens/profiling.js';
 import {driverState} from './rl/pack.js';
 
@@ -225,56 +227,109 @@ function route() {
 }
 
 // What the computer is working on, for the header (the viewer may be watching something earlier)
+const mins = s => s < 90 ? '1 min' : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${String(Math.round(s % 3600 / 60)).padStart(2, '0')}`;
+// what the computer is doing, in a few words, with when the next thing worth watching is ready
 function computing(se) {
   const info = se.info();
-  if (app.profiling) return `Profiling the teams: test ${app.profiling.done} of ${app.profiling.total}`;
-  if (info.stage === 'preseason') return info.rounds && se.pre.round >= info.rounds ? 'Test races' : `Pre-season round ${(se.pre.round + 1).toLocaleString()}${info.rounds ? ` of ${info.rounds.toLocaleString()}` : ''}`;
+  if (app.profiling) return {now: 'Profiling the teams', next: `test ${app.profiling.done} of ${app.profiling.total}`};
+  if (info.stage === 'preseason') {
+    const first = shortTrackName(se.cfg.calendar[0] ?? 'real:monza');
+    if (info.rounds && se.pre.round >= info.rounds) return {now: 'Test races', next: 'then the profiling'};
+    return {now: `Pre-season round ${(se.pre.round + 1).toLocaleString()}${info.rounds ? ` / ${info.rounds.toLocaleString()}` : ''}`,
+      next: info.eta != null ? `${first} in ~${mins(info.eta)}` : ''};
+  }
+  if (info.stage === 'finished') return {now: 'Season complete', next: ''};
   const where = shortTrackName(info.weekend.track);
-  return info.session === 'practice' ? `${where} practice ${info.round + 1} of ${info.rounds}` : info.session === 'qualifying' ? `${where} qualifying` : `${where} race ${info.session === 'race1' ? 1 : 2}`;
+  if (info.session === 'practice') return {now: `${where} practice ${info.round + 1} / ${info.rounds}`, next: info.eta != null ? `qualifying in ~${mins(info.eta)}` : ''};
+  return {now: `${where} ${info.session === 'qualifying' ? 'qualifying' : `race ${info.session === 'race1' ? 1 : 2}`}`, next: 'ready in seconds'};
 }
 
-// The season bar: pre-season, each weekend's circuit, champion; where the season is marked.
-function paintBar() {
-  const bar = $('bar'), se = app.season;
-  bar.hidden = !se;
-  const w = $('work'), box = $('workBox'), btn = $('pauseBtn');
-  box.hidden = !se;
-  if (se) {
-    const done = se.stage === 'finished';
-    w.className = 'work' + (app.error ? ' err' : app.running && !app.pausing ? ' on' : '');
-    w.textContent = app.error ? 'Stopped by an error' : app.pausing ? 'Pausing after this step…'
-      : app.running || app.profiling ? computing(se) : done ? 'Every race is ready' : 'Training paused';
-    w.title = app.error ?? '';
-    $('workMeter').parentElement.hidden = !app.running;
-    $('workMeter').style.width = `${100 * (app.stepFrac || 0)}%`;
-    btn.hidden = done;
-    btn.disabled = app.pausing;
-    btn.textContent = app.running ? 'Pause training' : app.error ? 'Try again' : 'Resume training';
-    btn.classList.toggle('btn-primary', !app.running);
+// ---------------------------------------------------------------- the header: the season as one timeline
+// One line from the pre-season to the flag: the pre-season (shaded by phase), the profiling, each weekend, the
+// champion. Red up to what is being watched (the marker); lighter up to what the computer has already done
+// (it runs ahead). Finished weekends can be watched again from their name. On the right, what the computer is
+// doing and when the next thing is ready, with Pause.
+const PRE = 0.40, PROF = 0.445, WK0 = 0.49, WK1 = 0.955;
+const SESSION_AT = {practice: 0, qualifying: 0.7, race1: 0.78, race2: 0.89, done: 1};
+function seasonGeometry(se) {
+  const n = se.cfg.calendar.length, w = (WK1 - WK0) / Math.max(1, n), N = se.cfg.preseasonRounds ?? Math.max(1, se.pre.round);
+  const preAt = r => PRE * Math.min(1, r / N);
+  const wkAt = (k, f) => WK0 + w * (k + Math.min(1, f));
+  // how far the computer has got
+  let done;
+  if (se.stage === 'preseason') done = preAt(se.pre.round + (app.running ? app.stepFrac || 0 : 0));
+  else if (se.stage === 'finished') done = 1;
+  else if (!se.weekends.length) done = PROF;
+  else {
+    const k = se.weekends.length - 1, wk = se.weekends[k], info = se.info();
+    const f = wk.session === 'practice' ? 0.65 * (info.round + (app.running ? app.stepFrac || 0 : 0)) / Math.max(1, info.rounds) : SESSION_AT[wk.session] ?? 1;
+    done = wkAt(k, f);
   }
+  // what is being watched
+  let watch = done;
+  if (se.stage !== 'preseason') {
+    if (profileShown(se)) watch = PROF;
+    else {
+      const at = nextToWatch(se, app);
+      if (at.mode === 'champion') watch = 1;
+      else if (at.mode === 'race' || at.mode === 'results') watch = wkAt(at.k, (at.which === 'race2' ? SESSION_AT.race2 : SESSION_AT.race1) + (at.mode === 'results' ? 0.08 : 0));
+      else if (at.mode === 'waiting') watch = wkAt(at.k, SESSION_AT.qualifying);
+      else watch = Math.min(done, wkAt(at.k, 0.65));
+    }
+  }
+  return {n, w, N, preAt, wkAt, done: Math.max(done, watch), watch};
+}
+function paintBar() {
+  const tl = $('timeline'), se = app.season, box = $('workBox');
+  tl.hidden = box.hidden = !se;
   if (!se) return;
-  // where the viewer is (the season may be computed ahead of what has been watched)
-  const prof = profileShown(se) || !!(app.trialRunning || se.trialProfile), at = se.stage === 'preseason' || prof ? null : nextToWatch(se, app), champ = at?.mode === 'champion';
-  const steps = [{label: 'Pre-season', state: at || prof ? 'done' : 'now'}, {label: 'Profiling', state: prof ? 'now' : at ? 'done' : ''},
-    ...se.cfg.calendar.map((k, i) => ({label: shortTrackName(k),
-      state: !at ? '' : champ || i < at.k ? 'done' : i === at.k ? 'now' : ''})),
-    {label: 'Champion', state: champ ? 'now' : ''}];
-  // a weekend whose first race has been watched can be watched again from here
-  bar.innerHTML = steps.map((s, i) => {
-    const w = i > 1 ? se.weekends[i - 2] : null;
-    return `<li class="${s.state}">${w?.race1?.seen ? `<button data-replay="${i - 2}" title="Watch this weekend's races again">${s.label}</button>` : s.label}</li>`;
+  // the status pill
+  const fin = se.stage === 'finished', c = computing(se), btn = $('pauseBtn');
+  const state = app.error ? 'err' : app.pausing ? 'pausing' : app.running || app.profiling ? 'on' : fin ? 'done' : 'paused';
+  box.dataset.state = state;
+  $('work').innerHTML = app.error ? '<b>Stopped by an error</b>'
+    : state === 'pausing' ? '<b>Pausing</b><span>after this step</span>'
+    : state === 'paused' ? `<b>Training paused</b><span>${c.now}</span>`
+    : `<b>${c.now}</b>${c.next ? `<span>${c.next}</span>` : ''}`;
+  box.title = app.error ?? '';
+  $('workMeter').parentElement.hidden = state !== 'on';
+  $('workMeter').style.width = `${100 * (app.stepFrac || 0)}%`;
+  btn.hidden = fin; btn.disabled = app.pausing;
+  const run = app.running || app.profiling;
+  btn.innerHTML = run ? '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1.5" width="3" height="9" fill="currentColor"/><rect x="7" y="1.5" width="3" height="9" fill="currentColor"/></svg>'
+    : '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5l7.5 4.5L3 10.5z" fill="currentColor"/></svg>';
+  btn.setAttribute('aria-label', run ? 'Pause training' : app.error ? 'Try again' : 'Resume training');
+  btn.title = run ? 'Pause training: the computer is free again after this step' : app.error ? 'Try again' : 'Resume training';
+  // the timeline
+  const g = seasonGeometry(se), pct = v => `${(100 * v).toFixed(2)}%`;
+  const ph = phases(se.pre.cfg).map((p, k) => ({from: p.from, to: phases(se.pre.cfg)[k + 1]?.from ?? g.N, k})).filter(p => p.to > p.from && p.from < g.N);
+  const PH = ['Learning to drive', 'Driving with damage', 'Learning to race'];
+  const segs = ph.map(p => `<a class="tl-ph ph${p.k}" style="left:${pct(g.preAt(p.from))};width:${pct(g.preAt(Math.min(p.to, g.N)) - g.preAt(p.from))}" data-guide="preseason" href="#guide/preseason"
+      title="${p.k === 1 && !p.from ? 'Learning to drive, with damage' : PH[p.k]} · rounds ${(p.from + 1).toLocaleString()}–${Math.min(p.to, g.N).toLocaleString()}"></a>`).join('');
+  const stations = se.cfg.calendar.map((k, i) => {
+    const w = se.weekends[i], seen = w?.race1?.seen, x = g.wkAt(i, 0), label = esc(shortTrackName(k));
+    return `<span class="tl-st${x + g.w / 2 <= g.watch ? ' past' : ''}" style="left:${pct(x)};width:${pct(g.w)}">${seen
+      ? `<button data-replay="${i}" title="Watch this weekend's races again">${label}</button>` : `<span>${label}</span>`}</span>`;
   }).join('');
+  tl.innerHTML = `<div class="tl-line"><i class="tl-done" style="width:${pct(g.done)}"></i><i class="tl-watch" style="width:${pct(g.watch)}"></i>${segs}
+      <span class="tl-node tl-prof${g.watch >= PROF ? ' past' : ''}" style="left:${pct(PROF)}" title="Profiling: the teams tested on every circuit"></span>
+      ${se.cfg.calendar.map((_, i) => `<span class="tl-node${g.wkAt(i, 0) <= g.watch ? ' past' : ''}" style="left:${pct(g.wkAt(i, 0))}"></span>`).join('')}
+      <span class="tl-flag${fin && g.watch >= 1 ? ' past' : ''}" title="Champion"></span>
+      <span class="tl-mark" style="left:${pct(g.watch)}"></span></div>
+    <div class="tl-labels"><span class="tl-st pre" style="left:0;width:${pct(PRE)}"><span>Pre-season</span></span>
+      <span class="tl-st" style="left:${pct(PROF - 0.03)};width:6%"><span>Profiling</span></span>${stations}</div>`;
 }
 
 // ---------------------------------------------------------------- boot
 $('pauseBtn').addEventListener('click', () => app.running ? app.pause() : app.resume());
-$('bar').addEventListener('click', e => { const b = e.target.closest('[data-replay]'); if (b) openReplay(app, +b.dataset.replay); });
+$('timeline').addEventListener('click', e => { const b = e.target.closest('[data-replay]'); if (b) openReplay(app, +b.dataset.replay); });
 
 async function boot() {
   app.circuits = await loadCircuits('tracks/');
   $('attribution').textContent = app.circuits.attribution ?? '';
   app.saved = await latestSaved();
   route();
+  initGuide(app);
 }
 boot().catch(err => { console.error(err); $('screen').textContent = 'The app could not start: ' + err.message; });
 

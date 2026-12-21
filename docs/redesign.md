@@ -14,8 +14,13 @@ The season runs by itself once started: training and weekends go on unattended, 
 shows the latest thing worth watching (the newest race not yet seen, otherwise live training). The
 visitor can leave and come back; the season is saved after every step.
 
-**Season bar** (top, always): Pre-season · Profiling · Monza · Spa · … · Champion, the current one marked. It shows
-where the season is. Its only action is replaying a past race; it is not a set of tabs.
+**Header** (always): the season as one timeline, from the pre-season (shaded by phase) through the profiling
+and every weekend to the flag. Red up to what is being watched, with a marker; lighter up to what the
+computer has already done, since it runs ahead. Finished weekends can be watched again from their name. On
+the right a status pill: what the computer is doing, when the next thing is ready, and Pause / Resume. Each
+screen then has its own header: the pre-season its phase, the number of teams that complete a lap and its
+phases as steps (the training figures in a Training card beside the track); a weekend its circuit and its
+sessions as steps.
 
 ### 1. Start
 * Title, one sentence ("Ten AI teams start knowing nothing and teach themselves to race"), one choice
@@ -62,10 +67,30 @@ When the visitor catches up with the computation, they watch live practice until
 ### 4. Champion
 Final standings, the champion's team card, the season's highlights (each replayable), **New season**.
 
+### Timing tower
+
+One component (`screens/timing.js`) for the live track and the broadcast, in the style of a real timing
+screen. Narrow by default; `[>]` widens it into a table. Timed runs: distance, its record, top speed, wall
+hits, time off, damage. Practice: best lap and gap, then last lap, sectors (thirds of the lap timed on the
+page), laps, top speed, tyre, walls, damage. Race: places gained, interval to the car ahead (yellow under
+1 s; click for the gap to the leader), tyre, status, then lap and sector times, trend of the interval,
+stops, penalties, air, passes, damage. Qualifying is a timing sheet on the grid card, with each car's gain
+over its pre-season driver.
+
 ### Team card (the one overlay)
 A team's name and colour, its personality (traits discovered from its network, `tabs/probe.js`), its
 brain at work (the network firing for the car on track, `netview.js`), its results so far, and the
 driver's view as a button inside it. Close returns to where the visitor was.
+
+### Guide (the other overlay)
+
+Everything the app can explain, in one full-screen panel with its own contents and search (`guide/`): the
+season, the drivers, how training works, physics, every circuit, a glossary, and a "what if" sandbox (a
+team's driver in a changed car next to its unchanged ghost, on the page only, never in training). Opened
+from the header's Guide button or from a `?` next to what it explains (team card sections, the pre-season's
+phases, a weekend's circuit, the profiling's tests): it opens on that page. Each page has an address
+(`#guide/tyres`), so Back goes back a page and closing returns to the app where it was. Charts call the
+simulation's own formulas, so they cannot drift from it.
 
 ## What is not in the product
 
