@@ -14,7 +14,7 @@ The season runs by itself once started: training and weekends go on unattended, 
 shows the latest thing worth watching (the newest race not yet seen, otherwise live training). The
 visitor can leave and come back; the season is saved after every step.
 
-**Season bar** (top, always): Pre-season · Monza · Spa · … · Champion, the current one marked. It shows
+**Season bar** (top, always): Pre-season · Profiling · Monza · Spa · … · Champion, the current one marked. It shows
 where the season is. Its only action is replaying a past race; it is not a set of tabs.
 
 ### 1. Start
@@ -36,6 +36,18 @@ where the season is. Its only action is replaying a past race; it is not a set o
   beside the track, each with Watch.
 * Clicking a car or a tower row opens the **team card**; closing it returns to the track.
 * Ends on its own at the planned round; the first weekend starts.
+
+### 2b. Profiling (between the pre-season and the first weekend)
+
+Every team's final pre-season driver is tested on all circuits, read-only (`screens/profiling.js`): laps
+alone (speed against the field on straights and in slow, medium and fast corners, street against other
+circuits, lap-time spread, wall hits, time off the track, retirements), test races from random grids raced
+forwards and reversed (overtakes, places gained, contact caused), and the personality's situation tests on
+every circuit. It takes seconds. The screen shows each team's strong and weak points (best or worst three,
+half a standard deviation from the middle) and every test's ranking, until Continue or a 90 s countdown; the
+first weekend's practice is computed meanwhile. The team card gains a Profile section, and its personality
+comes from these tests from then on. Kept in the season's `ui.profile`; seasons already past their first
+weekend have none.
 
 ### 3. Weekend (one per circuit)
 In order, each a state of the same screen, moving on by itself:

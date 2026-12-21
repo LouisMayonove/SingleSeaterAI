@@ -75,6 +75,9 @@ step: what is in `web/` is exactly what the browser runs.
 | `replay.js` | A past race in a full-screen dialog (season bar, champion page) |
 | `teamcard.js` | The team card: what the car sees, its network firing live, the car's tyres, damage and air, personality, learning and race charts; one input group lit across all of them |
 | `driverview.js` | What the clicked car senses, nose up with the track turning around it, every sensor decoded from its own inputs (adapted from the lab's driver's view) |
+| `profiling.js` | The profiling at the end of the pre-season: its test jobs (laps alone, test races, situation tests on every circuit) and their analysis into rankings and strong and weak points |
+| `profile.worker.js` | The worker that runs one profiling job |
+| `profile.js` | The profiling screen: progress, then each team's strong and weak points and every test's ranking |
 | `airflow.js` | Slipstream and dirty air for watching: ribbons between cars in the team card's driver view, and its figures |
 
 ### `web/js/tabs/`: the lab's tabs (some reused by the app's screens)

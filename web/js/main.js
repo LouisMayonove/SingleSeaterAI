@@ -17,6 +17,8 @@ import {nextToWatch} from './screens/weekend.js';
 import * as champion from './screens/champion.js';
 import {openReplay} from './screens/replay.js';
 import {openTeam, closeTeam} from './screens/teamcard.js';
+import * as profile from './screens/profile.js';
+import {profileJobs, analyse} from './screens/profiling.js';
 
 const $ = id => document.getElementById(id);
 
@@ -86,15 +88,51 @@ function open(se, id) {
     save: st => persist(st),
     onError: err => { console.error(err); emit({type: 'error', message: err.message}); },
     onProgress: (done, total) => emit({type: 'progress', done, total}),
-    onStep: step => { try { emit({type: 'step', ...step}); } catch (err) { console.error(err); } },
+    onStep: step => {
+      if (needsProfile(se)) app.runner.pause();             // the pre-season is over: profiling comes first
+      try { emit({type: 'step', ...step}); } catch (err) { console.error(err); }
+    },
   });
 }
+
+// ---------------------------------------------------------------- the profiling (screens/profiling.js)
+// Between the pre-season and the first race weekend: every team's final pre-season driver tested on every
+// circuit, read-only. Kept in se.ui.profile with the season's number; the screen stays until it is seen.
+const needsProfile = se => se.stage === 'season' && !se.weekends.length && se.ui.profile?.season !== se.number;
+const profileShown = se => se.stage !== 'preseason' && (needsProfile(se) || se.ui.profile?.season === se.number && !se.ui.profile.seen);
+class ProfilePool extends WorkerPool {
+  spawn() {
+    const w = new Worker(new URL('./screens/profile.worker.js', import.meta.url), {type: 'module'});
+    w.postMessage({type: 'init', circuits: this.circuits});
+    return w;
+  }
+}
+async function runProfile(se) {
+  const circuits = circuitList().map(c => c.key), drivers = se.base.drivers;
+  const jobs = profileJobs(drivers, circuits, se.number);
+  const pool = new ProfilePool(threads(), app.circuits);
+  pool.minWait = 600;
+  app.profiling = {done: 0, total: jobs.length};
+  try {
+    const results = await pool.run(jobs, (d, n) => { app.profiling = {done: d, total: n}; emit({type: 'progress', done: d, total: n}); });
+    se.ui.profile = {season: se.number, seen: false, ...analyse(jobs, results, Object.keys(drivers).map(Number))};
+    await persist(se.state());
+  } finally { pool.resize(0); app.profiling = null; }
+}
+app.profileSeen = () => { const p = app.season?.ui.profile; if (p) { p.seen = true; app.save(); route(); } };
 async function run() {
   if (app.running || !app.season) return;
   if (!app.pool) app.pool = new WorkerPool(threads(), app.circuits);
   app.runner.pool = app.pool;
   app.running = true; route();
-  try { await app.runner.run({stopBefore: 'nothing'}); }
+  try {
+    for (;;) {
+      if (needsProfile(app.season)) { await runProfile(app.season); emit({type: 'step', kind: 'profile'}); }
+      if (app.pausing) break;
+      await app.runner.run({stopBefore: 'nothing'});
+      if (app.pausing || !needsProfile(app.season)) break;   // stopped for the profiling, or paused, or done
+    }
+  }
   catch (err) { console.error(err); emit({type: 'error', message: err.message}); }
   finally { app.running = false; app.pausing = false; app.stepFrac = 0; route(); }
 }
@@ -147,9 +185,10 @@ function screenFor() {
   const se = app.season;
   if (!se) return 'start';
   if (se.stage === 'preseason') return 'preseason';
+  if (profileShown(se)) return 'profile';
   return nextToWatch(se, app).mode === 'champion' ? 'champion' : 'weekend';   // preseason, weekend and champion screens come next (docs/redesign.md, build order)
 }
-const SCREENS = {start, preseason, weekend, champion};
+const SCREENS = {start, preseason, profile, weekend, champion};
 function route() {
   const name = screenFor();
   paintBar();
@@ -166,6 +205,7 @@ function route() {
 // What the computer is working on, for the header (the viewer may be watching something earlier)
 function computing(se) {
   const info = se.info();
+  if (app.profiling) return `Profiling the teams: test ${app.profiling.done} of ${app.profiling.total}`;
   if (info.stage === 'preseason') return info.rounds && se.pre.round >= info.rounds ? 'Test races' : `Pre-season round ${(se.pre.round + 1).toLocaleString()}${info.rounds ? ` of ${info.rounds.toLocaleString()}` : ''}`;
   const where = shortTrackName(info.weekend.track);
   return info.session === 'practice' ? `${where} practice ${info.round + 1} of ${info.rounds}` : info.session === 'qualifying' ? `${where} qualifying` : `${where} race ${info.session === 'race1' ? 1 : 2}`;
@@ -192,15 +232,15 @@ function paintBar() {
   }
   if (!se) return;
   // where the viewer is (the season may be computed ahead of what has been watched)
-  const at = se.stage === 'preseason' ? null : nextToWatch(se, app), champ = at?.mode === 'champion';
-  const steps = [{label: 'Pre-season', state: !at ? 'now' : 'done'},
+  const prof = profileShown(se), at = se.stage === 'preseason' || prof ? null : nextToWatch(se, app), champ = at?.mode === 'champion';
+  const steps = [{label: 'Pre-season', state: at || prof ? 'done' : 'now'}, {label: 'Profiling', state: prof ? 'now' : at ? 'done' : ''},
     ...se.cfg.calendar.map((k, i) => ({label: shortTrackName(k),
       state: !at ? '' : champ || i < at.k ? 'done' : i === at.k ? 'now' : ''})),
     {label: 'Champion', state: champ ? 'now' : ''}];
   // a weekend whose first race has been watched can be watched again from here
   bar.innerHTML = steps.map((s, i) => {
-    const w = i > 0 ? se.weekends[i - 1] : null;
-    return `<li class="${s.state}">${w?.race1?.seen ? `<button data-replay="${i - 1}" title="Watch this weekend's races again">${s.label}</button>` : s.label}</li>`;
+    const w = i > 1 ? se.weekends[i - 2] : null;
+    return `<li class="${s.state}">${w?.race1?.seen ? `<button data-replay="${i - 2}" title="Watch this weekend's races again">${s.label}</button>` : s.label}</li>`;
   }).join('');
 }
 

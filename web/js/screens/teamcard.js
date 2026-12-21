@@ -9,6 +9,7 @@ import {esc} from '../util.js';
 import {getTrack, circuitList} from '../tracks.js';
 import {fmtLap, median, simHours} from '../rl/report.js';
 import {probeTracks, measure, fieldTraits, TRAITS} from '../tabs/probe.js';
+import {fmtTest} from './profiling.js';
 import {activations} from '../tabs/brain.js';
 import {NetView} from '../tabs/netview.js';
 import {DriverView} from './driverview.js';
@@ -17,15 +18,31 @@ import {sayOutputs} from '../tabs/brainpanel.js';
 import {COMPOUNDS} from '../config.js';
 import {airEffect, Airflow} from './airflow.js';
 
-let open = null;   // the card shown: {el, alive}
+let open = null;
+const profileOf = se => se.ui.profile?.season === se.number ? se.ui.profile : null;   // the card shown: {el, alive}
 
 // every team's traits now (smoothed over rounds when the season keeps them), measured on three circuits
 function personality(app) {
   const se = app.season, tt = se.practice ?? se.pre;
+  const prof = profileOf(se);
+  if (prof) return fieldTraits(tt.teams, prof.traits);       // measured on every circuit at the end of the pre-season
   const now = measure(tt.teams, probeTracks(circuitList).map(getTrack));
   return fieldTraits(tt.teams, se.ui.traitAvg && Object.keys(se.ui.traitAvg).length === tt.teams.length ? se.ui.traitAvg : now);
 }
 
+
+// The profiling at the end of the pre-season (profiling.js): its place in every test, strong and weak points marked
+function profileSection(p, id) {
+  const mine = p.teams[id] ?? {strong: [], weak: []};
+  const rows = p.tests.map(T => {
+    const k = T.rank.findIndex(x => x.team === id);
+    if (k < 0 || T.rank.length < 2) return '';
+    const cls = mine.strong.includes(T.id) ? 'good' : mine.weak.includes(T.id) ? 'bad' : '';
+    return `<li class="${cls}" title="${esc(T.say)}"><span>${esc(T.name)}</span><span class="num">${fmtTest(T, T.rank[k].value)}</span><span class="num muted">${k + 1} of ${T.rank.length}</span></li>`;
+  }).join('');
+  return `<section><h3 class="label">Profile</h3><ul class="tc-prof">${rows}</ul>
+    <p class="muted small">Tested at the end of the pre-season on every circuit, alone and in test races. Green: among the best three, clearly. Orange: among the worst three. Hover a test for what it measures.</p></section>`;
+}
 
 // A small line chart as SVG: series [{pts: [[x, y]], color, width, dash}], y from 0 to yMax; marks: [{x, label}]
 // tip: optional x => html for the hover tip at x; tipXs: the x values it snaps to
@@ -225,7 +242,8 @@ export function openTeam(app, id, brain = null) {
         <p class="muted small">Tyres: blue too cold, green at their best, red too hot. Bodywork: grey intact, red badly damaged. Close behind another car, its slipstream cuts drag (faster on straights) and its dirty air cuts downforce (less grip in corners).</p></section>` : ''}
       <section><h3 class="label">Personality</h3><p class="words">${words.map(w => `<span>${esc(w)}</span>`).join('')}</p>
         <ul class="traits">${traitRows}</ul>
-        <p class="muted small">Measured by putting every team's network in the same situations and comparing what it decides. Nobody wrote it.</p></section>
+        <p class="muted small">${profileOf(se) ? 'Measured at the end of the pre-season by putting every team\'s network in the same situations on every circuit and comparing what it decides.' : 'Measured by putting every team\'s network in the same situations and comparing what it decides.'} Nobody wrote it.</p></section>
+      ${profileOf(se) ? profileSection(profileOf(se), id) : ''}
       ${se.stage !== 'preseason' ? `<section><h3 class="label">Championship</h3>${season}</section>${racing(se, id, app.trackName)}` : ''}
       <section><h3 class="label">Learning</h3>${training(se, id, k => getTrack(k).length, app.trackName)}</section>
       ${recs.length ? `<section><h3 class="label">Best laps</h3><p class="muted small">Click a circuit for its lap times round by round.</p><ul class="recs">${recs.map(([k, r]) => `<li><button class="rec" data-k="${k}" aria-expanded="false"><span>${esc(app.trackName(k))}</span><span class="num">${fmtLap(r.lap)}</span></button><div class="lapchart" hidden></div></li>`).join('')}</ul></section>` : ''}

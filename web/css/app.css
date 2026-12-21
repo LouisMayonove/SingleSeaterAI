@@ -353,3 +353,30 @@ dialog.replay::backdrop { background: var(--bg); }
 .carstate[data-lit="tyres"] .cs-dmg, .carstate[data-lit="tyres"] .cs-air,
 .carstate[data-lit="damage"] .cs-tyres { opacity: .35; }
 .carstate[data-lit="tyres"] .cs-tyres, .carstate[data-lit="damage"] .cs-dmg, .carstate[data-lit="damage"] .cs-air { outline: 1px solid var(--line-strong); outline-offset: 2px; border-radius: 3px; }
+
+/* profiling: between the pre-season and the first weekend */
+.prof { max-width: 1100px; width: 100%; margin: 0 auto; padding: var(--s4) var(--s5); display: flex; flex-direction: column; gap: var(--s5); }
+.prof h2 { font: 600 24px var(--display); margin-bottom: var(--s2); }
+.prof-run { max-width: 720px; display: flex; flex-direction: column; gap: var(--s3); }
+.prof-what { display: flex; flex-direction: column; gap: var(--s2); padding-left: 18px; color: var(--text-2); }
+.prof-what b { color: var(--text); }
+.prof-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s3); }
+.prof-team { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: var(--s3); text-align: left; font-size: 13px; color: var(--text-2);
+  background: var(--panel, #16171a); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: var(--radius); cursor: pointer; }
+.prof-team:hover { border-color: var(--line-strong); border-top-color: var(--c); }
+.prof-team > b { font: 600 15px var(--display); color: var(--text); margin-bottom: 2px; }
+.prof-words { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 2px; }
+.prof-words i { font-style: normal; font-size: 12px; padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 99px; color: var(--text); }
+.prof-team .good::before, .prof-team .bad::before { content: "▲ "; font-size: 10px; color: #4fbf7a; }
+.prof-team .bad::before { content: "▼ "; color: #e8643a; }
+.prof-team em { font-style: normal; color: var(--text-3, #777); font-size: 11px; }
+.prof-scroll { overflow-x: auto; }
+.prof-tbl th { text-align: left; font-weight: 500; padding: 5px var(--s3) 5px 0; border-bottom: 1px solid var(--line); white-space: nowrap; cursor: help; }
+.prof-tbl td { white-space: nowrap; font-size: 13px; }
+.prof-tbl td .num { color: var(--text-2); }
+@media (min-width: 901px) and (min-height: 560px) { [data-screen="profile"] .prof { min-height: 0; } }
+.tc-prof { list-style: none; display: grid; gap: 2px; font-size: 13px; }
+.tc-prof li { display: grid; grid-template-columns: 1fr auto 56px; gap: var(--s3); padding: 3px 6px; border-radius: 3px; cursor: help; }
+.tc-prof li.good { background: rgba(79, 191, 122, .12); }
+.tc-prof li.bad { background: rgba(232, 100, 58, .12); }
+.tc-prof .num.muted { text-align: right; }
