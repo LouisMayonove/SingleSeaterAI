@@ -18,6 +18,7 @@ import * as champion from './screens/champion.js';
 import {openReplay} from './screens/replay.js';
 import {openTeam, closeTeam} from './screens/teamcard.js';
 import * as profile from './screens/profile.js';
+import {initGuide} from './guide/guide.js';
 import {profileJobs, analyse} from './screens/profiling.js';
 import {driverState} from './rl/pack.js';
 
@@ -275,6 +276,7 @@ async function boot() {
   $('attribution').textContent = app.circuits.attribution ?? '';
   app.saved = await latestSaved();
   route();
+  initGuide(app);
 }
 boot().catch(err => { console.error(err); $('screen').textContent = 'The app could not start: ' + err.message; });
 

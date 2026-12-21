@@ -67,6 +67,16 @@ A team's name and colour, its personality (traits discovered from its network, `
 brain at work (the network firing for the car on track, `netview.js`), its results so far, and the
 driver's view as a button inside it. Close returns to where the visitor was.
 
+### Guide (the other overlay)
+
+Everything the app can explain, in one full-screen panel with its own contents and search (`guide/`): the
+season, the drivers, how training works, physics, every circuit, a glossary, and a "what if" sandbox (a
+team's driver in a changed car next to its unchanged ghost, on the page only, never in training). Opened
+from the header's Guide button or from a `?` next to what it explains (team card sections, the pre-season's
+phases, a weekend's circuit, the profiling's tests): it opens on that page. Each page has an address
+(`#guide/tyres`), so Back goes back a page and closing returns to the app where it was. Charts call the
+simulation's own formulas, so they cannot drift from it.
+
 ## What is not in the product
 
 Expert mode, training settings, threads, Details, charts, timeline, diagnostics, the Runs menu and

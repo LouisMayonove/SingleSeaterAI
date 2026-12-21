@@ -61,7 +61,7 @@ export function mount(root, app) {
       $('.phasebar').innerHTML = segs.map(g => {
         const f = Math.max(0, Math.min(1, (at - g.from) / (g.to - g.from))), now = at >= g.from && at < g.to;
         return `<div class="ph${now ? ' now' : f >= 1 ? ' done' : ''}" style="flex:${g.to - g.from}"><span class="ph-bar"><i style="width:${100 * f}%"></i></span>`
-          + `<span class="ph-name">${g.say}</span><span class="ph-r">rounds ${(g.from + 1).toLocaleString()}–${g.to.toLocaleString()}</span></div>`;
+          + `<span class="ph-name">${g.say} <a class="gd-q" data-guide="preseason" href="#guide/preseason" title="In the guide">?</a></span><span class="ph-r">rounds ${(g.from + 1).toLocaleString()}–${g.to.toLocaleString()}</span></div>`;
       }).join('');
     }
     const trained = tt.history.reduce((a, h) => a + (h.seconds || 0), 0);

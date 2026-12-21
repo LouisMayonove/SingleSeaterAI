@@ -71,7 +71,7 @@ export function mount(root, app) {
     body.innerHTML = `<div class="split"><div class="pre-track"></div>
       <aside class="side">
         <div class="intro"><canvas class="thumb" aria-hidden="true"></canvas>
-          <h2>${esc(c?.name ?? app.trackName(key))}</h2><p class="muted">${esc(c?.country ?? '')}</p>
+          <h2>${esc(c?.name ?? app.trackName(key))} <a class="gd-q" data-guide="circuit/${key}" href="#guide/circuit/${key}" title="This circuit in the guide">?</a></h2><p class="muted">${esc(c?.country ?? '')}</p>
           <dl class="facts"><div><dt>Lap</dt><dd>${(tr.length / 1000).toFixed(2)} km</dd></div><div><dt>Corners</dt><dd>${st.corners}</dd></div>
             <div><dt>Longest straight</dt><dd>${Math.round(st.straight)} m</dd></div><div><dt>Races</dt><dd>2 × ${fmt.raceLaps} laps</dd></div></dl></div>
         <ol class="programme">
@@ -79,7 +79,7 @@ export function mount(root, app) {
           <li><b>Qualifying</b><span>Best of ${fmt.qualiLaps} laps alone sets the grid.</span></li>
           <li><b>Race 1</b><span>From the qualifying grid.</span></li>
           <li><b>Race 2</b><span>Race 1's top ${fmt.reverseTop} start in reverse.</span></li>
-        </ol>
+        </ol><p class="small"><a data-guide="weekend" href="#guide/weekend">How a weekend works</a></p>
         <div class="pbest"><h2 class="label">Fastest in practice</h2><ol></ol></div>
       </aside></div>`;
     const v = new TrackView(body.querySelector('.thumb')); v.thin = true; v.setTrack(tr); v.draw([]);
