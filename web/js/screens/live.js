@@ -92,7 +92,7 @@ export class Live {
   brainOf(i) {
     return () => {
       const d = this.drive, n = this.race.n, L = d.obs.length / n, c = this.race.c;
-      return {ppo: d.drivers[i], obs: d.obs.subarray(i * L, (i + 1) * L), car: {c, i},
+      return {ppo: d.drivers[i], obs: d.obs.subarray(i * L, (i + 1) * L), car: {c, i}, view: {i, cars: this.cars, race: this.race, names: this.race.names, fx: this.fx},
         state: c.dnf[i] ? 'Out of the run' : this.race.finished[i] ? 'Finished' : this.race.stopped?.[i] ? 'Stopped: no progress for a few seconds' : null};
     };
   }

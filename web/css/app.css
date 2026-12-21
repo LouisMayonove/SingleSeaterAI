@@ -342,3 +342,17 @@ dialog.replay::backdrop { background: var(--bg); }
 small.air { font-size: 10px; font-weight: 600; padding: 0 4px; border-radius: 3px; }
 small.air.tow { color: #7cb7ff; background: rgb(80 160 255 / .15); }
 small.air.dirty { color: #ffa75a; background: rgb(255 138 40 / .15); }
+
+/* what the car sees (team card): the track nose-up under the sensors, keys to light a group */
+.dv-wrap { position: relative; height: 340px; border-radius: var(--radius); overflow: hidden; background: #0f1012; }
+.dv-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dv-keys { display: flex; flex-wrap: wrap; gap: 4px; }
+.dv-keys button { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; font-size: 11px; color: var(--text-2); background: none; border: 1px solid var(--line); border-radius: 99px; cursor: pointer; }
+.dv-keys button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--g); }
+.dv-keys button.on, .dv-keys button:hover { border-color: var(--g); color: var(--text); }
+.carstate [data-g] { cursor: pointer; }
+.carstate[data-lit="tyres"] .tyre { stroke: #fff !important; stroke-width: 3; }
+.carstate[data-lit="damage"] .part { stroke: #fff; stroke-width: 2; }
+.carstate[data-lit="tyres"] .cs-dmg, .carstate[data-lit="tyres"] .cs-air,
+.carstate[data-lit="damage"] .cs-tyres { opacity: .35; }
+.carstate[data-lit="tyres"] .cs-tyres, .carstate[data-lit="damage"] .cs-dmg, .carstate[data-lit="damage"] .cs-air { outline: 1px solid var(--line-strong); outline-offset: 2px; border-radius: 3px; }

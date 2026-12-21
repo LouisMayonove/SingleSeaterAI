@@ -11,6 +11,8 @@ import {fmtLap, median, simHours} from '../rl/report.js';
 import {probeTracks, measure, fieldTraits, TRAITS} from '../tabs/probe.js';
 import {activations} from '../tabs/brain.js';
 import {NetView} from '../tabs/netview.js';
+import {DriverView} from './driverview.js';
+import {GROUPS, groupOf} from '../tabs/brain.js';
 import {sayOutputs} from '../tabs/brainpanel.js';
 import {COMPOUNDS} from '../config.js';
 import {airEffect} from './airflow.js';
@@ -150,14 +152,14 @@ export function lapChart(se, id, key) {
 // A top view of the car (nose up): each tyre coloured by its temperature against the compound's best
 // (blue cold, green right, red hot), the bodywork by its damage (grey none, red heavy), with the numbers.
 const CAR_SVG = `<svg class="car-top" viewBox="0 0 120 200" aria-hidden="true">
-  <rect class="part p-wing" x="22" y="6" width="76" height="12" rx="2"/>
-  <rect class="part p-chassis" x="44" y="18" width="32" height="150" rx="12"/>
-  <rect class="part p-floor" x="34" y="70" width="52" height="86" rx="6"/>
-  <rect class="part p-chassis2" x="48" y="74" width="24" height="40" rx="8"/>
-  <path class="part p-susp" d="M28 44 H92 M28 150 H92" stroke-width="4"/>
-  <rect class="part p-rwing" x="26" y="178" width="68" height="14" rx="2"/>
-  <rect class="tyre t-fl" x="8" y="28" width="20" height="34" rx="5"/><rect class="tyre t-fr" x="92" y="28" width="20" height="34" rx="5"/>
-  <rect class="tyre t-rl" x="6" y="130" width="22" height="38" rx="5"/><rect class="tyre t-rr" x="92" y="130" width="22" height="38" rx="5"/>
+  <rect data-g="damage" class="part p-wing" x="22" y="6" width="76" height="12" rx="2"/>
+  <rect data-g="damage" class="part p-chassis" x="44" y="18" width="32" height="150" rx="12"/>
+  <rect data-g="damage" class="part p-floor" x="34" y="70" width="52" height="86" rx="6"/>
+  <rect data-g="damage" class="part p-chassis2" x="48" y="74" width="24" height="40" rx="8"/>
+  <path data-g="damage" class="part p-susp" d="M28 44 H92 M28 150 H92" stroke-width="4"/>
+  <rect data-g="damage" class="part p-rwing" x="26" y="178" width="68" height="14" rx="2"/>
+  <rect data-g="tyres" class="tyre t-fl" x="8" y="28" width="20" height="34" rx="5"/><rect data-g="tyres" class="tyre t-fr" x="92" y="28" width="20" height="34" rx="5"/>
+  <rect data-g="tyres" class="tyre t-rl" x="6" y="130" width="22" height="38" rx="5"/><rect data-g="tyres" class="tyre t-rr" x="92" y="130" width="22" height="38" rx="5"/>
 </svg>`;
 const mix = (a, b, f) => a.map((v, k) => Math.round(v + (b[k] - v) * f));
 const rgb = a => `rgb(${a.join(',')})`;
@@ -211,15 +213,19 @@ export function openTeam(app, id, brain = null) {
   el.innerHTML = `
     <div class="tcard-head"><h2>${esc(T.name)}</h2><button class="btn btn-icon tc-close" aria-label="Close">✕</button></div>
     <div class="tcard-body">
+      ${brain ? `<section><h3 class="label">What it sees</h3>
+        <div class="dv-wrap"><canvas class="dv-track" aria-hidden="true"></canvas><canvas class="dv-see" role="img" aria-label="The track around the car, nose up, with what each of its sensors reports drawn where the network thinks it is"></canvas></div>
+        <div class="dv-keys">${GROUPS.filter(G => ['ahead', 'sides', 'corners', 'where', 'rivals', 'tyres', 'damage'].includes(G.g)).map(G => `<button data-g="${G.g}" style="--g:${G.color}">${G.name}</button>`).join('')}</div>
+        <p class="muted small dv-say">Drawn from the car's own inputs, so this is the track as its network knows it. Hover a colour here, an input of the network below, or the car's tyres and damage to light it up everywhere.</p></section>
+      <section><h3 class="label">Its brain, right now</h3><p class="tc-say"></p>
+        <div class="tc-net-wrap"><canvas class="tc-net" role="img" aria-label="The network: inputs on the left, two layers of neurons, the decision on the right. Hover a neuron to see what feeds it."></canvas><div class="tip net-tip"></div></div>
+        <p class="muted small">What the car senses on the left, its decision on the right. Blue pushes up, orange down. Hover a neuron to see what feeds it.</p></section>` : ''}
+      ${brain ? `<section><h3 class="label">The car, right now <span class="cs-speed"></span></h3>
+        <div class="carstate" data-lit="">${CAR_SVG}<div><ul class="cs-list cs-tyres" data-g="tyres"></ul><h4 class="label">Damage</h4><ul class="cs-list cs-dmg" data-g="damage"></ul><h4 class="label">Air from the car ahead</h4><ul class="cs-list cs-air" data-g="damage"></ul></div></div>
+        <p class="muted small">Tyres: blue too cold, green at their best, red too hot. Bodywork: grey intact, red badly damaged. Close behind another car, its slipstream cuts drag (faster on straights) and its dirty air cuts downforce (less grip in corners).</p></section>` : ''}
       <section><h3 class="label">Personality</h3><p class="words">${words.map(w => `<span>${esc(w)}</span>`).join('')}</p>
         <ul class="traits">${traitRows}</ul>
         <p class="muted small">Measured by putting every team's network in the same situations and comparing what it decides. Nobody wrote it.</p></section>
-      ${brain ? `<section><h3 class="label">The car, right now <span class="cs-speed"></span></h3>
-        <div class="carstate">${CAR_SVG}<div><ul class="cs-list cs-tyres"></ul><h4 class="label">Damage</h4><ul class="cs-list cs-dmg"></ul><h4 class="label">Air from the car ahead</h4><ul class="cs-list cs-air"></ul></div></div>
-        <p class="muted small">Tyres: blue too cold, green at their best, red too hot. Bodywork: grey intact, red badly damaged. Close behind another car, its slipstream cuts drag (faster on straights) and its dirty air cuts downforce (less grip in corners).</p></section>` : ''}
-      ${brain ? `<section><h3 class="label">Its brain, right now</h3><p class="tc-say"></p>
-        <div class="tc-net-wrap"><canvas class="tc-net" role="img" aria-label="The network: inputs on the left, two layers of neurons, the decision on the right. Hover a neuron to see what feeds it."></canvas><div class="tip net-tip"></div></div>
-        <p class="muted small">What the car senses on the left, its decision on the right. Blue pushes up, orange down. Hover a neuron to see what feeds it.</p></section>` : ''}
       ${se.stage !== 'preseason' ? `<section><h3 class="label">Championship</h3>${season}</section>${racing(se, id, app.trackName)}` : ''}
       <section><h3 class="label">Learning</h3>${training(se, id, k => getTrack(k).length, app.trackName)}</section>
       ${recs.length ? `<section><h3 class="label">Best laps</h3><p class="muted small">Click a circuit for its lap times round by round.</p><ul class="recs">${recs.map(([k, r]) => `<li><button class="rec" data-k="${k}" aria-expanded="false"><span>${esc(app.trackName(k))}</span><span class="num">${fmtLap(r.lap)}</span></button><div class="lapchart" hidden></div></li>`).join('')}</ul></section>` : ''}
@@ -252,13 +258,37 @@ export function openTeam(app, id, brain = null) {
   });
   addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { card.close(); removeEventListener('keydown', esc); } });
   if (brain) {
-    const cv = el.querySelector('.tc-net'), net = new NetView(cv, el.querySelector('.net-tip'));
+    // one input group lit everywhere: the keys under the driver view, the network's inputs and group names,
+    // and the car's tyres and damage (whose inputs they are)
+    let hover = null, pinned = null;
+    const lit = () => hover ?? pinned ?? (net.sel?.[0] === 0 ? groupOf[net.sel[1]].g : null);
+    const cv = el.querySelector('.tc-net'), net = new NetView(cv, el.querySelector('.net-tip'), {lit: () => hover ?? pinned,
+      onGroup: (gr, click) => { if (click) pinned = pinned !== gr ? gr : null; else hover = gr; }});
+    const dv = new DriverView(el.querySelector('.dv-track'), el.querySelector('.dv-see'));
+    const groupAt = e => e.target.closest('[data-g]')?.dataset.g ?? null;
+    for (const box of [el.querySelector('.dv-keys'), el.querySelector('.carstate')]) {
+      box.addEventListener('pointerover', e => { hover = groupAt(e); });
+      box.addEventListener('pointerleave', () => { hover = null; });
+      box.addEventListener('click', e => { const g = groupAt(e); pinned = g && pinned !== g ? g : null; });
+    }
+    let shownHl;
+    const light = () => {
+      const g = lit();
+      if (g === shownHl) return;
+      shownHl = g;
+      el.querySelectorAll('.dv-keys [data-g]').forEach(b => b.classList.toggle('on', b.dataset.g === g));
+      el.querySelector('.carstate').dataset.lit = g ?? '';
+      const G = GROUPS.find(x => x.g === g);
+      el.querySelector('.dv-say').textContent = G ? `${G.name}: ${G.say}` : "Drawn from the car's own inputs, so this is the track as its network knows it. Hover a colour here, an input of the network below, or the car's tyres and damage to light it up everywhere.";
+    };
     let last = 0;
     const tick = now => {
       if (!card.alive) return;
+      const bv = brain();
+      if (bv?.view?.cars) { light(); try { dv.draw({...bv.view, o: bv.obs}, lit()); } catch (err) { console.error(err); } }
       if (now - last > 120) {
         last = now;
-        const b = brain();
+        const b = bv;
         if (b) {
           const acts = activations(b.ppo, b.obs);
           net.draw(b.ppo, acts);

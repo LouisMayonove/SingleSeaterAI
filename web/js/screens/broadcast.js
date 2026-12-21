@@ -85,7 +85,7 @@ export class Broadcast {
   brainOf(i) {
     return () => {
       const d = this.rr.drive, n = this.rr.race.n, L = d.obs.length / n, c = this.rr.race.c;
-      return {ppo: d.drivers[i], obs: d.obs.subarray(i * L, (i + 1) * L), car: {c, i},
+      return {ppo: d.drivers[i], obs: d.obs.subarray(i * L, (i + 1) * L), car: {c, i}, view: {i, cars: this.cars, race: this.rr.race, names: this.rr.teams.map(t => team(t).name), fx: this.fx},
         state: c.dnf[i] ? 'Out of the run' : this.rr.race.finished[i] ? 'Finished' : this.rr.race.stopped?.[i] ? 'Stopped: no progress for a few seconds' : null};
     };
   }
@@ -133,6 +133,7 @@ export class Broadcast {
       return {x, y, yaw, color: team(this.rr.teams[i]).color, out: c.dnf[i] || r.finished[i], label: labelled ? code(this.rr.teams[i]) : ''};
     });
     this.view.insetLeft = this.el.clientWidth > 600 ? this.q('.tower').offsetWidth + 12 : 0;
+    this.cars = cars;
     this.air.update(r.c, cars);
     this.view.draw(cars, {focus: this.focus >= 0 ? this.focus : order[0], note: ''});
     if (t - this.boardAt > 250 || this.seekTo !== null) { this.boardAt = t; this.board(order); }
