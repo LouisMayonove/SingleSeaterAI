@@ -45,8 +45,17 @@ export class Live {
     this.focus = i;
     this.view.mode = i >= 0 ? 'follow' : 'fit';
     this.view.view = null; this.view.cam = null;
-    if (i >= 0) this.onPick?.(this.teams[i]);
+    if (i >= 0) this.onPick?.(this.teams[i], this.brainOf(i));
     this.boardAt = 0;
+  }
+
+  // the network and inputs of car i now, for the team card
+  brainOf(i) {
+    return () => {
+      const d = this.drive, n = this.race.n, L = d.obs.length / n, c = this.race.c;
+      return {ppo: d.drivers[i], obs: d.obs.subarray(i * L, (i + 1) * L),
+        state: c.dnf[i] ? 'Out of the run' : this.race.finished[i] ? 'Finished' : this.race.stopped?.[i] ? 'Stopped: no progress for a few seconds' : null};
+    };
   }
 
   // a new timed run from the trainer's latest drivers, on the track of its latest round

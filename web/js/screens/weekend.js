@@ -83,7 +83,7 @@ export function mount(root, app) {
         <div class="pbest"><h2 class="label">Fastest in practice</h2><ol></ol></div>
       </aside></div>`;
     const v = new TrackView(body.querySelector('.thumb')); v.thin = true; v.setTrack(tr); v.draw([]);
-    const live = new Live(body.querySelector('.pre-track'), () => se().practice ?? live.of, {onPick: id => app.openTeam?.(id)});
+    const live = new Live(body.querySelector('.pre-track'), () => se().practice ?? live.of, {onPick: (id, brain) => app.openTeam?.(id, brain)});
     const best = () => {
       const p = se().practice; if (!p) return;
       const rows = p.teams.map(t => ({id: t.id, lap: t.records?.[key]?.lap})).filter(r => r.lap).sort((a, b) => a.lap - b.lap).slice(0, 5);
@@ -111,7 +111,7 @@ export function mount(root, app) {
         <button class="btn btn-primary btn-big gc-go">Start the race</button><span class="muted small gc-count"></span></div>`;
     const bc = new Broadcast(body.querySelector('.race-wrap'), spec, tr, r.result, {
       title: `Race ${RACE_NO[which]}`, sub: `${w.cfg.raceLaps} laps · ${which === 'race1' ? 'grid from qualifying' : `top ${w.cfg.reverseTop} of race 1 reversed`}`,
-      onPick: id => app.openTeam?.(id),
+      onPick: (id, brain) => app.openTeam?.(id, brain),
       onFinish: async () => {
         s.markSeen(k, which); app.after = {k, which};
         await app.save();

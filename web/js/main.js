@@ -17,6 +17,7 @@ import * as weekend from './screens/weekend.js';
 import {nextToWatch} from './screens/weekend.js';
 import * as champion from './screens/champion.js';
 import {openReplay} from './screens/replay.js';
+import {openTeam, closeTeam} from './screens/teamcard.js';
 
 const $ = id => document.getElementById(id);
 
@@ -55,6 +56,7 @@ const app = {
   trackName: shortTrackName,
   save: () => app.season ? persist(app.season.state()) : saving,
   refresh: () => route(),
+  openTeam: (id, brain) => openTeam(app, id, brain),
   // back to the start screen (from the champion): the finished season stays saved until a new one replaces it
   toStart: async () => {
     app.runner?.pause(); await saving;
@@ -147,6 +149,7 @@ function route() {
   paintBar();
   if (name === app.screenName) { app.screen?.update?.({type: 'state'}); return; }
   app.screen?.destroy?.();
+  closeTeam();
   const root = $('screen');
   root.replaceChildren();
   root.dataset.screen = name;

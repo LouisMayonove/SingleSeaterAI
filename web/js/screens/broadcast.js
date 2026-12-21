@@ -77,7 +77,15 @@ export class Broadcast {
 
   follow(i) {
     this.focus = i; this.view.view = null; this.view.mode = i >= 0 ? 'follow' : 'fit'; this.view.cam = null; this.boardAt = 0;
-    if (i >= 0) this.onPick?.(this.rr.teams[i]);
+    if (i >= 0) this.onPick?.(this.rr.teams[i], this.brainOf(i));
+  }
+  // the network and inputs of car i now, for the team card
+  brainOf(i) {
+    return () => {
+      const d = this.rr.drive, n = this.rr.race.n, L = d.obs.length / n, c = this.rr.race.c;
+      return {ppo: d.drivers[i], obs: d.obs.subarray(i * L, (i + 1) * L),
+        state: c.dnf[i] ? 'Out of the run' : this.rr.race.finished[i] ? 'Finished' : this.rr.race.stopped?.[i] ? 'Stopped: no progress for a few seconds' : null};
+    };
   }
   restart() { this.rr = new RaceRunner(this.spec, this.track); this.fx.clear(); this.prev = null; this.acc = 0; this.nEvents = -1; this.boardAt = 0; }
   seek(t) {

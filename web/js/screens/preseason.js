@@ -34,7 +34,7 @@ export function mount(root, app) {
       </div>
     </section>`;
   const $ = s => root.querySelector(s);
-  const live = new Live($('.pre-track'), () => app.season.pre, {onPick: id => app.openTeam?.(id)});
+  const live = new Live($('.pre-track'), () => app.season.pre, {onPick: (id, brain) => app.openTeam?.(id, brain)});
   let stepFrac = 0;
 
   const paint = () => {
