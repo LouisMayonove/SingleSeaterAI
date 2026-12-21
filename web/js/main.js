@@ -19,6 +19,7 @@ import {openReplay} from './screens/replay.js';
 import {openTeam, closeTeam} from './screens/teamcard.js';
 import * as profile from './screens/profile.js';
 import {profileJobs, analyse} from './screens/profiling.js';
+import {driverState} from './rl/pack.js';
 
 const $ = id => document.getElementById(id);
 
@@ -107,19 +108,38 @@ class ProfilePool extends WorkerPool {
     return w;
   }
 }
-async function runProfile(se) {
-  const circuits = circuitList().map(c => c.key), drivers = se.base.drivers;
-  const jobs = profileJobs(drivers, circuits, se.number);
+// The tests on the workers; returns the analysis. drivers: {team: packed driver}
+async function profileOf(drivers, seed) {
+  const jobs = profileJobs(drivers, circuitList().map(c => c.key), seed);
   const pool = new ProfilePool(threads(), app.circuits);
   pool.minWait = 600;
   app.profiling = {done: 0, total: jobs.length};
   try {
     const results = await pool.run(jobs, (d, n) => { app.profiling = {done: d, total: n}; emit({type: 'progress', done: d, total: n}); });
-    se.ui.profile = {season: se.number, seen: false, ...analyse(jobs, results, Object.keys(drivers).map(Number))};
-    await persist(se.state());
+    return analyse(jobs, results, Object.keys(drivers).map(Number));
   } finally { pool.resize(0); app.profiling = null; }
 }
-app.profileSeen = () => { const p = app.season?.ui.profile; if (p) { p.seen = true; app.save(); route(); } };
+async function runProfile(se) {
+  se.ui.profile = {season: se.number, seen: false, ...await profileOf(se.base.drivers, se.number)};
+  await persist(se.state());
+}
+// ?profile in the address, then Continue: a trial profiling of the saved season's drivers as they are (during a
+// pre-season, its drivers now; later, the pre-season's final ones), to try the tests without a whole pre-season.
+// Training pauses while it runs and goes on after; the result is shown but not saved (se.trialProfile).
+const TRIAL = new URLSearchParams(location.search).has('profile');
+async function trialProfile(se) {
+  if (app.running) { app.pause(); while (app.running) await new Promise(r => setTimeout(r, 200)); }
+  app.trialRunning = true; route();
+  try {
+    const drivers = se.stage === 'preseason' ? Object.fromEntries(se.pre.teams.map(t => [t.id, {...driverState(t.ppo), genes: Array.from(t.genes)}])) : se.base.drivers;
+    se.trialProfile = {season: se.number, trial: true, round: se.pre.round, ...await profileOf(drivers, se.number)};
+  } catch (err) { console.error(err); emit({type: 'error', message: err.message}); }
+  finally { app.trialRunning = false; route(); }
+  if (se.stage !== 'finished') run();
+}
+app.profileSeen = () => {
+  if (app.season?.trialProfile || app.trialRunning) { if (app.season.trialProfile) { app.season.trialProfile = null; route(); } return; }
+  const p = app.season?.ui.profile; if (p) { p.seen = true; app.save(); route(); } };
 async function run() {
   if (app.running || !app.season) return;
   if (!app.pool) app.pool = new WorkerPool(threads(), app.circuits);
@@ -169,6 +189,7 @@ app.continueSaved = async () => {
   const st = await loadRun(app.saved.id);
   if (!st) throw new Error('the season is no longer saved');
   open(Season.fromState(st), app.saved.id);
+  if (TRIAL) return trialProfile(app.season);
   run();
 };
 
@@ -184,6 +205,7 @@ function emit(ev) {
 function screenFor() {
   const se = app.season;
   if (!se) return 'start';
+  if (app.trialRunning || se.trialProfile) return 'profile';
   if (se.stage === 'preseason') return 'preseason';
   if (profileShown(se)) return 'profile';
   return nextToWatch(se, app).mode === 'champion' ? 'champion' : 'weekend';   // preseason, weekend and champion screens come next (docs/redesign.md, build order)
@@ -221,7 +243,7 @@ function paintBar() {
     const done = se.stage === 'finished';
     w.className = 'work' + (app.error ? ' err' : app.running && !app.pausing ? ' on' : '');
     w.textContent = app.error ? 'Stopped by an error' : app.pausing ? 'Pausing after this step…'
-      : app.running ? computing(se) : done ? 'Every race is ready' : 'Training paused';
+      : app.running || app.profiling ? computing(se) : done ? 'Every race is ready' : 'Training paused';
     w.title = app.error ?? '';
     $('workMeter').parentElement.hidden = !app.running;
     $('workMeter').style.width = `${100 * (app.stepFrac || 0)}%`;
@@ -232,7 +254,7 @@ function paintBar() {
   }
   if (!se) return;
   // where the viewer is (the season may be computed ahead of what has been watched)
-  const prof = profileShown(se), at = se.stage === 'preseason' || prof ? null : nextToWatch(se, app), champ = at?.mode === 'champion';
+  const prof = profileShown(se) || !!(app.trialRunning || se.trialProfile), at = se.stage === 'preseason' || prof ? null : nextToWatch(se, app), champ = at?.mode === 'champion';
   const steps = [{label: 'Pre-season', state: at || prof ? 'done' : 'now'}, {label: 'Profiling', state: prof ? 'now' : at ? 'done' : ''},
     ...se.cfg.calendar.map((k, i) => ({label: shortTrackName(k),
       state: !at ? '' : champ || i < at.k ? 'done' : i === at.k ? 'now' : ''})),

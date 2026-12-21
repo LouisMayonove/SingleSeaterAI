@@ -18,8 +18,8 @@ import {sayOutputs} from '../tabs/brainpanel.js';
 import {COMPOUNDS} from '../config.js';
 import {airEffect, Airflow} from './airflow.js';
 
-let open = null;
-const profileOf = se => se.ui.profile?.season === se.number ? se.ui.profile : null;   // the card shown: {el, alive}
+let open = null;   // the card shown: {el, alive}
+const profileOf = se => se.trialProfile ?? (se.ui.profile?.season === se.number ? se.ui.profile : null);
 
 // every team's traits now (smoothed over rounds when the season keeps them), measured on three circuits
 function personality(app) {

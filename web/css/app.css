@@ -380,3 +380,4 @@ dialog.replay::backdrop { background: var(--bg); }
 .tc-prof li.good { background: rgba(79, 191, 122, .12); }
 .tc-prof li.bad { background: rgba(232, 100, 58, .12); }
 .tc-prof .num.muted { text-align: right; }
+.prof-trial { padding: var(--s2) var(--s3); border: 1px dashed var(--line-strong); border-radius: var(--radius); color: var(--text-2); font-size: 13px; }

@@ -38,7 +38,8 @@ is saved after every step; click any car to open its team card (personality, its
 
 `lab.html` keeps the earlier app for experiments: training settings, threads, charts, diagnostics, export
 and import, and the Teams, Tracks and Physics pages. Add `?quick` to the app's address for a test season of a
-few minutes.
+few minutes, or `?profile` then Continue to run the end-of-pre-season profiling on the saved season's drivers as
+they are now (a trial, not saved).
 
 ## How it works
 
