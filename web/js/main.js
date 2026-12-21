@@ -13,6 +13,8 @@ import {SeasonRunner} from './session.js';
 import * as start from './screens/start.js';
 import * as working from './screens/working.js';
 import * as preseason from './screens/preseason.js';
+import * as weekend from './screens/weekend.js';
+import {nextToWatch} from './screens/weekend.js';
 
 const $ = id => document.getElementById(id);
 
@@ -25,6 +27,9 @@ export const LENGTHS = {
     params: {'preseason.rampRounds': 150, 'preseason.racesFrom': 300}, phase3: 400},
   full: {name: 'Full season', calendar: null, params: {}, phase3: 1000},   // every real circuit
 };
+// ?quick in the address: a season of a few minutes, to check the screens (untrained drivers, 2 circuits)
+if (new URLSearchParams(location.search).has('quick')) Object.assign(LENGTHS.short, {name: 'Quick test',
+  calendar: ['real:monza', 'real:spa'], params: {'preseason.rampRounds': 2, 'preseason.racesFrom': 3}, phase3: 3, weekend: {practiceRounds: 3}});
 const calendarOf = len => LENGTHS[len].calendar ?? circuitList().map(c => c.key);
 const preseasonEnd = (pre, len) => Math.max(pre.round, (pre.cfg.preseason?.racesFrom ?? 0) + LENGTHS[len].phase3);
 // Pace before any round has run, for the start screen: about 21 rounds a minute in phase 3 on 15 threads
@@ -46,6 +51,8 @@ const app = {
   season: null, id: null, runner: null, pool: null, running: false, saved: null,
   screen: null, screenName: null,
   trackName: shortTrackName,
+  save: () => app.season ? persist(app.season.state()) : saving,
+  refresh: () => route(),
   lengths: LENGTHS, roughMinutes: len => roughMinutes(len), roughPreseasonMinutes: len => roughPreseasonMinutes(len), calendarOf: len => calendarOf(len),
 };
 
@@ -97,7 +104,7 @@ app.importFile = async (file, len) => {
 };
 async function begin(se, len) {
   if (se.stage === 'preseason') {
-    se.plan({calendar: calendarOf(len), preseasonRounds: preseasonEnd(se.pre, len)});
+    se.plan({calendar: calendarOf(len), preseasonRounds: preseasonEnd(se.pre, len), ...LENGTHS[len].weekend});
     se.ui.length = len;
   }
   await saving;
@@ -124,9 +131,9 @@ function screenFor() {
   const se = app.season;
   if (!se) return 'start';
   if (se.stage === 'preseason') return 'preseason';
-  return 'working';   // preseason, weekend and champion screens come next (docs/redesign.md, build order)
+  return nextToWatch(se, app).mode === 'champion' ? 'working' : 'weekend';   // preseason, weekend and champion screens come next (docs/redesign.md, build order)
 }
-const SCREENS = {start, working, preseason};
+const SCREENS = {start, working, preseason, weekend};
 function route() {
   const name = screenFor();
   paintBar();
@@ -149,11 +156,12 @@ function paintBar() {
   w.textContent = app.error ? 'Stopped by an error' : app.running ? 'Training' : 'Paused';
   w.title = app.error ?? '';
   if (!se) return;
-  const info = se.info(), done = se.weekends.filter(w => w.session === 'done').length;
-  const steps = [{label: 'Pre-season', state: info.stage === 'preseason' ? 'now' : 'done'},
+  // where the viewer is (the season may be computed ahead of what has been watched)
+  const at = se.stage === 'preseason' ? null : nextToWatch(se, app), champ = at?.mode === 'champion';
+  const steps = [{label: 'Pre-season', state: !at ? 'now' : 'done'},
     ...se.cfg.calendar.map((k, i) => ({label: shortTrackName(k),
-      state: se.stage === 'preseason' ? '' : i < done ? 'done' : i === info.weekend?.index ? 'now' : ''})),
-    {label: 'Champion', state: info.stage === 'finished' ? 'now' : ''}];
+      state: !at ? '' : champ || i < at.k ? 'done' : i === at.k ? 'now' : ''})),
+    {label: 'Champion', state: champ ? 'now' : ''}];
   bar.innerHTML = steps.map(s => `<li class="${s.state}">${s.label}</li>`).join('');
 }
 

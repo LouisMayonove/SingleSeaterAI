@@ -20,7 +20,7 @@ function widthSummary(sources) {
   return pct.filter(o => o.v > 0).map(o => `${o.v}%\u00a0${o.k}`).join(' · ');      // wraps between the parts, not inside one
 }
 
-function stats(tr) {
+export function stats(tr) {
   // the fastest the car can go at each point on a flying lap: grip in corners, braking for what comes
   // next, and what the engine can gain out of the corner before (mid wings, fresh tyres)
   const n = tr.n, prof = reachableSpeed(tr);
