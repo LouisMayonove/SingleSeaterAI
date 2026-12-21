@@ -35,6 +35,24 @@ button, input { font: inherit; color: inherit; }
 .work.on::before { background: var(--green); }
 .work.err { color: #ff6a70; } .work.err::before { background: var(--red); }
 
+.work-box { display: flex; align-items: center; gap: var(--s3); margin-left: auto; }
+.work { white-space: nowrap; }
+.work-meter { width: 60px; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.work-meter i { display: block; height: 100%; width: 0; background: var(--green); transition: width .3s; }
+.btn-sm { padding: 5px 12px; font-size: 13px; }
+
+/* the pre-season's phases: one segment each, filled as the rounds go by */
+.phasebar { display: flex; gap: 3px; }
+.ph { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 12px; color: var(--muted); }
+.ph-bar { height: 6px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.ph-bar i { display: block; height: 100%; background: var(--line-strong); transition: width .3s; }
+.ph.now .ph-bar i { background: var(--red); }
+.ph.done .ph-bar i { background: #6b6b75; }
+.ph-name { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph.now .ph-name { color: var(--text); font-weight: 600; }
+.ph-r { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-facts { font-size: 13px; color: var(--muted); min-height: 1.4em; }
+
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 main > * { flex: 1; min-height: 0; }
 .start { flex: 0 0 auto; width: 100%; }
@@ -201,6 +219,8 @@ small.pen { color: var(--yellow); }
   .live-hint { display: none; }
   .top { flex-wrap: wrap; gap: var(--s2) var(--s4); padding: var(--s3) var(--s4); }
   .bar { order: 3; flex-basis: 100%; }
+  .work-meter { display: none; }
+  .ph-r { display: none; }
   .start { padding: var(--s5) var(--s4); }
   .start-path, .lengths { grid-template-columns: 1fr; }
   .saved { flex-direction: column; align-items: stretch; }

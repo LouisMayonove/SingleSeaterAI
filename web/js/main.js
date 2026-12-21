@@ -95,8 +95,13 @@ async function run() {
   app.running = true; route();
   try { await app.runner.run({stopBefore: 'nothing'}); }
   catch (err) { console.error(err); emit({type: 'error', message: err.message}); }
-  finally { app.running = false; route(); }
+  finally { app.running = false; app.pausing = false; app.stepFrac = 0; route(); }
 }
+
+// Pause: the step under way finishes (and is saved), then nothing runs until Resume. For when the computer is
+// needed for something else; the page can also be closed and the season continued later.
+app.pause = () => { if (!app.running) return; app.pausing = true; app.runner.pause(); paintBar(); };
+app.resume = () => { app.error = null; run(); };
 
 // Start a new season of the chosen length; it replaces the saved one.
 app.startNew = async len => {
@@ -131,7 +136,8 @@ app.continueSaved = async () => {
 // ---------------------------------------------------------------- screens
 function emit(ev) {
   if (ev.type === 'error') app.error = ev.message;
-  if (ev.type === 'step') app.error = null;
+  if (ev.type === 'step') { app.error = null; app.stepFrac = 0; }
+  if (ev.type === 'progress') app.stepFrac = ev.done / ev.total;
   if (ev.type === 'step') { const name = screenFor(); if (name !== app.screenName) return route(); }
   paintBar();
   app.screen?.update?.(ev);
@@ -156,15 +162,33 @@ function route() {
   app.screen = SCREENS[name].mount(root, app);
 }
 
+// What the computer is working on, for the header (the viewer may be watching something earlier)
+function computing(se) {
+  const info = se.info();
+  if (info.stage === 'preseason') return info.rounds && se.pre.round >= info.rounds ? 'Test races' : `Pre-season round ${(se.pre.round + 1).toLocaleString()}${info.rounds ? ` of ${info.rounds.toLocaleString()}` : ''}`;
+  const where = shortTrackName(info.weekend.track);
+  return info.session === 'practice' ? `${where} practice ${info.round + 1} of ${info.rounds}` : info.session === 'qualifying' ? `${where} qualifying` : `${where} race ${info.session === 'race1' ? 1 : 2}`;
+}
+
 // The season bar: pre-season, each weekend's circuit, champion; where the season is marked.
 function paintBar() {
   const bar = $('bar'), se = app.season;
   bar.hidden = !se;
-  const w = $('work');
-  w.hidden = !se;
-  w.className = 'work' + (app.error ? ' err' : app.running ? ' on' : '');
-  w.textContent = !se ? '' : app.error ? 'Stopped by an error' : app.running ? (se.stage === 'preseason' || se.info().session === 'practice' ? 'Training' : 'Racing') : se.stage === 'finished' ? 'Every race is ready' : 'Paused';
-  w.title = app.error ?? '';
+  const w = $('work'), box = $('workBox'), btn = $('pauseBtn');
+  box.hidden = !se;
+  if (se) {
+    const done = se.stage === 'finished';
+    w.className = 'work' + (app.error ? ' err' : app.running && !app.pausing ? ' on' : '');
+    w.textContent = app.error ? 'Stopped by an error' : app.pausing ? 'Pausing after this step…'
+      : app.running ? computing(se) : done ? 'Every race is ready' : 'Training paused';
+    w.title = app.error ?? '';
+    $('workMeter').parentElement.hidden = !app.running;
+    $('workMeter').style.width = `${100 * (app.stepFrac || 0)}%`;
+    btn.hidden = done;
+    btn.disabled = app.pausing;
+    btn.textContent = app.running ? 'Pause training' : app.error ? 'Try again' : 'Resume training';
+    btn.classList.toggle('btn-primary', !app.running);
+  }
   if (!se) return;
   // where the viewer is (the season may be computed ahead of what has been watched)
   const at = se.stage === 'preseason' ? null : nextToWatch(se, app), champ = at?.mode === 'champion';
@@ -180,6 +204,7 @@ function paintBar() {
 }
 
 // ---------------------------------------------------------------- boot
+$('pauseBtn').addEventListener('click', () => app.running ? app.pause() : app.resume());
 $('bar').addEventListener('click', e => { const b = e.target.closest('[data-replay]'); if (b) openReplay(app, +b.dataset.replay); });
 
 async function boot() {
