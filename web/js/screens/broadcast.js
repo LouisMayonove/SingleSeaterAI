@@ -44,7 +44,7 @@ export class Broadcast {
           <button class="btn btn-icon bc-play" aria-label="Pause"></button>
           <input class="bc-scrub" type="range" min="0" step="1" aria-label="Race time">
           <span class="bc-clock num"></span>
-          <div class="seg" role="group" aria-label="Speed">${[1, 2, 4, 8].map(s => `<button data-speed="${s}" aria-pressed="${s === 2}">${s}×</button>`).join('')}</div>
+          <div class="seg" role="group" aria-label="Speed">${[1, 2, 5, 10].map(s => `<button data-speed="${s}" aria-pressed="${s === 2}">${s}×</button>`).join('')}</div>
           <button class="btn bc-skip">Skip to result</button>
         </div>
         <aside class="bc-side"><p class="muted small">${esc(sub)}</p><h2 class="label">Race messages</h2><ol class="bc-feed"></ol></aside>
