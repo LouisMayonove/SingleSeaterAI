@@ -15,7 +15,7 @@ import {DriverView} from './driverview.js';
 import {GROUPS, groupOf} from '../tabs/brain.js';
 import {sayOutputs} from '../tabs/brainpanel.js';
 import {COMPOUNDS} from '../config.js';
-import {airEffect} from './airflow.js';
+import {airEffect, Airflow} from './airflow.js';
 
 let open = null;   // the card shown: {el, alive}
 
@@ -265,6 +265,7 @@ export function openTeam(app, id, brain = null) {
     const cv = el.querySelector('.tc-net'), net = new NetView(cv, el.querySelector('.net-tip'), {lit: () => hover ?? pinned,
       onGroup: (gr, click) => { if (click) pinned = pinned !== gr ? gr : null; else hover = gr; }});
     const dv = new DriverView(el.querySelector('.dv-track'), el.querySelector('.dv-see'));
+    const air = new Airflow(); dv.tv.underlay = air.draw;   // slipstream and dirty air: in this view only
     const groupAt = e => e.target.closest('[data-g]')?.dataset.g ?? null;
     for (const box of [el.querySelector('.dv-keys'), el.querySelector('.carstate')]) {
       box.addEventListener('pointerover', e => { hover = groupAt(e); });
@@ -285,7 +286,7 @@ export function openTeam(app, id, brain = null) {
     const tick = now => {
       if (!card.alive) return;
       const bv = brain();
-      if (bv?.view?.cars) { light(); try { dv.draw({...bv.view, o: bv.obs}, lit()); } catch (err) { console.error(err); } }
+      if (bv?.view?.cars) { light(); air.update(bv.car.c, bv.view.cars); try { dv.draw({...bv.view, o: bv.obs}, lit()); } catch (err) { console.error(err); } }
       if (now - last > 120) {
         last = now;
         const b = bv;

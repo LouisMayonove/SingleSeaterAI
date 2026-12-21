@@ -9,7 +9,6 @@ import {Race} from '../race.js';
 import {getTrack, shortTrackName} from '../tracks.js';
 import {TrackView, TrackFx} from '../render.js';
 import {timedRunConfig, DrivenRace} from '../rl/rollout.js';
-import {Airflow} from './airflow.js';
 import {team, drivingRace} from '../config.js';
 import {speedProfile} from '../limits.js';
 import {walls} from '../physics.js';
@@ -54,7 +53,6 @@ export class Live {
     this.fx = new TrackFx();
     this.view = new TrackView(this.q('canvas'));
     this.view.fx = this.fx;
-    this.air = new Airflow(); this.view.underlay = this.air.draw;   // slipstream and dirty air ribbons
     this.view.enablePanZoom();
     this.view.onDetach = () => { this.focus = -1; this.view.mode = 'fit'; };
     this.view.onTap = (x, y, px) => {
@@ -166,7 +164,6 @@ export class Live {
         out: c.dnf[i] || this.race.finished[i] || this.race.stopped[i], label: labelled ? this.race.names[i] : ''};
     });
     this.view.insetLeft = this.el.clientWidth > 600 ? this.q('.tower').offsetWidth + 12 : 0;
-    this.air.update(this.race.c, this.cars);
     this.view.draw(this.cars, {focus: this.focus >= 0 ? this.focus : order[0], note: ''});
     if (t - this.boardAt > 250) { this.boardAt = t; this.board(order); this.note(tt); }
     requestAnimationFrame(this.tick);
@@ -187,7 +184,7 @@ export class Live {
       const val = r.finished[i] || Number.isFinite(r.bestLap[i]) ? fmtLap(r.bestLap[i])
         : this.session ? (out ? 'Out' : this.flying[i] ? 'on a lap' : 'out lap')
         : out ? `Out · ${fmtDist(Math.max(0, r.progress[i]))}` : fmtDist(Math.max(0, r.progress[i]));
-      return `<li data-i="${i}" class="${i === this.focus ? 'on' : ''}${out ? ' out' : ''}"><span class="pos">${k + 1}</span><i style="background:${team(this.teams[i]).color}"></i><span class="nm">${r.names[i]}${(s => s ? ` <small class="air ${s}">${s === 'tow' ? 'tow' : 'dirty air'}</small>` : '')(this.air.state(i))}</span><span class="v">${val}</span></li>`;
+      return `<li data-i="${i}" class="${i === this.focus ? 'on' : ''}${out ? ' out' : ''}"><span class="pos">${k + 1}</span><i style="background:${team(this.teams[i]).color}"></i><span class="nm">${r.names[i]}</span><span class="v">${val}</span></li>`;
     }).join('');
   }
 }

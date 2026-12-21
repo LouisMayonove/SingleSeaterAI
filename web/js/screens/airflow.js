@@ -1,10 +1,11 @@
 // Slipstream and dirty air, for watching only (reads the simulation's c.wake and c.slip, changes nothing).
+// Drawn only in the team card's driver view (21 December 2026: on the main track it was too much).
 // When a car is in another's wake, a thin see-through ribbon joins the car ahead to it, as strong as the
 // effect, fading in and out. Its colour says what the air is doing to the follower now: blue on a straight
 // (the slipstream cuts its drag), orange in a corner (the dirty air cuts its downforce). Drawn only when the
 // cars are big enough on screen to read it (zoomed in or following a car).
 //
-//   const air = new Airflow();  each frame: air.update(c, cars);  view.underlay = air.draw;  air.state(i)
+//   const air = new Airflow();  each frame: air.update(c, cars);  view.underlay = air.draw
 
 import {WAKE_DOWNFORCE, WAKE_DRAG} from '../physics.js';
 

@@ -75,7 +75,7 @@ step: what is in `web/` is exactly what the browser runs.
 | `replay.js` | A past race in a full-screen dialog (season bar, champion page) |
 | `teamcard.js` | The team card: what the car sees, its network firing live, the car's tyres, damage and air, personality, learning and race charts; one input group lit across all of them |
 | `driverview.js` | What the clicked car senses, nose up with the track turning around it, every sensor decoded from its own inputs (adapted from the lab's driver's view) |
-| `airflow.js` | Slipstream and dirty air for watching: ribbons between cars, tower markers, the team card's figures |
+| `airflow.js` | Slipstream and dirty air for watching: ribbons between cars in the team card's driver view, and its figures |
 
 ### `web/js/tabs/`: the lab's tabs (some reused by the app's screens)
 
