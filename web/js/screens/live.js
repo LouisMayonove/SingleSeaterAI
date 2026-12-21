@@ -13,6 +13,8 @@ import {team} from '../config.js';
 import {fmtLap} from '../rl/report.js';
 
 const STEP = 0.05;   // simulated seconds per control step
+const EVERY = 10;   // rounds of training between automatic restarts
+const pref = (k, v) => { try { if (v !== undefined) localStorage.setItem('live.' + k, JSON.stringify(v)); return JSON.parse(localStorage.getItem('live.' + k)); } catch { return null; } };
 const fmtDist = m => m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`;
 
 export class Live {
@@ -21,7 +23,12 @@ export class Live {
     Object.assign(this, {el, trainerOf, onPick, what, focus: -1, acc: 0, last: 0, doneAt: 0, boardAt: 0, alive: true});
     el.innerHTML = `<div class="live"><canvas class="live-canvas" aria-label="The track: every team's latest timed run"></canvas>
       <div class="tower"><div class="tower-head"><b class="tw-track"></b><span class="tw-sub"></span></div><ol class="tw-rows"></ol></div>
-      <p class="live-hint">Click a car to follow it</p></div>`;
+      <div class="live-ctrl">
+        <div class="seg" role="group" aria-label="Playback speed">${[1, 2, 5, 10].map(v => `<button data-speed="${v}">${v}×</button>`).join('')}</div>
+        <button class="btn btn-sm lv-hold" aria-pressed="false" title="Keep watching this run: no automatic jump to newer drivers">Hold this run</button>
+        <button class="btn btn-sm lv-latest" title="Start a run with the newest drivers now">Latest drivers</button>
+        <span class="lv-note"></span>
+      </div></div>`;
     this.q = s => el.querySelector(s);
     this.fx = new TrackFx();
     this.view = new TrackView(this.q('canvas'));
@@ -37,6 +44,15 @@ export class Live {
       const li = e.target.closest('li[data-i]'); if (!li) return;
       this.follow(+li.dataset.i === this.focus ? -1 : +li.dataset.i);
     });
+    this.speed = pref('speed') ?? 10; this.hold = !!pref('hold');
+    const sync = () => {
+      el.querySelectorAll('[data-speed]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.speed === this.speed));
+      this.q('.lv-hold').setAttribute('aria-pressed', this.hold);
+    };
+    el.querySelector('.seg').onclick = e => { const b = e.target.closest('[data-speed]'); if (b) { this.speed = +b.dataset.speed; pref('speed', this.speed); sync(); } };
+    this.q('.lv-hold').onclick = () => { this.hold = !this.hold; pref('hold', this.hold); sync(); };
+    this.q('.lv-latest').onclick = () => this.start();
+    sync();
     this.tick = this.tick.bind(this);
     requestAnimationFrame(this.tick);
   }
@@ -88,7 +104,7 @@ export class Live {
     if (!this.race || this.of !== tt) this.start();
     const r = this.race;
     if (!r.done) {
-      this.acc += dt;
+      this.acc += dt * this.speed;
       let n = 0;
       while (this.acc >= STEP && !r.done && n++ < 400) {
         const c = r.c;
@@ -96,7 +112,8 @@ export class Live {
         this.drive.step(); this.fx.step(r); this.acc -= STEP;
       }
     } else if (!this.doneAt) this.doneAt = t;
-    else if (t - this.doneAt > 3000) this.start();     // the next run: the latest round's drivers
+    // the next run, from the latest drivers: after EVERY rounds, or once this one has ended and a newer round exists
+    if (!this.hold && (tt.round - this.round >= EVERY || (this.doneAt && t - this.doneAt > 1500 && tt.round > this.round))) this.start();
 
     const c = this.race.c, a = this.race.done ? 1 : Math.min(1, this.acc / STEP), p = this.prev;
     this.fx.now = this.race.t - (1 - a) * STEP;
@@ -114,8 +131,16 @@ export class Live {
     });
     this.view.insetLeft = this.el.clientWidth > 600 ? this.q('.tower').offsetWidth + 12 : 0;
     this.view.draw(this.cars, {focus: this.focus >= 0 ? this.focus : order[0], note: this.key.startsWith('real:') ? '© OpenStreetMap contributors' : ''});
-    if (t - this.boardAt > 250) { this.boardAt = t; this.board(order); }
+    if (t - this.boardAt > 250) { this.boardAt = t; this.board(order); this.note(tt); }
     requestAnimationFrame(this.tick);
+  }
+
+  // which drivers are shown, and when the next ones come
+  note(tt) {
+    const behind = tt.round - this.round, r = this.race;
+    this.q('.lv-note').textContent = this.hold ? (behind ? `Held · training is ${behind} round${behind === 1 ? '' : 's'} further on` : 'Held')
+      : r.done ? 'Run over · next drivers after the round under way'
+      : `Newer drivers in ${Math.max(1, EVERY - behind)} round${EVERY - behind === 1 ? '' : 's'}${behind ? ` · ${behind} behind training` : ''}`;
   }
 
   board(order) {
