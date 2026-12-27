@@ -16,13 +16,27 @@ reported as failed.
 | 3 | Short screens: each level's driver on its own tracks, 2-3 seeds | 20 min | learns something useful; picks inputs, sizes, noise |
 | 4 | Short screens: upgrades, memory, racing with 2, 4 and 10 cars | 35 min | a clear direction for each |
 | 5 | Browser speed (Firefox here; phones need the user) | 10 min | update time measured |
-| 6 | Validation, learning: 6 levels x 8 seeds | 45 min | 7 of 8 seeds reach the level's target |
-| 7 | Validation, upgrade chains: 8 seeds, 2 orders | 50 min | recovers within 50 updates; beats a fresh driver |
-| 8 | Validation, value of each upgrade against none | 45 min | faster after training |
-| 9 | Validation, racing: 2, 4, 10 cars | 60 min | at least 80% of cars finish |
+| 6 | Validation, learning: 6 levels x 8 seeds | 20 min | 7 of 8 seeds reach the level's target |
+| 7 | Validation, upgrade chains: 8 seeds, 2 orders | 20 min | recovers within 50 updates; beats a fresh driver |
+| 8 | Validation, value of each upgrade against none, network size and depth included (below) | 30 min | faster after training |
+| 9 | Validation, racing: 2, 4, 10 cars | 40 min | at least 80% of cars finish |
 | 10 | Write-up, automatic checks, freeze list | 10 min | |
 
-Total: about 5 hours, most of it unattended training.
+Total: about 3.5 hours, most of it unattended training (estimates of stages 6-9 revised at 15:25, with up to 16
+runs at once as the user asked: about 20% more work done than with 8). Expected end: about 18:30.
+
+### Stage 8, network size and depth (asked for by the user)
+
+Same car, sensors, tracks and training for every size, 8 seeds each; critic 32-32.
+
+| Question | Networks |
+|---|---|
+| What are more neurons worth? | none, 8, 16, 16-16, 32-32, 64-64 |
+| Does depth help a driver trained from scratch? | 32-32, 32-32-32, 32-32-32-32, and 16-16-16-16 (depth instead of width) |
+| Is a bought layer safe for a trained driver? | a trained 32-32 grown to 3, then 4 layers, against the same driver left as it is |
+
+What the answers decide: layers past the second are sold only if they help; if they change nothing the shop stops at
+two layers; if they hurt they are left out.
 
 ## Results
 
