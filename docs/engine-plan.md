@@ -95,6 +95,26 @@ One driver through levels 1 to 5, a better car, more sensors and a larger networ
 * A rescue without a training cost makes drivers careless (33% clean finishes at level 5, 49-64% with one).
 * Memory (8 signals, 3 lags), level 5, fresh drivers: pace 0.59 with, 0.55 without: no clear gain.
 
+### Stage 4, short screens: racing (level 4 circuits, 4 seeds, races of 3 laps)
+
+Trained drivers go on training with half their practice in races of 4 cars. Share of cars finishing, 10-car races:
+
+| Practice | Crash damage | Before | 100 updates | 200 updates |
+|---|---|---|---|---|
+| contact cost 1 for both cars | 0 | 99% | 79% | |
+| contact cost 1 for both cars | 0.3 | 76% | 56% | |
+| contact cost 1 for both cars | 1 | 58% | 36% | |
+| contact cost 1, car at fault only | 0.3 | 76% | 70% | 80% |
+| contact cost 0.3 for both cars | 0.3 | 76% | 64% | 72% |
+| no contact cost | 0.3 | 76% | 54% | 62% |
+| at fault only, a quarter of practice in races | 0.3 | 76% | 40% | 45% |
+
+* Race practice first makes finishing worse. Only the at-fault cost ends above its start, by 4 points, with seeds from
+  63% to 90% and the best of four versions picked: a candidate, not a result. It does cut contact (189 to 39).
+* The first three rows raised exploration at the start (`explore` -1.4), the last four did not: the two groups cannot
+  be compared as costs alone.
+* With damage off, drivers without any race practice finish 99% of 10-car races, but with much contact.
+
 ### Stage 5, browser speed (`web/speed.html`, `experiments/speed-server.mjs`)
 
 * Firefox on this computer: 0.41 s an update for a small driver, 0.75 s for the full one, 0.95 s each with 8 at once.
