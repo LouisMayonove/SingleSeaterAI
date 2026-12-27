@@ -192,6 +192,30 @@ Rescue cost 10, and 30 on the tracks of level 2; the settings are in `web/js/gam
 * This is the fourth full or partial run of this stage; settings were changed between them, seeds were always new.
 * Part of these runs used the faster code below, which gives the same numbers.
 
+### Stage 9, final racing validation: levels 3 to 5 pass, level 6 fails (seeds 1301-1308)
+
+The drivers of stage 6, then 300 updates of race practice at damage 0.3. Cars finishing, grids of copies (the mark: 80%):
+
+| Level | 2 cars | 4 cars | 10 cars | 10 cars before practice |
+|---|---|---|---|---|
+| 3 | 100% | 92% | 94% | 83% |
+| 4 | 100% | 98% | 96% | 79% |
+| 5 | 99% | 94% | 85% | 62% |
+| 6 | **57%** | **54%** | **27%** | 10% |
+
+Grids of the 8 different drivers of a level, cars finishing with 4 / 10 cars (not part of the mark):
+
+| Level | Their tracks, damage 0.3 | Their tracks, damage 1 | Tracks never raced, 0.3 | Never raced, 1 |
+|---|---|---|---|---|
+| 3 | 94 / 82% | 86 / 78% | 77 / 49% | 70 / 33% |
+| 4 | 94 / 78% | 89 / 56% | 70 / 51% | 61 / 33% |
+| 5 | 92 / 77% | 81 / 49% | 83 / 59% | 66 / 36% |
+| 6 | 44 / 23% | 23 / 6% | 44 / 39% | 16 / 16% |
+
+* Level 6 drivers learnt without damage and touch walls: alone at damage 0.3 half do not finish cleanly (pace 0.50).
+  Being tested: 600 more updates of race practice.
+* A driver must practise on a track before racing on it. Full damage is for small grids or later in the game.
+
 ### Computing time: about half, same results
 
 Found by a subagent, checked again separately (a career with a copied network, race practice and the app's training give
