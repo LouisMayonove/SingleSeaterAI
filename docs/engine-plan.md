@@ -157,6 +157,19 @@ Trained drivers go on training with half their practice in races of 4 cars. Shar
   be compared as costs alone.
 * With damage off, drivers without any race practice finish 99% of 10-car races, but with much contact.
 
+**Confirmed on 8 new seeds (101-108), 400 updates, damage 0.3, against the same training without races.** Cars finishing:
+
+| | 2 cars | 4 cars | 10 cars | 10 cars, each seed | Contact, 10 cars | Pace alone |
+|---|---|---|---|---|---|---|
+| Before | 97% | 90% | 73% | 57-94% | 155 | 0.91 |
+| No races | 95% | 85% | 66% | 54-78% | 126 | 1.02 |
+| Races, at-fault cost | 99% | 98% | **92%** | 80-99% | 22 | 0.97 |
+
+* Training alone makes a driver faster and worse in traffic. Race practice costs about 5% of lone pace.
+* It takes 100 to 200 updates to pay off; the earlier screens stopped too soon to see it.
+* Without a rescue: 66% of cars in 10-car races.
+* Limits: level 4 only, grids of copies of one driver, on the tracks it trained on. Stage 9 covers the rest.
+
 ### Stage 5, browser speed (`web/speed.html`, `experiments/speed-server.mjs`)
 
 * Firefox on this computer: 0.41 s an update for a small driver, 0.75 s for the full one, 0.95 s each with 8 at once.
