@@ -9,6 +9,7 @@ import {raceConfig, COMPOUNDS, POINTS} from './config.js';
 import {Cars, integrate, walls, collide, wake, T_BLANKET} from './physics.js';
 import {GENES, IDX, N_GENES, DEFAULT_GENES, decode} from './setup.js';
 import {Rng} from './rng.js';
+import {Past, blame, CLEAR} from './blame.js';
 
 export const CLASSIFY = 0.9;   // share of the leader's distance needed to be classified
 export const GRACE = 45;   // s after a group's winner finishes before the rest are classified
@@ -77,7 +78,7 @@ export class Race {
     this.finished = new Uint8Array(nCars); this.stopped = new Uint8Array(nCars);
     this.stuck = new Uint8Array(nCars);    // time trial: stopped early for making no progress
     this.rescues = new Int32Array(nCars);  // times put back on the track (cfg.rescue)
-    this.contact = z(); this.atFault = z(); // car contact: sum of impact speeds (m/s), all and those the stewards' rule blames on the car
+    this.contact = z(); this.atFault = z(); // car contact: sum of impact speeds (m/s), all, and the car's share of the blame for it (blame.js)
     this.finishTime = z().fill(NaN); this.penalty = z(); this.nPenalties = new Int32Array(nCars);
     this.inPit = new Uint8Array(nCars); this.pitTimer = z(); this.nStops = new Int32Array(nCars);
     this.stint = new Int32Array(nCars); this.used = new Int32Array(nCars);
@@ -86,6 +87,7 @@ export class Race {
     this.groupFirstFinish = new Float64Array(this.G).fill(Infinity);
     this.dnfPrev = new Uint8Array(nCars);
     this.incidentT = new Map();
+    this.past = cfg.collisions && K > 1 ? new Past(nCars) : null;
     this.events = [];
     // the same happenings as records, for screens to word and link: {t, lap, type, car, other?, detail?, reason?};
     // types here: contact (detail: impact m/s), penalty (detail: seconds, reason 'collision'), retire (reason
@@ -127,7 +129,7 @@ export class Race {
       walls(c, tr, cfg.damageScale, this.rng);
       if (cfg.collisions && this.K > 1) {
         const ev = collide(c, this.K, cfg.damageScale, this.rng);
-        for (const e of ev) { this.contact[e.i] += e.sev; this.contact[e.j] += e.sev; if (e.fault >= 0) this.atFault[e.fault] += e.sev; }
+        for (const e of ev) { this.contact[e.i] += e.sev; this.contact[e.j] += e.sev; e.share = blame(tr, c, this.past, e); this.atFault[e.i] += e.sev * e.share; this.atFault[e.j] += e.sev * (1 - e.share); }
         if (ev.length && cfg.stewards) this.stewards(ev);
       }
       for (let i = 0; i < this.n; i++) {
@@ -138,6 +140,7 @@ export class Race {
       }
       this.t += cfg.dt;
     }
+    if (this.past) this.past.record(c);
     if (cfg.dirtyAir) wake(c, this.K);
     this.raceLogic();
     return this.done;
@@ -251,7 +254,8 @@ export class Race {
   }
 
   stewards(events) {
-    for (const {i, j, sev, fault, sigI, sigJ} of events) {
+    for (const {i, j, sev, share, sigI, sigJ} of events) {
+      const fault = share >= CLEAR ? i : 1 - share >= CLEAR ? j : -1;
       if (sev < 3) continue;
       const key = i * 100000 + j;
       if (this.t - (this.incidentT.get(key) ?? -1e9) < 3) continue;

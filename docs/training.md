@@ -16,8 +16,9 @@ alone on track (see below). These rules apply when racing is added.
 * **Pit stops:** each team's strategy settings plan one or two stops and the compound for every
   stint. A stop costs 20 s (+3 s to replace a damaged front wing). Cars also pit early for a
   puncture, a broken wing or worn-out tyres. Using only one compound in a dry race costs 30 s.
-* **Stewards:** when two cars touch at more than 3 m/s, the stewards judge from the contact which
-  car drove into the other. That car gets 5 s, or 10 s if the other car was seriously damaged. If
+* **Stewards:** when two cars touch at more than 3 m/s, the stewards judge which car
+  drove into the other: who moved sideways into it, who ran into the car ahead, who had just cut across or dived late
+  (`blame.js`). A car with at least 65% of the blame gets 5 s, or 10 s if the other car was seriously damaged. If
   neither is clearly to blame it is a racing incident.
 * **Retirements:** race-ending damage (see [physics.md](physics.md)), or no progress for 18 s in
   a race (6 s in a time trial).

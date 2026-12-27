@@ -153,6 +153,42 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   check('a car without progress is put back on the track', race.rescues[0] >= 3 && Math.abs(race.c.d[0]) < 1, `${race.rescues[0]} times in 20 s`);
 }
 
+// 6d. who is blamed for a contact: staged on a straight, the last second driven as given
+{
+  const {collide} = await load('physics.js'), {blame} = await load('blame.js'), track = T.getTrack('gen:1000');
+  // a stretch of 80 m as straight as the track has; a car: s and d now, v along and w across the track (left +), and optionally
+  // d0 (its offset a second ago) and turn (its heading against the track's)
+  let from = 0, best = Infinity;
+  for (let s = 100; s < track.length - 100; s += 10) { let k = 0; for (let x = 0; x < 80; x += 5) k += Math.abs(Math.sin(track.pointAt(s + x).heading - track.pointAt(s).heading)); if (k < best) { best = k; from = s; } }
+  const share = (A, B) => {
+    const race = new Race(track, 2, 2, raceConfig({}), {seed: 1}), c = race.c, cars = [A, B];
+    for (let q = 20; q >= 0; q--) {
+      cars.forEach((a, i) => { const s = from + 60 + a.s - a.v * q * 0.05, d = a.d0 === undefined ? a.d - a.w * q * 0.05 : a.d + (a.d0 - a.d) * q / 20, p = track.pointAt(s, d);
+        c.x[i] = p.x; c.y[i] = p.y; c.yaw[i] = p.heading + (a.turn ?? 0); c.s[i] = s; c.d[i] = d; c.seg[i] = p.i;
+        c.setWorldVel(i, a.v * track.tx[p.i] + a.w * track.nx[p.i], a.v * track.ty[p.i] + a.w * track.ny[p.i]); });
+      if (q) race.past.record(c);
+    }
+    const e = collide(c, 2, 0, new Rng(1))[0];
+    return e ? blame(track, c, race.past, e) : NaN;
+  };
+  const car = (s, d, v, w = 0, more = {}) => ({s, d, v, w, ...more}), rows = [], want = (name, x, ok) => rows.push([name, x, ok(x)]);
+  for (const a of [-0.8, -0.2, 0, 0.2, 0.8, 2]) {
+    want(`${a} m ahead and moving over`, share(car(0, 0, 60), car(a, 1.7, 60, -2)), x => x < 0.2);
+    want(`moved into by a car ${a} m ahead`, share(car(0, 0, 60, 2), car(a, 1.7, 60)), x => x > 0.8);
+  }
+  want('both moving over', share(car(0, 0, 60, 1), car(0.4, 1.7, 60, -1)), x => Math.abs(x - 0.5) < 0.1);
+  want('cut across', share(car(0, 0, 60), car(4.5, 0.9, 55, -5, {d0: 5})), x => x < 0.35);
+  want('hits a car that brakes', share(car(0, 0, 60), car(4.9, 0, 50)), x => x > 0.9);
+  want('pulls in behind and hits', share(car(0, 0, 60, 3, {d0: -4}), car(4.9, 0, 50)), x => x > 0.9);
+  want('hits a car across the track', share(car(0, 0, 40), car(3.2, 0, 0, 0, {turn: Math.PI / 2})), x => x > 0.9);
+  want('late dive, the other turns in', share(car(0, 0, 66), car(3, 1.6, 58, -2)), x => x > 0.45);
+  want('alongside for a while, the other turns in', share(car(0, 0, 60), car(3, 1.6, 60, -2)), x => x < 0.2);
+  const swapped = share(car(0.4, 1.7, 60, -2), car(0, 0, 60));
+  want('the same with the cars swapped', swapped, x => x > 0.8);
+  const bad = rows.filter(r => !r[2]);
+  check('contact: the blame goes to the car that moved over, cut across or ran into the other', !bad.length, bad.length ? bad.map(r => `${r[0]}: ${r[1].toFixed(2)}`).join('; ') : `${rows.length} staged contacts`);
+}
+
 // 7. F1 classification rule
 {
   const race = new Race(T.getTrack('gen:1000'), 4, 4, raceConfig({nLaps: 1}), {seed: 1});

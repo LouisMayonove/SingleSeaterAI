@@ -325,7 +325,7 @@ export function walls(c, track, damageScale, rng) {
 }
 
 // ---------------------------------------------------------------- car contact
-// Resolve contacts within groups of K consecutive cars. Returns contact events for the stewards.
+// Resolve contacts within groups of K consecutive cars. Returns contact events, with the velocities before them, for the stewards (blame.js).
 export function collide(c, K, damageScale, rng) {
   const events = [];
   if (K < 2) return events;
@@ -374,15 +374,7 @@ export function collide(c, K, damageScale, rng) {
         const lxj = rjx * hjx + rjy * hjy, lyj = -rjx * hjy + rjy * hjx;
         const sigI = applyDamage(c, i, sev, lxi, lyi, damageScale, rng);
         const sigJ = applyDamage(c, j, sev, lxj, lyj, damageScale, rng);
-        // stewards' view: who caused it?
-        const iFront = lxi > 1.6, jFront = lxj > 1.6;
-        const ui = wix * nx + wiy * ny, uj = -(wjx * nx + wjy * ny);
-        let fault = -1;
-        if (iFront && !jFront) fault = i;
-        else if (jFront && !iFront) fault = j;
-        else if (ui - uj > 1.5) fault = i;
-        else if (uj - ui > 1.5) fault = j;
-        events.push({i, j, sev, fault, sigI, sigJ});
+        events.push({i, j, sev, sigI, sigJ, nx, ny, vix: wix, viy: wiy, vjx: wjx, vjy: wjy});
       }
     }
   }
