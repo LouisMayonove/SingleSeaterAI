@@ -216,6 +216,26 @@ Grids of the 8 different drivers of a level, cars finishing with 4 / 10 cars (no
   Being tested: 600 more updates of race practice.
 * A driver must practise on a track before racing on it. Full damage is for small grids or later in the game.
 
+### Stage 7, final upgrade chains: every order fails at least one upgrade (seeds 1401-1408)
+
+Ten upgrades, 50 updates each. Mark: 7 of 8 seeds back after every upgrade, and an end pace above a fresh level-5 driver's
+after 50 updates.
+
+| Order | Upgrades that pass | Those that fail (seeds back) | End pace | End clean |
+|---|---|---|---|---|
+| brain first | 9 of 10 | 1 (3/8) | 0.93 | 91% |
+| mixed | 9 of 10 | 1 (3/8) | 0.91 | 97% |
+| car first | 6 of 10 | 1 (1/8), 3 (6/8), 4 (2/8), 5 (6/8) | 0.81 | 94% |
+
+* Upgrade 1 takes a drag-strip driver to its first corners: 50 updates are not enough. The level needs its 120 updates.
+* From upgrade 2 on, brain first and mixed pass every time. Car first stays the weak order.
+
+### Stage 8, parts on fast tracks (drag1000 and big oval, seeds 1201-1208)
+
+Two levels of one part more (2 to 4), drivers trained from scratch for 150 updates, speed against none: engine **+5.3%**
+(8/8), weight **+3.1%** (6/8), brakes +0.7% (3/8). Not the same test as on circuits (one level more, on a trained driver).
+So the engine sells on fast tracks, tyres and wings on circuits. Brakes and steering show no value in any test.
+
 ### Computing time: about half, same results
 
 Found by a subagent, checked again separately (a career with a copied network, race practice and the app's training give
