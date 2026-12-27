@@ -153,6 +153,28 @@ oval's corner the car arrives at 41 m/s, runs wide and is put back, each lap. St
 Kept: rescue cost 30, `weight` 1200, 1110, 1030, 950, 870, 798 kg, `brakes` 9, 11, 13, 16, 22, 52 kN, 120 updates for
 level 2. The latest driver is still often untidy (71% clean at the last tests): the best one must be kept.
 
+### Copying into a larger network works (seeds 701-708)
+
+Speed against no upgrade, 200 updates after it: 32-32 **+2.9%** (8/8), with extra exploration +3.2% (8/8, but slower at
+first), 64-64 **+3.3%** (8/8); a copy of the same size -0.6% (3/8), so it is the neurons that help. Kept, without extra exploration.
+
+### Final settings, first try: a rescue cost of 30 everywhere is too much (seeds 1001-1008)
+
+Seeds that pass, levels 1 to 6: **4/8**, 8/8, 8/8, 8/8, **6/8**, **5/8**. Against the two earlier runs with a cost of 10, drivers are
+slower at every level but the second: last pace 0.74 against 0.94-0.95 (level 1), 0.83 against 0.88-0.92 (level 5). The
+starter car changed as well between these runs, so the cost is the likely cause, not a proven one.
+
+Upgrade chains with it, 50 updates each (seeds 1101-1108), copying used for the network:
+
+| Order | Upgrades with 7 of 8 seeds back | End pace | End clean |
+|---|---|---|---|
+| brain first | 9 of 10 | 0.92 | 100% |
+| car first | 6 of 10 | 0.71 | 91% |
+| mixed | 9 of 10 | 0.85 | 100% |
+
+The first upgrade fails in all three: it moves a cautious drag-strip driver to bends and an oval. Next: cost 10, and 30
+only on the tracks of level 2, all validations again on new seeds.
+
 ### Stage 8, results of network size and depth: neurons pay, layers past the second do not (seeds 401-408)
 
 From scratch, car 3 with the old parts, level 5 circuits, 300 updates; mean of the last three tests. "s" = seconds per
