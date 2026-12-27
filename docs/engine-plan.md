@@ -54,6 +54,18 @@ Seeds never used before (101 on). Best driver = the checkpoint with the highest 
 * The best driver is picked on the same noise-free tests that judge it, so these marks are somewhat kind.
 * Levels 2 and 3 are the ones trained with `gamma` 0.98. To test, on new seeds: 0.99, and more updates.
 
+**Levels 2 and 3 again, new seeds (201-208): both pass with `gamma` 0.99, level 3 with 240 updates.** Seeds that pass:
+
+| | 80 updates | 120 | 160 | 240 |
+|---|---|---|---|---|
+| Level 2, gamma 0.98 | 6/8 | 7/8 | 7/8 | |
+| Level 2, gamma 0.99 | **8/8** | 8/8 | 8/8 | |
+| Level 3, gamma 0.98 | 0/8 | 1/8 | 5/8 | 7/8 |
+| Level 3, gamma 0.99 | 1/8 | 4/8 | 6/8 | **8/8** |
+
+Level 3 mostly needed more training; 0.99 is at least as good at every budget but one seed's difference proves little.
+Kept: 0.99 from level 2 on. Level 1 keeps 0.98.
+
 ### Stage 7, validation of upgrade chains: brain first passes, car first fails (seeds 101-108)
 
 Ten upgrades, 50 updates each. "Back" = at the pace held before, or 0.75, within 50 updates.
