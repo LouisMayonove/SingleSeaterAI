@@ -93,6 +93,49 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   check('observations finite', obs.every(Number.isFinite), `${B.OBS_SIZE} inputs per driver`);
 }
 
+// 6b. the game's engine: a spec per car, inputs per driver, upgrades, game tracks
+{
+  const {makeCar, CAR, GAME_RACE} = await load('config.js'), {carFor, evenCar, inputsFor, SENSORS, CAR_PARTS} = await load('parts.js'), {GAME_TRACKS} = await load('gametracks.js');
+  const {PPO: P} = await load('rl/ppo.js'), {driverState, driverFrom} = await load('rl/pack.js'), {DriveEnv} = await load('rl/env.js'), {DrivenRace, trainRound} = await load('rl/rollout.js'), {greedyAction} = await load('rl/ppo.js');
+  // a copy of CAR drives exactly like CAR; the weakest car is slower; body sizes cannot change
+  const strip = T.getTrack('game:drag400'), dash = car => { const r = new Race(strip, 1, 1, raceConfig({fuelKg: 0, pitstops: false, nLaps: 1}), {cars: [car], seed: 1}); while (!r.step([0, 1])); return r.finishTime[0]; };
+  let refused = false; try { makeCar({length: 9}); } catch { refused = true; }
+  const t = [dash(null), dash(makeCar({mass: CAR.mass})), dash(carFor(evenCar(0)))];
+  check('cars: own spec, a copy of the standard car is identical, sprints end at their line', refused && t[0] === t[1] && t[2] > t[0] + 3, `400 m in ${t[0].toFixed(1)} s, starter ${t[2].toFixed(1)} s`);
+  // slow corners: the yaw rate must not flip at every step, for any car (60 Hz)
+  let worst = 0; const big = T.getTrack('game:bigoval'), p = big.pointAt(300);
+  for (const lv of [evenCar(0), evenCar(5), {...evenCar(0), tyres: 5, weight: 5}]) for (const v of [3, 4, 5, 6, 8, 10]) {
+    const r = new Race(big, 1, 1, raceConfig({mode: 'time', fuelKg: 0, pitstops: false, slowSteps: GAME_RACE.slowSteps}), {cars: [carFor(lv)], seed: 1}), c = r.c, y = [];
+    c.vx[0] = v; for (let k = 0; k < 30; k++) { r.step([0.5, 0.15]); c.x[0] = p.x; c.y[0] = p.y; c.seg[0] = p.i; y.push(c.r[0]); if (k > 9) worst = Math.max(worst, Math.abs(y[k] - 2 * y[k - 1] + y[k - 2])); }
+  }
+  check('slow cars turn steadily with the game\'s settings', worst < 0.05, `worst flip ${worst.toFixed(3)} rad/s`);
+  // the tracks: smooth enough, walls beyond the edge, straight run past a strip's line
+  const bad = Object.keys(GAME_TRACKS).filter(id => { const tr = T.getTrack('game:' + id); return tr.length < 900 || tr.wallL.some((w, i) => w < tr.hw[i] + 0.9 || tr.wallR[i] < tr.hw[i] + 0.9) || (tr.sprint && (tr.sprint + 100 > tr.length || tr.curv.some((k, i) => tr.cum[i] > tr.sprint && tr.cum[i] < tr.sprint + 60 && Math.abs(k) > 1e-3))); });
+  check('game tracks are sound', !bad.length, bad.join() || `${Object.keys(GAME_TRACKS).length} tracks`);
+  // catalogue: the first inputs are the app's, whatever the row width; memory is the past
+  const race = new Race(T.getTrack('game:club'), 2, 2, raceConfig({fuelKg: 0, pitstops: false}), {seed: 3, cars: [carFor(evenCar(1)), null]}), seen = []; let same = true;
+  for (let k = 0; k < 12; k++) {
+    const w = B.observe(race, new Float32Array(2 * B.ALL_SIZE)), nrw = B.observe(race); seen.push(w);
+    for (let i = 0; i < 2; i++) for (let q = 0; q < B.OBS_SIZE; q++) if (w[i * B.ALL_SIZE + q] !== nrw[i * B.OBS_SIZE + q]) same = false;
+    for (const g of B.MEMORY_LAGS) if (k >= g) for (const l of B.MEMORY_INPUTS) if (w[B.ALL_LABELS.indexOf(`${l}_ago${g}`)] !== seen[k - g][B.ALL_LABELS.indexOf(l)]) same = false;
+    race.step([0.3, 1, -0.2, 0.5]); race.step([0.3, 1, -0.2, 0.5]);
+  }
+  check('inputs: the catalogue starts with the app\'s, memory is the past', same && new Set(B.ALL_LABELS).size === B.ALL_SIZE, `${B.ALL_SIZE} inputs in the catalogue`);
+  // an upgrade keeps the driving; the upgraded driver trains, saves and drives in a race with others
+  const rng = new Rng(4), car = carFor(evenCar(1)), mk = inputs => Array.from({length: 4}, () => new DriveEnv([T.getTrack('game:club')], rng, {allInputs: true, race: GAME_RACE, repeat: 2}, null, car));
+  const d = new P(0, 2, {hidden: [], vfHidden: [8], inputs: inputsFor(['basic']), minibatch: 64}, 5), envs = mk();
+  trainRound(d, envs, 64); d.pi.p.forEach((_, i) => d.pi.p[i] += 0.1 * rng.normal());
+  const rows = Array.from({length: 200}, () => Float32Array.from({length: B.ALL_SIZE}, () => rng.normal(0, 0.7))), out = q => rows.map(r => { const a = [0, 0]; greedyAction(q, r, 0, a, 0); return a; });
+  const steps = [{hidden: [4]}, {inputs: inputsFor(['basic', 'road'])}, {hidden: [8]}, {hidden: [8, 8]}, {hidden: [16, 12], inputs: inputsFor(Object.keys(SENSORS))}], err = [];
+  for (const u of steps) { const a = out(d); d.upgrade(u); const b = out(d); let e = 0; a.forEach((x, i) => x.forEach((v, j) => e = Math.max(e, Math.abs(v - b[i][j])))); err.push(e); }
+  const st = trainRound(d, envs, 64), back = P.fromState(structuredClone(d.state())), carried = driverFrom(structuredClone(driverState(d)));
+  const exact = [back, carried].every(q => out(q).every((x, i) => x.every((v, j) => Math.abs(v - out(d)[i][j]) < 1e-5)));
+  const old = new P(B.OBS_SIZE, 2, {hidden: [8]}, 1), mixed = new DrivenRace(new Race(T.getTrack('game:club'), 2, 2, raceConfig({mode: 'time', timeLimit: 5, fuelKg: 0, pitstops: false}), {seed: 1, cars: [car, null]}), [d, old], 2).run();
+  let shrink = false; try { d.upgrade({hidden: [8, 8]}); } catch { shrink = true; }
+  check('driver upgrades keep the driving (new neurons, layers, inputs), then train, save and race', err[1] < 1e-9 && err[2] < 1e-9 && Math.max(...err) < 0.06 && Number.isFinite(st.kl) && exact && mixed.race.done && shrink && d.obsSize === inputsFor(Object.keys(SENSORS)).length,
+    `largest change per upgrade ${err.map(e => e.toExponential(0)).join(', ')}`);
+}
+
 // 7. F1 classification rule
 {
   const race = new Race(T.getTrack('gen:1000'), 4, 4, raceConfig({nLaps: 1}), {seed: 1});

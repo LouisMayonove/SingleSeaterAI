@@ -26,4 +26,29 @@ Total: about 5 hours, most of it unattended training.
 
 ## Results
 
-(filled in as stages finish)
+### Stage 1, build: done
+
+* A spec per car (`makeCar`, parts ladder in `web/js/parts.js`), a list of inputs per driver from one catalogue
+  (137 inputs, the app's 105 first; memory of 8 signals at 3 lags), upgrades that keep the driving (`PPO.upgrade`), 13 game
+  tracks (`web/js/gametracks.js`), sprints with their own finish line.
+* The app's training is unchanged: same networks and results after 4 updates as before the work.
+
+### Stage 2, physics range: failed, fixed, passed
+
+* `node experiments/physics-range.mjs`, 18 cars from the weakest to the strongest, lopsided ones included.
+* **Found:** between about 4 and 7 m/s the yaw rate flipped at every 60 Hz step, for the F1 car too. Cured by cutting
+  the steps of cars below 10 m/s in four (`slowSteps`, on for the game, off for the app, whose saved races must replay).
+* After that, launch, braking and laps agree with 240 Hz within 1% for even cars. A sudden steer at speed still peaks
+  up to 14% higher. The hand-written test driver spins cars with much power and little grip, at 240 Hz too: these cars
+  are hard to drive, not badly simulated. One lopsided car (starter brakes on the F1 car) laps the hairpins 2% apart.
+* Pass rule changed on the way: turning is compared with 240 Hz (first version: absolute), and the test driver's laps
+  must match for even cars only.
+
+### Stage 3, short screens (2-3 seeds, 40-250 updates: directions, not proof)
+
+* Every level is learnable from scratch; a 7-input driver without hidden layers finishes drag strips after 10-20 updates.
+* Eased controls: slower on drag strips (pace 0.60 against 0.73) and level 4 (0.48 against 0.63): off.
+* Racing an average of the driver's recent weights: no gain, removed.
+* Less exploration noise at the start (0.3 instead of 0.6): better on drag strips, worse on tracks with corners.
+* A longer horizon (`gamma` 0.99): better on circuits (level 4 finishes 97% against 73%), slower on the first levels.
+* From level 4 up a driver often fails a track it finished at the test before: checkpoints of the best driver are needed.

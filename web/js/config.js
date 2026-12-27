@@ -85,8 +85,8 @@ export function raceConfig(overrides = {}) {
 export const drivingRace = ({solo = false, ...overrides} = {}) => raceConfig({fuelKg: 0, pitstops: false,
   ...(solo ? {collisions: false, dirtyAir: false} : {}), ...overrides});
 
-// The game's races and practice, on top of drivingRace: steadier slow cars, and controls eased over a decision.
-export const GAME_RACE = Object.freeze({slowSteps: 4, ease: 2});
+// The game's races and practice, on top of drivingRace: steadier slow cars.
+export const GAME_RACE = Object.freeze({slowSteps: 4});
 
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 
