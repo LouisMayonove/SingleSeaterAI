@@ -7,6 +7,30 @@ Rules: short screens first, long validation only for what survives; at most 8 tr
 machine, including other sessions'; every result here says how many seeds it rests on; a failed pass mark is
 reported as failed.
 
+
+## Outcome (2026-12-27, 19:00)
+
+| Part | Verdict |
+|---|---|
+| Learning from scratch, levels 1 to 6 | **passes** (7 or 8 of 8 new seeds each) |
+| Keeping a driver through upgrades | **works from the second upgrade on**, brain first or together with the car; the first corners need 120 updates, not 50 |
+| Bigger networks | neurons pay up to 64-64, by copying into a new network; layers past the second do not |
+| Sensors, memory, tyres, wings | worth buying on circuits; engine and weight on fast tracks; **brakes and steering nowhere** |
+| Racing, levels 3 to 5 | **passes** at damage 0.3 on tracks the drivers practised on |
+| Racing, level 6 | **fails**: 34% of 10 cars finish at damage 0.3 |
+| Speed, Firefox, this computer idle | 0.23 s an update for a small driver, 0.35 s for 32-32, 0.37 s each with 8 at once (0.41, 0.75, 0.95 before) |
+
+**Can be frozen:** car physics with `GAME_RACE`, the parts' values except brakes and steering, the inputs' catalogue (append
+only), `gametraining.js`, levels 1 to 5.
+
+**Before the freeze:** level 6 racing; brakes and steering (change or drop); the own tanh, only if replays must be
+simulated again on other browsers; speed on phones and in Chrome (`web/speed.html`, `experiments/speed-server.mjs`).
+
+**To build in the game:** save the best driver, not the latest; a version number in saved drivers; practice on a track before
+its race; light damage and small grids first.
+
+Settings were tuned between validation rounds, on new seeds each time: expect results a little below these.
+
 ## Stages and estimated times (this computer)
 
 | # | Stage | Estimate | Pass mark |
@@ -215,6 +239,11 @@ Grids of the 8 different drivers of a level, cars finishing with 4 / 10 cars (no
 * Level 6 drivers learnt without damage and touch walls: alone at damage 0.3 half do not finish cleanly (pace 0.50).
   Being tested: 600 more updates of race practice.
 * A driver must practise on a track before racing on it. Full damage is for small grids or later in the game.
+
+**Level 6, 600 more updates of race practice: no better.** 2 / 4 / 10 cars finishing: 56 / 57 / 30% before, 62 / 72 / 41% after 300,
+56 / 59 / 34% after 600. With damage off, mixed grids: 81% (4 cars) and 60% (10 cars) on known circuits, 92 and 89% on two small
+game tracks. Levels 3 to 5 with damage off, known tracks: 95-100% (4 cars), 89-100% (10 cars). Level 6 racing is open: to try,
+damage raised little by little from the start of training, as the app's pre-season does, and fewer circuits at once.
 
 ### Stage 7, final upgrade chains: every order fails at least one upgrade (seeds 1401-1408)
 
