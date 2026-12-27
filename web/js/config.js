@@ -34,6 +34,16 @@ export const CAR = Object.freeze({
   camberHeat: 0.15,       // and tyres heat x(1 + camberHeat c)
 });
 
+// A car's own spec: the values of CAR it changes (power, mass, maxDriveForce, maxBrakeForce, maxSteer, mu, clfBase,
+// clrBase, cdaBase, ...). The body (length, width, axle positions) is the same for every car: walls, contact and
+// drawing use it as a constant. Without a spec a car is CAR.
+const BODY = ['a', 'b', 'wheelbase', 'length', 'width'];
+export function makeCar(spec = null) {
+  if (!spec) return CAR;
+  for (const k in spec) if (!(k in CAR) || BODY.includes(k) || !Number.isFinite(spec[k])) throw new Error(`bad car spec: ${k} = ${spec[k]}`);
+  return Object.freeze({...CAR, ...spec});
+}
+
 export const COMPOUNDS = [
   // 21 December 2026: wider apart, so each has a real gain over a 5-lap race without stops: softs are about worn
   // out at the end (fastest early), hards stay near their best grip (slower but steady), mediums in between

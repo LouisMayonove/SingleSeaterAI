@@ -37,8 +37,10 @@ const U8 = ['active', 'dnf', 'offtrack', 'compound',
   'reverse'];                               // 1 in reverse gear                          // run-off surface beside the car on each side
 
 export class Cars {
-  constructor(n) {
+  // specs: per car, its spec (makeCar in config.js) or null; no list: every car is CAR
+  constructor(n, specs = null) {
     this.n = n;
+    this.spec = Array.from({length: n}, (_, i) => specs?.[i] ?? CAR);
     for (const k of F64) this[k] = new Float64Array(n);
     for (const k of U8) this[k] = new Uint8Array(n);
     this.seg = new Int32Array(n);
@@ -52,8 +54,8 @@ export class Cars {
     this.frontWing[i] = genes[IDX.front_wing];
     this.rearWing[i] = genes[IDX.rear_wing];
     this.brakeBias[i] = decode(SETUP[IDX.brake_bias], genes[IDX.brake_bias]);
-    this.rearGrip[i] = 1 + CAR.rearGripRange * genes[IDX.mech_balance];
-    this.frontGrip[i] = 1 - CAR.rearGripRange * (genes[IDX.mech_balance] - 0.5);   // same as before at 0.5
+    this.rearGrip[i] = 1 + this.spec[i].rearGripRange * genes[IDX.mech_balance];
+    this.frontGrip[i] = 1 - this.spec[i].rearGripRange * (genes[IDX.mech_balance] - 0.5);   // same as before at 0.5
     this.camber[i] = genes[IDX.camber];
   }
   speed(i) { return Math.hypot(this.vx[i], this.vy[i]); }
@@ -62,7 +64,7 @@ export class Cars {
 }
 
 export function aero(c, i) {
-  const clf = CAR.clfBase + CAR.clfRange * c.frontWing[i];
+  const CAR = c.spec[i], clf = CAR.clfBase + CAR.clfRange * c.frontWing[i];
   const clr = CAR.clrBase + CAR.clrRange * c.rearWing[i];
   const cda = CAR.cdaBase + CAR.cdaFront * c.frontWing[i] + CAR.cdaRear * c.rearWing[i];
   return [clf, clr, cda];
@@ -108,24 +110,24 @@ export function gripFactor(c, i, axle) {
   const wearF = wearGrip(wear);
   const tempF = tempGrip(temp, cmp);
   const punct = 1 - 0.6 * (axle ? c.punctR[i] : c.punctF[i]);
-  return cmp.grip * wearF * tempF * punct * (1 - 0.3 * c.dmgSusp[i]) * (1 + CAR.camberGrip * c.camber[i] * (2 - c.camber[i]));
+  return cmp.grip * wearF * tempF * punct * (1 - 0.3 * c.dmgSusp[i]) * (1 + c.spec[i].camberGrip * c.camber[i] * (2 - c.camber[i]));
 }
 
 // ---------------------------------------------------------------- dynamics
 export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
-  const sp = CAR, L = sp.wheelbase, wheelArr = c.wheelArr ??= [c.surfFL, c.surfFR, c.surfRL, c.surfRR];
+  const L = CAR.wheelbase, wheelArr = c.wheelArr ??= [c.surfFL, c.surfFR, c.surfRL, c.surfRR];
   for (let i = 0; i < c.n; i++) {
     c.ghost[i] = Math.max(c.ghost[i] - dt, 0);
     if (!c.active[i]) continue;
-    const m = sp.mass + c.fuel[i];
+    const sp = c.spec[i], m = sp.mass + c.fuel[i];
     const vx = c.vx[i], vy = c.vy[i], r = c.r[i];
     const v = Math.hypot(vx, vy), q = 0.5 * RHO * v * v;
 
     // aero
     // aero(c, i), without building an array every physics step
     const fwg = c.frontWing[i], rwg = c.rearWing[i];
-    const clf = CAR.clfBase + CAR.clfRange * fwg, clr = CAR.clrBase + CAR.clrRange * rwg;
-    const cda0 = CAR.cdaBase + CAR.cdaFront * fwg + CAR.cdaRear * rwg;
+    const clf = sp.clfBase + sp.clfRange * fwg, clr = sp.clrBase + sp.clrRange * rwg;
+    const cda0 = sp.cdaBase + sp.cdaFront * fwg + sp.cdaRear * rwg;
     const loss = (1 - WAKE_DOWNFORCE * c.wake[i]) * (1 - 0.45 * c.dmgFloor[i]);
     const cda = cda0 * (1 - WAKE_DRAG * c.slip[i]) * (1 + 0.10 * c.dmgWing[i]);
     const downF = q * clf * loss * (1 - 0.6 * c.dmgWing[i]), downR = q * clr * loss;
@@ -221,7 +223,7 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     const wm = tyreWear * WEAR_K * COMPOUNDS[c.compound[i]].wearRate * (1 + 0.5 * c.camber[i]) * dt;
     c.wearF[i] = Math.min(c.wearF[i] + wm * pF, 1);
     c.wearR[i] = Math.min(c.wearR[i] + wm * pR, 1);
-    const hm = HEAT_K * (1 + WAKE_HEAT * c.wake[i]) * (1 + CAR.camberHeat * c.camber[i]), cool = COOL_K * (1 + v / 40);
+    const hm = HEAT_K * (1 + WAKE_HEAT * c.wake[i]) * (1 + sp.camberHeat * c.camber[i]), cool = COOL_K * (1 + v / 40);
     c.tempF[i] += (hm * pF - cool * (c.tempF[i] - T_AMBIENT)) * dt;
     c.tempR[i] += (hm * pR - cool * (c.tempR[i] - T_AMBIENT)) * dt;
     if (fuelBurn > 0) c.fuel[i] = Math.max(c.fuel[i] - fuelBurn * throttle * dt, 0);
@@ -289,14 +291,14 @@ export function walls(c, track, damageScale, rng) {
     let [wx, wy] = c.worldVel(i);
     const om = c.r[i];
     const vpx = wx - om * ry, vpy = wy + om * rx, vn = vpx * nx + vpy * ny;
-    const m = CAR.mass + c.fuel[i];
+    const m = c.spec[i].mass + c.fuel[i], iz = c.spec[i].iz;
     const rn = cross(rx, ry, nx, ny);
-    const jn = vn > 0 ? (1 + E_WALL) * vn / (1 / m + rn * rn / CAR.iz) : 0;
+    const jn = vn > 0 ? (1 + E_WALL) * vn / (1 / m + rn * rn / iz) : 0;
     const tx = -ny, ty = nx, vt = vpx * tx + vpy * ty, rt = cross(rx, ry, tx, ty);
-    const jt = Math.max(-MU_CONTACT * jn, Math.min(MU_CONTACT * jn, vt / (1 / m + rt * rt / CAR.iz)));
+    const jt = Math.max(-MU_CONTACT * jn, Math.min(MU_CONTACT * jn, vt / (1 / m + rt * rt / iz)));
     const Px = -(jn * nx + jt * tx), Py = -(jn * ny + jt * ty);
     wx += Px / m; wy += Py / m;
-    c.r[i] = Math.max(-6, Math.min(6, om + cross(rx, ry, Px, Py) / CAR.iz));
+    c.r[i] = Math.max(-6, Math.min(6, om + cross(rx, ry, Px, Py) / iz));
     c.setWorldVel(i, wx, wy);
     if (vn > 2.5) { c.wallImpact[i] += vn - 2.5; applyDamage(c, i, vn, lx, ly, damageScale, rng, false); }
   }
@@ -334,17 +336,17 @@ export function collide(c, K, damageScale, rng) {
         const oi = c.r[i], oj = c.r[j];
         const rvx = (wjx - oj * rjy) - (wix - oi * riy), rvy = (wjy + oj * rjx) - (wiy + oi * rix);
         const vn = rvx * nx + rvy * ny;
-        const mi = CAR.mass + c.fuel[i], mj = CAR.mass + c.fuel[j], I = CAR.iz;
+        const mi = c.spec[i].mass + c.fuel[i], mj = c.spec[j].mass + c.fuel[j], Ii = c.spec[i].iz, Ij = c.spec[j].iz;
         const rin = cross(rix, riy, nx, ny), rjn = cross(rjx, rjy, nx, ny);
-        const jn = vn < 0 ? -(1 + E_CAR) * vn / (1 / mi + 1 / mj + rin * rin / I + rjn * rjn / I) : 0;
+        const jn = vn < 0 ? -(1 + E_CAR) * vn / (1 / mi + 1 / mj + rin * rin / Ii + rjn * rjn / Ij) : 0;
         const tx = -ny, ty = nx, vt = rvx * tx + rvy * ty;
         const rit = cross(rix, riy, tx, ty), rjt = cross(rjx, rjy, tx, ty);
-        const jt = Math.max(-MU_CONTACT * jn, Math.min(MU_CONTACT * jn, -vt / (1 / mi + 1 / mj + rit * rit / I + rjt * rjt / I)));
+        const jt = Math.max(-MU_CONTACT * jn, Math.min(MU_CONTACT * jn, -vt / (1 / mi + 1 / mj + rit * rit / Ii + rjt * rjt / Ij)));
         const Px = jn * nx + jt * tx, Py = jn * ny + jt * ty;
         c.setWorldVel(i, wix - Px / mi, wiy - Py / mi);
         c.setWorldVel(j, wjx + Px / mj, wjy + Py / mj);
-        c.r[i] = Math.max(-6, Math.min(6, oi - cross(rix, riy, Px, Py) / I));
-        c.r[j] = Math.max(-6, Math.min(6, oj + cross(rjx, rjy, Px, Py) / I));
+        c.r[i] = Math.max(-6, Math.min(6, oi - cross(rix, riy, Px, Py) / Ii));
+        c.r[j] = Math.max(-6, Math.min(6, oj + cross(rjx, rjy, Px, Py) / Ij));
         c.x[i] -= nx * pen / 2; c.y[i] -= ny * pen / 2; c.x[j] += nx * pen / 2; c.y[j] += ny * pen / 2;
 
         const sev = Math.max(-vn, 0);
