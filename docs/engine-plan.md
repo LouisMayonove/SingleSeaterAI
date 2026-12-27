@@ -8,23 +8,22 @@ machine, including other sessions'; every result here says how many seeds it res
 reported as failed.
 
 
-## Outcome (2026-12-27, 19:00)
+## Outcome (2026-12-27, 20:30)
 
 | Part | Verdict |
 |---|---|
-| Learning from scratch, levels 1 to 6 | **passes** (7 or 8 of 8 new seeds each) |
-| Keeping a driver through upgrades | **works from the second upgrade on**, brain first or together with the car; the first corners need 120 updates, not 50 |
+| Learning from scratch, levels 1 to 6 | **passes** (7 or 8 of 8 new seeds each); level 3 needs 400 to 480 updates with the weak starter car |
+| Keeping a driver through upgrades | **works** when the brain keeps up with the car (9 of 10 upgrades within 50 updates); the first hairpins need longer |
 | Bigger networks | neurons pay up to 64-64, by copying into a new network; layers past the second do not |
-| Sensors, memory, tyres, wings | worth buying on circuits; engine and weight on fast tracks; **brakes and steering nowhere** |
-| Racing, levels 3 to 5 | **passes** at damage 0.3 on tracks the drivers practised on |
-| Racing, level 6 | **fails**: 34% of 10 cars finish at damage 0.3 |
+| Parts | tyres, wings, sensors, memory on circuits; engine, weight on fast tracks; brakes from a weak start; steering opens tight tracks |
+| Racing, damage 0.3, known tracks | levels 3 and 4 **pass** with up to 10 cars; level 5 with 4 cars, 10 cars at 76-78% (mark 80%) |
+| Racing, level 6 | drives alone with full damage (95%); in traffic **fails** at damage 0.3: 74 / 72 / 40% with 2 / 4 / 10 cars |
 | Speed, Firefox, this computer idle | 0.23 s an update for a small driver, 0.35 s for 32-32, 0.37 s each with 8 at once (0.41, 0.75, 0.95 before) |
 
-**Can be frozen:** car physics with `GAME_RACE`, the parts' values except brakes and steering, the inputs' catalogue (append
-only), `gametraining.js`, levels 1 to 5.
+**Can be frozen:** car physics with `GAME_RACE`, the parts' values, the inputs' catalogue (append only), `gametraining.js`, levels 1 to 5.
 
-**Before the freeze:** level 6 racing; brakes and steering (change or drop); the own tanh, only if replays must be
-simulated again on other browsers; speed on phones and in Chrome (`web/speed.html`, `experiments/speed-server.mjs`).
+**Before the freeze:** the rule for level 6 races (below, "race rules measured"); the own tanh, only if replays must be simulated
+again on other browsers; speed on phones and in Chrome (`web/speed.html`, `experiments/speed-server.mjs`).
 
 **To build in the game:** save the best driver, not the latest; a version number in saved drivers; practice on a track before
 its race; light damage and small grids first.
@@ -291,6 +290,25 @@ Confirmed on new seeds (2101-2108, 400 updates without damage, then 400 with dam
 retirements had contact, 11 of them in the first 15 s: the cars lean on each other and end in the wall. 300 updates of race practice
 make it worse (2 cars 70% to 57% at damage 0.3, 43% at damage 1; 4 seeds). Being tested: 900 updates, damage 1 for the cars
 practising alone, the best driver kept (chosen on 4-car races, judged on others), 32-32 against 64-64.
+
+**900 updates of race practice: still below the mark** (seeds 2101-2108, best driver kept, judged on other races). Cars finishing at
+damage 0.3: 32-32 74 / 72 / 40% with 2 / 4 / 10 cars, 64-64 84 / 75 / 37%. No more training variations were tried.
+
+**Level 6, race rules measured** (the eight 32-32 drivers in mixed grids, no new training; one run of 40, 80 and 200 cars a cell):
+
+| Rule | 2 cars | 4 cars | 10 cars |
+|---|---|---|---|
+| damage 0.3 (as tested) | 82% | 69% | 34% |
+| grid 20 m apart instead of 8 | 82% | 74% | 34% |
+| damage 0.3, a third of it from contact between cars | 85% | 81% | 50% |
+| damage 0.3, none from contact | 85% | **85%** | 66% |
+| the same and grid 20 m apart | 82% | 86% | 67% |
+| damage 0.1 | 93% | **84%** | 60% |
+| no damage | 100% | 96% | 76% |
+| damage 1 at walls, none from contact | 65% | 70% | 45% |
+
+The 64-64 drivers do a little worse in every row but two. No rule brings 10 cars to 80%: even without damage a quarter do not reach the end in time.
+A separate contact damage is not in the engine: it was tried in a copy.
 
 ### Stage 7, final upgrade chains: every order fails at least one upgrade (seeds 1401-1408)
 
