@@ -80,6 +80,29 @@ Ten upgrades, 50 updates each. "Back" = at the pace held before, or 0.75, within
 * These runs have no control without upgrades: part of the rise is the extra training. Stage 8 separates them.
 * For the game: harder tracks need brain upgrades; a fast car on a small brain should be warned about or gated.
 
+### Stage 8, value of each upgrade, first run: only tyres and wings pass (seeds 301-308)
+
+A trained level-4 driver (car 2, 16 neurons) gets one upgrade, then 100 updates; the control gets the same updates and
+no upgrade. Real speed (mean of the last three tests), control 0.717:
+
+| Upgrade | Speed | Faster seeds | | Upgrade | Speed | Faster seeds |
+|---|---|---|---|---|---|---|
+| tyres | **0.758** | 8/8 | | more exploration only | 0.708 | 2/8 |
+| wings | **0.724** | 7/8 | | brakes | 0.706 | 1/8 |
+| memory | 0.725 | 5/8 | | weight | 0.700 | 0/8 |
+| far sensors | 0.717 | 5/8 | | 24 neurons | 0.705 | 2/8 |
+| engine | 0.708 | 2/8 | | second layer | 0.711 | 3/8 |
+| steering | 0.708 | 1/8 | | | | |
+
+* Part of it is the parts list: the brakes were stronger than the tyres' grip at every level (worth 0.0% in theory),
+  steering lock only counts in corners tighter than its circle, weight was worth 0.5% a level here.
+* Part of it is the training: raising exploration at an upgrade costs about 1% on its own after 100 updates. For a car
+  part it may not be needed: to test.
+* Adding layers to a trained 32-32 driver (level 5, 60 updates each): 3 layers 0.742 against 0.754 unchanged, 4 layers
+  0.741 against 0.762, faster in 2 of 8 seeds. Not harmful to finishing, but no gain either.
+* Next: `brakes` 6, 8, 10.5, 14, 20, 52 kN and `weight` 1400, 1250, 1120, 1000, 890, 798 kg, brake strength counted in
+  the ideal time (full car unchanged on 8 tracks). Stages 6 and 7 used the old parts and are to be run again.
+
 ### Stage 8, network size and depth (asked for by the user)
 
 Same car, sensors, tracks and training for every size, 8 seeds each; critic 32-32.

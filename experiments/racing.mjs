@@ -6,7 +6,7 @@
 // pack: PackEnv's options (rl/pack.js) plus envShare, the share of practice cars in races; rivals are the learner's own
 // latest network and some older ones (`old` of the rivals), in cars a few per cent stronger or weaker (`spread`).
 // Tests, every `every` updates: races of 2, 4 and 10 cars (`fields`), `laps` laps, on every track, `races` grids each;
-// per field: share of cars that finish, retired, stuck, contact (m/s) per car and km, winner's time over a lone run's.
+// (or on `testTracks`); per field: share of cars that finish, retired, stuck, contact (m/s) per car and km, winner's time over a lone run's.
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -45,9 +45,9 @@ export function fieldTest(drivers, car, keys, {fields = [2, 4, 10], laps = 3, ra
 export const fmt = t => Object.entries(t).map(([n, r]) => `${n} cars: ${Math.round(100 * r.fin)}% clean ${Math.round(100 * r.clean)} (ret ${Math.round(100 * r.ret)} stuck ${Math.round(100 * r.stuck)}) contact ${r.contact} lead x${r.lead}`).join(' | ');
 
 export function racing(a) {
-  const app = teamsConfig(), ppo = load(a.init), rng = new Rng(a.seed + 50), car = carOf(a.car), keys = keysOf(a.tracks), tracks = keys.map(getTrack), race = a.race ?? GAME_RACE;
+  const app = teamsConfig(), ppo = load(a.init), rng = new Rng(a.seed + 50), car = carOf(a.car), keys = keysOf(a.tracks), tests = a.testTracks ? keysOf(a.testTracks) : keys, tracks = keys.map(getTrack), race = a.race ?? GAME_RACE;
   const pack = {envShare: 0.5, cars: 4, gridShare: 0.5, spread: 80, contactCost: 1, contactFaultOnly: false, stopCost: 10, old: 1, by: 0.05, ...a.pack}, test = {race, damage: a.testDamage ?? a.damage ?? 1, ...a.test};
-  const log = [], say = (it, extra = '') => { const t = fieldTest([ppo], car, keys, test), solo = testAll(ppo, keys, car, {damage: test.damage, race}); log.push({it, ...t, solo}); console.log(`${a.name} s${a.seed} @${it} solo ${solo.fin}/${solo.clean}/${solo.pace} | ${fmt(t)}${extra}`); };
+  const log = [], say = (it, extra = '') => { const t = fieldTest([ppo], car, tests, test), solo = testAll(ppo, tests, car, {damage: test.damage, race}); log.push({it, ...t, solo}); console.log(`${a.name} s${a.seed} @${it} solo ${solo.fin}/${solo.clean}/${solo.pace} | ${fmt(t)}${extra}`); };
   const every = a.every ?? a.n; say(0);
   ppo.upgrade({inputs: inputsFor(['basic', 'radar']), ...a.up});
   Object.assign(ppo.cfg, a.ppo);
