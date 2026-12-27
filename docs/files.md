@@ -56,6 +56,7 @@ step: what is in `web/` is exactly what the browser runs.
 
 | File | Purpose |
 |---|---|
+| `kernel.js` | The matrix sums of the networks in WebAssembly, assembled at run time: same results as the plain JavaScript, which stays for browsers without it |
 | `ppo.js` | The learning machinery: neural networks with backpropagation, the Adam optimiser, input normalisation, the PPO update, advantage estimation (GAE), saving and restoring |
 | `env.js` | The driving world as the learner sees it: one car alone on a random track and start point; turns each decision into a reward (progress, minus wall, standing-still and stuck costs) and ends episodes |
 | `pack.js` | Practice races (pre-season phase 3): the learner among rival cars driven by other drivers' networks, with collisions, dirty air and damage, from the grid or scattered (`PackEnv`); a measured race (`raceRun`) |

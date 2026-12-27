@@ -7,7 +7,7 @@
 
 import {Race} from '../race.js';
 import {drivingRace} from '../config.js';
-import {N_ACT, observe, obsWidth} from '../brain.js';
+import {N_ACT, observe, obsWidth, inputIndex} from '../brain.js';
 import {gae, greedyAction} from './ppo.js';
 
 // The race settings of a timed run: one car alone (no collisions, no dirty air), no tyre wear, fuel or stops.
@@ -45,16 +45,16 @@ export function lessons(ppo, envs, steps = 512) {
 
 // envs: DriveEnv[]; steps per env. Returns statistics of the round.
 export function trainRound(ppo, envs, steps) {
-  // W: width of an observation row; S: the inputs this driver reads of it
-  const S = ppo.obsSize, W = envs[0].obs.length, Ne = envs.length, N = Ne * steps;
-  const X = new Float32Array(N * S), RAW = new Float32Array(N * W), A = new Float64Array(N * N_ACT), LOGP = new Float64Array(N),
+  // S: the inputs this driver reads of an observation row (at: which); RAW keeps only those
+  const S = ppo.obsSize, Ne = envs.length, N = Ne * steps, at = inputIndex(ppo.inputs);
+  const X = new Float32Array(N * S), RAW = new Float32Array(N * S), A = new Float64Array(N * N_ACT), LOGP = new Float64Array(N),
     V = new Float64Array(N), R = new Float64Array(N), BOOT = new Float64Array(N), DONE = new Uint8Array(N);
   const episodes = [], envReward = new Float64Array(Ne), t0 = performance.now();
   for (let t = 0; t < steps; t++) for (let e = 0; e < Ne; e++) {
     const i = t * Ne + e, env = envs[e];
     if (e === 0) {                                    // every car's decision of this step, the networks run once for all
-      for (let k = 0; k < Ne; k++) RAW.set(envs[k].obs, (i + k) * W);
-      ppo.actMany(RAW, X, i, Ne, A, LOGP, V, W);
+      for (let k = 0, q = i * S; k < Ne; k++) { const o = envs[k].obs; for (let c = 0; c < S; c++) RAW[q++] = o[at ? at[c] : c]; }
+      ppo.actMany(RAW, X, i, Ne, A, LOGP, V, S, true);
     }
     const r = env.step(A.subarray(i * N_ACT, (i + 1) * N_ACT));
     R[i] = r.reward; envReward[e] += r.reward;
@@ -71,7 +71,7 @@ export function trainRound(ppo, envs, steps) {
   const lastV = envs.map(env => ppo.value(env.obs));
   const {ADV, RET} = gae(R, DONE, V, lastV, steps, Ne, ppo.cfg.gamma, ppo.cfg.lam);
   const st = ppo.update({X, A, LOGP, ADV, RET, rows: N});
-  ppo.norm.update(RAW, N, W);
+  ppo.norm.update(RAW, N, S, true);
   const mean = k => episodes.length ? episodes.reduce((s, e) => s + +e[k], 0) / episodes.length : NaN;
   return {decisions: N, episodes: episodes.length, epDist: mean('dist'), epStuck: mean('failed'), epWall: mean('impact'),
     rewardPerStep, envReward, std: st.std, kl: st.kl, clipFrac: st.clipFrac, vLoss: st.vLoss,

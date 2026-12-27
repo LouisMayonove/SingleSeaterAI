@@ -19,14 +19,15 @@ export class Rng {
   }
   // uint32
   u32() {
-    let [a, b, c, d] = this.s;
+    const s = this.s;
+    let a = s[0], b = s[1], c = s[2], d = s[3];
     const t = (((a + b) | 0) + d) | 0;
     d = (d + 1) | 0;
     a = b ^ (b >>> 9);
     b = (c + (c << 3)) | 0;
     c = (c << 21) | (c >>> 11);
     c = (c + t) | 0;
-    this.s = [a, b, c, d];
+    s[0] = a; s[1] = b; s[2] = c; s[3] = d;
     return t >>> 0;
   }
   random() { return this.u32() / 4294967296; }

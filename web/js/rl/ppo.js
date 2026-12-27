@@ -9,6 +9,7 @@
 
 import {Rng} from '../rng.js';
 import {inputIndex, ALL_LABELS} from '../brain.js';
+import {kernelModule, NetKernel} from './kernel.js';
 
 const LOG2PI = Math.log(2 * Math.PI);
 
@@ -71,7 +72,50 @@ export class MLP {
   // read in order (weights and gradient inputs transposed first), and inputs that are zero in the
   // whole batch (unused ones, about 30 of 103) are skipped. About 2-3 times faster.
   // forwardBatch returns the output layer, rows x out (reused buffer).
-  forwardBatch(X, rows, S) {
+  forwardBatch(X, rows, S) { return kernelModule() ? this.forwardWasm(X, rows, S) : this.forwardBatchJs(X, rows, S); }
+  // After forwardBatch(): add d(loss)/d(params), summed over the bn rows, to grad. dOut: rows x out.
+  backwardBatch(dOut, grad, bn) { if (kernelModule()) this.backwardWasm(dOut, grad, bn); else this.backwardBatchJs(dOut, grad, bn); }
+
+  // The two passes on WebAssembly SIMD (kernel.js): the same sums in the same order again, side by side.
+  forwardWasm(X, rows, S) {
+    const Z = this.sizes, L = Z.length - 1, p = this.p, bn = rows.length, a0 = Z[0];
+    if (!this.k || this.k.cap < bn) this.k = new NetKernel(Z, bn);
+    const K = this.k, cols = K.cols;
+    let nc = 0;                                                // first-layer inputs that are not zero in every row
+    for (let k = 0; k < a0; k++) for (let r = 0; r < bn; r++) if (X[rows[r] * S + k] !== 0) { cols[nc++] = k; break; }
+    K.nc = nc;
+    const A0 = K.A[0].v;
+    for (let r = 0, q = 0; r < bn; r++) { const xo = rows[r] * S; for (let c = 0; c < nc; c++) A0[q++] = X[xo + cols[c]]; }
+    for (let l = 0; l < L; l++) {
+      const a = Z[l], b = Z[l + 1], ow = this.offs[l], ob = ow + a * b, n = l ? a : nc, W = K.W[l].v, out = K.A[l + 1].v, end = bn * b;
+      if (l || nc === a0) W.set(p.subarray(ow, ob));
+      else for (let c = 0, q = 0; c < nc; c++) for (let u = 0, o = ow + cols[c] * b; u < b; u++) W[q++] = p[o++];
+      for (let q = 0; q < end;) for (let u = 0; u < b; u++) out[q++] = p[ob + u];
+      K.gemm(K.A[l].at, n * 8, 8, K.W[l].at, b * 8, K.A[l + 1].at, b * 8, bn, n, b);
+      if (l < L - 1) for (let q = 0; q < end; q++) out[q] = Math.tanh(out[q]);
+    }
+    return K.A[L].v;
+  }
+  backwardWasm(dOut, grad, bn) {
+    const Z = this.sizes, L = Z.length - 1, K = this.k, cols = K.cols, G = K.G.v;
+    K.D[L].v.set(dOut.subarray(0, bn * Z[L]));
+    for (let l = L - 1; l >= 0; l--) {
+      const a = Z[l], b = Z[l + 1], ow = this.offs[l], ob = ow + a * b, n = l ? a : K.nc, d = K.D[l + 1].v, nb = n * b;
+      for (let r = 0, q = 0; r < bn; r++) for (let u = 0; u < b; u++) grad[ob + u] += d[q++];
+      if (l) G.set(grad.subarray(ow, ob)); else for (let c = 0, q = 0; c < n; c++) for (let u = 0, o = ow + cols[c] * b; u < b; u++) G[q++] = grad[o++];
+      for (let r = 0; r < bn; r += 32) K.gemm(K.A[l].at + r * n * 8, 8, n * 8, K.D[l + 1].at + r * b * 8, b * 8, K.G.at, b * 8, n, Math.min(32, bn - r), b);   // 32 rows at a time: they stay in the fastest cache
+      if (l) grad.set(G.subarray(0, nb), ow); else for (let c = 0, q = 0; c < n; c++) for (let u = 0, o = ow + cols[c] * b; u < b; u++) grad[o++] = G[q++];
+      if (l === 0) continue;                                   // no deltas needed for the inputs
+      const T = K.T.v, W = K.W[l].v, dIn = K.D[l].v, inp = K.A[l].v, end = bn * a;
+      for (let k = 0, q = 0; k < a; k++) for (let u = 0; u < b; u++) T[u * a + k] = W[q++];
+      dIn.fill(0, 0, end);
+      K.gemm(K.D[l + 1].at, b * 8, 8, K.T.at, a * 8, K.D[l].at, a * 8, bn, b, a);
+      for (let q = 0; q < end; q++) { const v = inp[q]; dIn[q] *= 1 - v * v; }
+    }
+  }
+
+  // The same in plain JavaScript, where WebAssembly SIMD is missing.
+  forwardBatchJs(X, rows, S) {
     const Z = this.sizes, L = Z.length - 1, p = this.p, bn = rows.length, a0 = Z[0];
     if (!this.bA || this.bCap < bn) {
       const big = Math.max(...Z);
@@ -113,8 +157,7 @@ export class MLP {
     }
     return A[L];
   }
-  // After forwardBatch(): add d(loss)/d(params), summed over the bn rows, to grad. dOut: rows x out.
-  backwardBatch(dOut, grad, bn) {
+  backwardBatchJs(dOut, grad, bn) {
     const Z = this.sizes, L = Z.length - 1, p = this.p, A = this.bA, D = this.bD, inT = this.bT1, dT = this.bT2;
     D[L].set(dOut.subarray(0, bn * Z[L]));
     for (let l = L - 1; l >= 0; l--) {
@@ -165,10 +208,10 @@ export class Adam {
   constructor(n, lr) { this.m = new Float64Array(n); this.v = new Float64Array(n); this.t = 0; this.lr = lr; }
   step(p, g, lr = this.lr) {
     this.t++;
-    const b1 = 0.9, b2 = 0.999, c1 = 1 - b1 ** this.t, c2 = 1 - b2 ** this.t;
+    const b1 = 0.9, b2 = 0.999, c1 = 1 - b1 ** this.t, c2 = 1 - b2 ** this.t, m = this.m, v = this.v;
     for (let i = 0; i < p.length; i++) {
-      this.m[i] = b1 * this.m[i] + (1 - b1) * g[i]; this.v[i] = b2 * this.v[i] + (1 - b2) * g[i] * g[i];
-      p[i] -= lr * (this.m[i] / c1) / (Math.sqrt(this.v[i] / c2) + 1e-8);
+      const mi = m[i] = b1 * m[i] + (1 - b1) * g[i], vi = v[i] = b2 * v[i] + (1 - b2) * g[i] * g[i];
+      p[i] -= lr * (mi / c1) / (Math.sqrt(vi / c2) + 1e-8);
     }
   }
 }
@@ -181,8 +224,8 @@ export class RunningNorm {
   // variance diluted by every earlier sample (which kept its scale tiny for hundreds of rounds).
   // pick: which columns of a raw row are this driver's inputs (null: the first n)
   constructor(n, pick = null) { this.n = n; this.pick = pick; this.mean = new Float64Array(n); this.var = new Float64Array(n).fill(1); this.count = 1e-4; this.counts = new Float64Array(n).fill(1e-4); }
-  update(X, rows, S = this.n) {                                // S: width of a row of X
-    const n = this.n, at = this.pick ?? Int32Array.from({length: n}, (_, k) => k), bm = new Float64Array(n), bv = new Float64Array(n);
+  update(X, rows, S = this.n, packed = false) {                // S: width of a row of X; packed: its rows hold this driver's inputs only
+    const n = this.n, at = (packed ? null : this.pick) ?? Int32Array.from({length: n}, (_, k) => k), bm = new Float64Array(n), bv = new Float64Array(n);
     for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) bm[k] += X[r * S + at[k]] / rows;
     for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) { const d = X[r * S + at[k]] - bm[k]; bv[k] += d * d / rows; }
     for (let k = 0; k < n; k++) {
@@ -204,6 +247,12 @@ export class RunningNorm {
       const v = this.var[k], sd = v < UNSEEN_VAR ? 1 : Math.sqrt(v + 1e-8);
       out[oo + k] = Math.max(-5, Math.min(5, (x[xo + (at ? at[k] : k)] - this.mean[k]) / sd));
     }
+    return out;
+  }
+  // apply() to n packed rows (this driver's inputs only) of X from row i0, the scales worked out once
+  applyMany(X, i0, n, out) {
+    const S = this.n, mean = this.mean, sd = Float64Array.from(this.var, v => v < UNSEEN_VAR ? 1 : Math.sqrt(v + 1e-8));
+    for (let r = 0, q = 0, x = i0 * S; r < n; r++) for (let k = 0; k < S; k++) out[q++] = Math.max(-5, Math.min(5, (X[x++] - mean[k]) / sd[k]));
     return out;
   }
   unseen() { return [...this.var.keys()].filter(k => this.var[k] < UNSEEN_VAR); }
@@ -296,19 +345,19 @@ export class PPO {
   // batch: the same numbers as n calls of act() in turn (the same sums in the same order, the same noise draws in
   // the same order), without their allocations. Writes per row the normalised observation to X, the sampled
   // action (unclipped) to A, and the log probability and value to LOGP and V.
-  // raw's rows are W wide (more than the driver's inputs when it has a list of its own).
-  actMany(raw, X, i0, n, A, LOGP, V, W = this.obsSize) {
+  // raw's rows are W wide (more than the driver's inputs when it has a list of its own); packed: they hold those only.
+  actMany(raw, X, i0, n, A, LOGP, V, W = this.obsSize, packed = false) {
     const S = this.obsSize, M = this.actSize;
     if (this._rowsN !== n) { this._xb = new Float64Array(n * S); this._rows = Int32Array.from({length: n}, (_, r) => r); this._rowsN = n; }
     const xb = this._xb;
-    for (let r = 0; r < n; r++) this.norm.apply(raw, xb, (i0 + r) * W, r * S);
+    if (packed) this.norm.applyMany(raw, i0, n, xb); else for (let r = 0; r < n; r++) this.norm.apply(raw, xb, (i0 + r) * W, r * S);
     X.set(xb, i0 * S);
-    const MU = this.pi.forwardBatch(xb, this._rows, S), VV = this.vf.forwardBatch(xb, this._rows, S);
+    const STD = this.logStd.map(Math.exp), MU = this.pi.forwardBatch(xb, this._rows, S), VV = this.vf.forwardBatch(xb, this._rows, S);
     for (let r = 0; r < n; r++) {
       const i = i0 + r;
       let logp = 0;
       for (let j = 0; j < M; j++) {
-        const std = Math.exp(this.logStd[j]), e = this.rng.normal(0, 1);
+        const std = STD[j], e = this.rng.normal(0, 1);
         A[i * M + j] = MU[r * M + j] + std * e;
         logp += -0.5 * e * e - this.logStd[j] - 0.5 * LOG2PI;
       }
@@ -368,10 +417,12 @@ export class PPO {
   // neuron takes part from the start. The critic, the noise and the input scaling stay. Returns the copy's mean error.
   copyInto(hidden, X, {epochs = 30, lr = 2e-3} = {}) {
     const S = this.obsSize, M = this.actSize, n = X.length / S, bs = this.cfg.minibatch, rng = this.rng, old = this.pi, all = Int32Array.from({length: n}, (_, i) => i);
-    const Y = Float64Array.from(old.forwardBatch(X, all, S)).subarray(0, n * M), net = new MLP([S, ...hidden, M], rng, 0.1), opt = new Adam(net.n, lr), g = new Float64Array(net.n), d = new Float64Array(bs * M);
+    const Y = new Float64Array(n * M);
+    for (let b0 = 0; b0 < n; b0 += bs) { const rows = all.subarray(b0, Math.min(n, b0 + bs)); Y.set(old.forwardBatch(X, rows, S).subarray(0, rows.length * M), b0 * M); }
+    const net = new MLP([S, ...hidden, M], rng, 0.1), opt = new Adam(net.n, lr), g = new Float64Array(net.n), d = new Float64Array(bs * M);
     const steps = epochs * Math.ceil(n / bs); let k = 0, err = 0;
     for (let ep = 0; ep < epochs; ep++) {
-      for (let i = n - 1; i > 0; i--) { const j = rng.int(0, i + 1); [all[i], all[j]] = [all[j], all[i]]; }
+      for (let i = n - 1; i > 0; i--) { const j = rng.int(0, i + 1), a = all[i]; all[i] = all[j]; all[j] = a; }
       err = 0;
       for (let b0 = 0; b0 < n; b0 += bs) {
         const rows = all.subarray(b0, Math.min(n, b0 + bs)), bn = rows.length, out = net.forwardBatch(X, rows, S);
@@ -385,12 +436,12 @@ export class PPO {
   // buf: {X (normalised obs), A (actions), LOGP, ADV, RET, rows}. Returns training statistics.
   update(buf) {
     const c = this.cfg, n = buf.rows, S = this.obsSize, M = this.actSize, nPi = this.pi.n;
-    const gPi = new Float64Array(nPi + M), gV = new Float64Array(this.vf.n), dMu = new Float64Array(c.minibatch * M), dV = new Float64Array(c.minibatch);
+    const gPi = new Float64Array(nPi + M), gV = new Float64Array(this.vf.n), dMu = new Float64Array(c.minibatch * M), dV = new Float64Array(c.minibatch), LS = new Float64Array(M), STD = new Float64Array(M), both = new Float64Array(nPi + M);
     const order = Int32Array.from({length: n}, (_, i) => i), rng = this.rng;
     let piLoss = 0, vLoss = 0, kl = 0, clipFrac = 0, count = 0, stopped = false, epochsRun = 0;
     for (let ep = 0; ep < c.epochs && !stopped; ep++) {
       epochsRun++;
-      for (let i = n - 1; i > 0; i--) { const j = rng.int(0, i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+      for (let i = n - 1; i > 0; i--) { const j = rng.int(0, i + 1), a = order[i]; order[i] = order[j]; order[j] = a; }
       let epKl = 0, epCount = 0;
       for (let b0 = 0; b0 < n; b0 += c.minibatch) {
         const rows = order.subarray(b0, Math.min(n, b0 + c.minibatch)), bn = rows.length;
@@ -399,11 +450,12 @@ export class PPO {
         for (const r of rows) as += (buf.ADV[r] - am) ** 2 / bn;
         as = Math.sqrt(as) + 1e-8;
         gPi.fill(0); gV.fill(0);
+        for (let j = 0; j < M; j++) { LS[j] = this.logStd[j]; STD[j] = Math.exp(LS[j]); }
         const MU = this.pi.forwardBatch(buf.X, rows, S);
         for (let q = 0; q < bn; q++) {
           const r = rows[q];
           let logp = 0;
-          for (let j = 0; j < M; j++) { const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - MU[q * M + j]) / std; logp += -0.5 * z * z - this.logStd[j] - 0.5 * LOG2PI; }
+          for (let j = 0; j < M; j++) { const z = (buf.A[r * M + j] - MU[q * M + j]) / STD[j]; logp += -0.5 * z * z - LS[j] - 0.5 * LOG2PI; }
           const adv = (buf.ADV[r] - am) / as, ratio = Math.exp(logp - buf.LOGP[r]);
           const clipped = (adv > 0 && ratio > 1 + c.clip) || (adv < 0 && ratio < 1 - c.clip);
           piLoss -= Math.min(ratio * adv, Math.max(1 - c.clip, Math.min(1 + c.clip, ratio)) * adv) / n;
@@ -412,7 +464,7 @@ export class PPO {
           if (clipped) clipFrac += 1 / n;
           const dLogp = clipped ? 0 : -ratio * adv / bn;       // d(policy loss)/d(log prob)
           for (let j = 0; j < M; j++) {
-            const std = Math.exp(this.logStd[j]), z = (buf.A[r * M + j] - MU[q * M + j]) / std, mu = MU[q * M + j];
+            const std = STD[j], z = (buf.A[r * M + j] - MU[q * M + j]) / std, mu = MU[q * M + j];
             dMu[q * M + j] = dLogp * z / std + (c.muBound ? c.muBound * (mu - Math.max(-1, Math.min(1, mu))) / bn : 0);
             gPi[nPi + j] += dLogp * (z * z - 1) - c.entCoef / bn;   // entropy bonus raises log std
           }
@@ -427,7 +479,7 @@ export class PPO {
         }
         this.vf.backwardBatch(dV, gV, bn);
         clipNorm(gPi, c.maxGradNorm); clipNorm(gV, c.maxGradNorm);
-        const both = new Float64Array(nPi + M); both.set(this.pi.p); both.set(this.logStd, nPi);
+        both.set(this.pi.p); both.set(this.logStd, nPi);
         this.optPi.step(both, gPi);
         this.pi.p.set(both.subarray(0, nPi));
         const floor = this.stdFloor();

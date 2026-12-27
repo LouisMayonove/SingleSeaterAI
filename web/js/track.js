@@ -391,15 +391,14 @@ export class Track {
 
   // Project point (x, y) onto the centreline searching around segment `seg`. Writes into `o`.
   project(x, y, seg, o, back = 3, ahead = 10) {
-    const n = this.n;
+    const n = this.n, px = this.px, py = this.py, tx = this.tx, ty = this.ty, segLen = this.segLen;
     let best = Infinity, bi = seg, bt = 0, bd = 0;
-    for (let k = -back; k <= ahead; k++) {
-      const i = ((seg + k) % n + n) % n;
-      const ax = x - this.px[i], ay = y - this.py[i];
-      let t = ax * this.tx[i] + ay * this.ty[i];
-      t = t < 0 ? 0 : t > this.segLen[i] ? this.segLen[i] : t;
-      const cx = ax - this.tx[i] * t, cy = ay - this.ty[i] * t, d2 = cx * cx + cy * cy;
-      if (d2 < best) { best = d2; bi = i; bt = t; bd = this.tx[i] * ay - this.ty[i] * ax; }
+    for (let k = -back, i = ((seg - back) % n + n) % n; k <= ahead; k++, i = i + 1 === n ? 0 : i + 1) {
+      const ux = tx[i], uy = ty[i], len = segLen[i], ax = x - px[i], ay = y - py[i];
+      let t = ax * ux + ay * uy;
+      t = t < 0 ? 0 : t > len ? len : t;
+      const cx = ax - ux * t, cy = ay - uy * t, d2 = cx * cx + cy * cy;
+      if (d2 < best) { best = d2; bi = i; bt = t; bd = ux * ay - uy * ax; }
     }
     const frac = bt / this.segLen[bi], j = (bi + 1) % n;
     o.seg = bi; o.s = this.cum[bi] + bt; o.d = bd;

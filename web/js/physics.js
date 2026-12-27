@@ -21,6 +21,9 @@ export const T_BLANKET = 85.0;
 const CIRCLE_OFFS = [1.8, 0.0, -1.8];   // collision shape: 3 circles along the body
 const CIRCLE_R = 1.0, HALF_LEN = 2.8, HALF_WID = 1.0;
 const HALF_TRACK = 0.85;                  // wheel centre from the car's centreline (m)
+// how far a wheel, or a corner of the body, can be from the car's centre across the track at any angle, with a little to
+// spare: nearer the centreline than this, no wheel is off the track and no corner in a wall, and nothing need be computed
+const WHEEL_REACH = Math.hypot(Math.max(CAR.a, CAR.b), HALF_TRACK) + 0.01, BODY_REACH = Math.hypot(HALF_LEN, HALF_WID) + 0.01;
 const E_CAR = 0.25, E_WALL = 0.15, MU_CONTACT = 0.35;
 
 const F64 = ['hw', 'x', 'y', 'yaw', 'vx', 'vy', 'r', 'delta', 'steer', 'pedal', 'axf',
@@ -37,6 +40,12 @@ const U8 = ['active', 'dnf', 'offtrack', 'compound',
   'reverse'];                               // 1 in reverse gear                          // run-off surface beside the car on each side
 
 export class Cars {
+  // One declared field per name of F64 and U8 (keep them in step). Created by name in a loop instead, an object with
+  // this many fields becomes a hash table in V8, and every access in the physics a lookup.
+  n; spec; seg; wheelArr; hw; x; y; yaw; vx; vy; r; delta; steer; pedal; axf; frontWing; rearWing; brakeBias;
+  frontGrip; rearGrip; camber; wearF; wearR; tempF; tempR; slideF; slideR; fuel; dmgWing; dmgFloor; dmgSusp;
+  dmgChassis; punctF; punctR; steerPull; ghost; wake; slip; s; d; wallL; wallR; wallImpact; revHold; spinR;
+  lockF; active; dnf; offtrack; compound; surfFL; surfFR; surfRL; surfRR; runL; runR; reverse;
   // specs: per car, its spec (makeCar in config.js) or null; no list: every car is CAR
   constructor(n, specs = null) {
     this.n = n;
@@ -122,17 +131,20 @@ export function integrate(c, track, dtStep, tyreWear = 1, fuelBurn = 0, slowStep
   for (let i = 0; i < c.n; i++) {
     c.ghost[i] = Math.max(c.ghost[i] - dtStep, 0);
     if (!c.active[i]) continue;
-    const subs = slowSteps > 1 && Math.hypot(c.vx[i], c.vy[i]) < SLOW ? slowSteps : 1, dt = dtStep / subs;
-    for (let sub = 0; sub < subs; sub++) {
-    const sp = c.spec[i], m = sp.mass + c.fuel[i];
-    const vx = c.vx[i], vy = c.vy[i], r = c.r[i];
-    const v = Math.hypot(vx, vy), q = 0.5 * RHO * v * v;
-
-    // aero
+    let v = Math.hypot(c.vx[i], c.vy[i]);
+    const subs = slowSteps > 1 && v < SLOW ? slowSteps : 1, dt = dtStep / subs;
     // aero(c, i), without building an array every physics step
-    const fwg = c.frontWing[i], rwg = c.rearWing[i];
+    const sp = c.spec[i], fwg = c.frontWing[i], rwg = c.rearWing[i];
     const clf = sp.clfBase + sp.clfRange * fwg, clr = sp.clrBase + sp.clrRange * rwg;
     const cda0 = sp.cdaBase + sp.cdaFront * fwg + sp.cdaRear * rwg;
+    const onTrack = Math.abs(c.d[i]) + WHEEL_REACH < c.hw[i] + KERB_WIDTH;   // all four wheels, whatever its angle
+    for (let sub = 0; sub < subs; sub++) {
+    const m = sp.mass + c.fuel[i];
+    const vx = c.vx[i], vy = c.vy[i], r = c.r[i];
+    if (sub) v = Math.hypot(vx, vy);
+    const q = 0.5 * RHO * v * v;
+
+    // aero
     const loss = (1 - WAKE_DOWNFORCE * c.wake[i]) * (1 - 0.45 * c.dmgFloor[i]);
     const cda = cda0 * (1 - WAKE_DRAG * c.slip[i]) * (1 + 0.10 * c.dmgWing[i]);
     const downF = q * clf * loss * (1 - 0.6 * c.dmgWing[i]), downR = q * clr * loss;
@@ -145,9 +157,9 @@ export function integrate(c, track, dtStep, tyreWear = 1, fuelBurn = 0, slowStep
 
     // grip: the surface under each wheel; each axle gets the mean grip of its two wheels, and every
     // wheel off the track adds a quarter of its surface's drag
-    const rel = c.yaw[i] - track.heading[c.seg[i]], srl = Math.sin(rel), crl = Math.cos(rel);
     let gripF = 0, gripR = 0, offDrag = 0, offWheels = 0;
-    for (let w = 0; w < 4; w++) {
+    if (onTrack) { gripF = gripR = 1; c.surfFL[i] = c.surfFR[i] = c.surfRL[i] = c.surfRR[i] = 0; }
+    else { const rel = c.yaw[i] - track.heading[c.seg[i]], srl = Math.sin(rel), crl = Math.cos(rel); for (let w = 0; w < 4; w++) {
       const fwd = w < 2 ? sp.a : -sp.b, side = w % 2 ? -HALF_TRACK : HALF_TRACK;
       const dw = c.d[i] + fwd * srl + side * crl;                     // the wheel's offset from the centreline
       const off = Math.abs(dw) > c.hw[i] + KERB_WIDTH, code = off ? (dw > 0 ? c.runL[i] : c.runR[i]) : -1;
@@ -155,7 +167,7 @@ export function integrate(c, track, dtStep, tyreWear = 1, fuelBurn = 0, slowStep
       const S = off ? SURFACES[code] : null, g = off ? S.grip : 1;
       if (w < 2) gripF += g / 2; else gripR += g / 2;
       if (off) { offDrag += S.drag / 4; offWheels++; }
-    }
+    } }
     c.offtrack[i] = offWheels === 4 ? 1 : 0;
     const capF = sp.mu * gripFactor(c, i, 0) * gripF * fzF * c.frontGrip[i];
     const capR = sp.mu * gripFactor(c, i, 1) * gripR * fzR * c.rearGrip[i];
@@ -197,8 +209,9 @@ export function integrate(c, track, dtStep, tyreWear = 1, fuelBurn = 0, slowStep
     const dyF = Math.sqrt(Math.max(capF * capF - fxF * fxF, 0));
     const dyR = Math.sqrt(Math.max(capR * capR - fxR * fxR, 0));
     const w = Math.min(1, Math.max(0, (v - 2) / 3));     // kinematic model below walking pace
-    const fyF = -dyF * Math.sin(sp.mfC * Math.atan(sp.mfB * alphaF)) * w;
-    const fyR = -dyR * Math.sin(sp.mfC * Math.atan(sp.mfBRear * alphaR)) * w;
+    // (w = 0, nearly standing: no sideways force, so the tyre curve is not worked out, only the sign of the zero kept)
+    const fyF = -dyF * (w === 0 ? alphaF : Math.sin(sp.mfC * Math.atan(sp.mfB * alphaF))) * w;
+    const fyR = -dyR * (w === 0 ? alphaR : Math.sin(sp.mfC * Math.atan(sp.mfBRear * alphaR))) * w;
 
     // resistances (gravel slows the car hard, grass much less)
     let resist = drag + sp.rollingResist * m * G + offDrag * m * G * Math.min(v / 3, 1);
@@ -216,14 +229,14 @@ export function integrate(c, track, dtStep, tyreWear = 1, fuelBurn = 0, slowStep
     // at walking pace the car stops rather than roll the other way, unless the engine drives it that way
     if (slow && (vx >= 0 ? vxN < 0 : vxN > 0) && Math.sign(vxN) !== (throttle > 0 ? (rev ? -1 : 1) : 0)) vxN = 0;
     vxN = Math.max(vxN, -5);
-    const rKin = vxN * Math.tan(delta) / L;
+    const rKin = vxN * (w === 1 ? delta : Math.tan(delta)) / L;   // w = 1: multiplied by 0 below, only its sign counts
     vyN = w * vyN + (1 - w) * rKin * sp.b;
     rN = w * rN + (1 - w) * rKin;
 
     // tyre sliding power -> wear and temperature
     const uxF = Math.abs(fxF) / Math.max(capF, 1), uxR = Math.abs(fxR) / Math.max(capR, 1);
-    const pF = Math.abs(fyF) * vxs * Math.abs(Math.sin(alphaF)) + Math.abs(fxF) * v * 0.06 * uxF * uxF;
-    const pR = Math.abs(fyR) * vxs * Math.abs(Math.sin(alphaR)) + Math.abs(fxR) * v * 0.06 * uxR * uxR;
+    const pF = Math.abs(fyF) * vxs * (w === 0 ? 0 : Math.abs(Math.sin(alphaF))) + Math.abs(fxF) * v * 0.06 * uxF * uxF;
+    const pR = Math.abs(fyR) * vxs * (w === 0 ? 0 : Math.abs(Math.sin(alphaR))) + Math.abs(fxR) * v * 0.06 * uxR * uxR;
     c.slideF[i] = pF; c.slideR[i] = pR;
     const wm = tyreWear * WEAR_K * COMPOUNDS[c.compound[i]].wearRate * (1 + 0.5 * c.camber[i]) * dt;
     c.wearF[i] = Math.min(c.wearF[i] + wm * pF, 1);
@@ -280,6 +293,7 @@ export function walls(c, track, damageScale, rng) {
     c.seg[i] = proj.seg; c.s[i] = proj.s; c.d[i] = proj.d; c.wallL[i] = proj.wl; c.wallR[i] = proj.wr; c.hw[i] = proj.hw;
     c.runL[i] = proj.sl; c.runR[i] = proj.sr;
     if (!c.active[i]) continue;
+    if (proj.d + BODY_REACH < proj.wl && -proj.d + BODY_REACH < proj.wr) continue;     // out of reach of both walls at any angle
     const rel = c.yaw[i] - track.heading[proj.seg];
     const ext = HALF_WID * Math.abs(Math.cos(rel)) + HALF_LEN * Math.abs(Math.sin(rel));
     const penL = proj.d + ext - proj.wl, penR = -proj.d + ext - proj.wr;
