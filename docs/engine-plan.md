@@ -54,6 +54,20 @@ Seeds never used before (101 on). Best driver = the checkpoint with the highest 
 * The best driver is picked on the same noise-free tests that judge it, so these marks are somewhat kind.
 * Levels 2 and 3 are the ones trained with `gamma` 0.98. To test, on new seeds: 0.99, and more updates.
 
+### Stage 7, validation of upgrade chains: brain first passes, car first fails (seeds 101-108)
+
+Ten upgrades, 50 updates each. "Back" = at the pace held before, or 0.75, within 50 updates.
+
+* **Brain first: passes.** 8 of 8 seeds back after each of the ten upgrades; at the end pace 0.84, all finishes clean.
+* **Car first: fails.** Seeds back: 2/8 at upgrade 1, 0/8 at 4, 5/8 at 6, 7 or 8 of 8 at the others; at the end pace
+  0.73, 72% clean.
+* The three failures came with a move to harder tracks, with a brain of basic and road sensors at most and no hidden
+  layer (upgrade 6 adds the first 8 neurons). The mark mixes the two; on tracks that stay the same, real speed rose on
+  average at all twelve upgrades, in 5 to 8 of 8 seeds.
+* Both orders end well above fresh level-5 drivers after 50 updates (0.54), but those had 50 updates, the chains 560.
+* These runs have no control without upgrades: part of the rise is the extra training. Stage 8 separates them.
+* For the game: harder tracks need brain upgrades; a fast car on a small brain should be warned about or gated.
+
 ### Stage 8, network size and depth (asked for by the user)
 
 Same car, sensors, tracks and training for every size, 8 seeds each; critic 32-32.
