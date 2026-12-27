@@ -4,15 +4,16 @@ import {pathToFileURL, fileURLToPath} from 'node:url';
 import path from 'node:path';
 
 const load = m => import(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'js', m)).href);
-const {CAR} = await load('config.js');
+const {CAR: BASE} = await load('config.js');
 const {Rng} = await load('rng.js');
 const {speedProfile} = await load('limits.js');
 
 export class TestDriver {
-  constructor(track, n, {skill = null, seed = 0, centre = false, grip = 0.78} = {}) {
+  constructor(track, n, {skill = null, seed = 0, centre = false, grip = 0.78, car = null} = {}) {
+    this.car = car ?? BASE;
     const rng = new Rng(seed + 99);
     this.track = track;
-    this.profile = speedProfile(track, grip);
+    this.profile = speedProfile(track, grip, 0.5, 0.5, this.car);
     this.skill = skill || new Float64Array(n).fill(1);
     this.home = Float64Array.from({length: n}, () => centre ? 0 : rng.uniform(-2, 2));
     this.offset = Float64Array.from(this.home);
@@ -20,7 +21,7 @@ export class TestDriver {
   }
 
   act(race) {
-    const c = race.c, tr = this.track, n = c.n, K = race.K;
+    const c = race.c, tr = this.track, n = c.n, K = race.K, CAR = this.car;
     for (let i = 0; i < n; i++) {
       const hw = Math.max(c.hw[i] - 1.5, 0.5);
       const v = c.speed(i);

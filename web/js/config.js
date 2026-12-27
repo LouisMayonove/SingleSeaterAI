@@ -74,6 +74,7 @@ export function raceConfig(overrides = {}) {
     controlEvery: PHYSICS_HZ / 20,   // drivers act every N physics steps (20 Hz)
     ease: 0,               // control steps a change of the steering or pedal request is spread over, in equal parts per
                            // physics step (2 = one decision of 0.1 s); 0: the request applies at once (experiments)
+    slowSteps: 1,          // physics steps of a slow car are cut in this many (integrate in physics.js); the game uses 4
     stuckTimeout: 6,
     ...overrides,
   };
@@ -83,6 +84,9 @@ export function raceConfig(overrides = {}) {
 // stops (raceConfig keeps them; training passes its own tyreWear). solo: one car alone on track, no collisions or dirty air (timed runs, qualifying, training).
 export const drivingRace = ({solo = false, ...overrides} = {}) => raceConfig({fuelKg: 0, pitstops: false,
   ...(solo ? {collisions: false, dirtyAir: false} : {}), ...overrides});
+
+// The game's races and practice, on top of drivingRace: steadier slow cars, and controls eased over a decision.
+export const GAME_RACE = Object.freeze({slowSteps: 4, ease: 2});
 
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 

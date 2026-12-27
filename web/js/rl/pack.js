@@ -11,10 +11,10 @@
 
 import {Race} from '../race.js';
 import {drivingRace} from '../config.js';
-import {OBS_SIZE, N_ACT, observe} from '../brain.js';
+import {OBS_SIZE, ALL_SIZE, N_ACT, observe, inputIndex} from '../brain.js';
 import {walls} from '../physics.js';
-import {speedProfile} from '../limits.js';
-import {ENV_DEFAULTS, LearnerEnv, wornStart, wearOf} from './env.js';
+import {vmaxOf} from '../limits.js';
+import {ENV_DEFAULTS, LearnerEnv, wornStart, wearOf, pastFinish} from './env.js';
 import {DrivenRace} from './rollout.js';
 import {MLP, RunningNorm, greedyAction} from './ppo.js';
 
@@ -32,28 +32,29 @@ export const PACK_DEFAULTS = {
 // What a driver needs to drive (rivalAction): its policy network and input scaling, as plain arrays to send
 // to a worker or save (about 19 KB); and back. Its car setup travels separately (genes).
 export function driverState(ppo) {
-  return {sizes: Array.from(ppo.pi.sizes), pi: Float32Array.from(ppo.pi.p), mean: Float32Array.from(ppo.norm.mean), var: Float32Array.from(ppo.norm.var)};
+  return {...(ppo.inputs ? {inputs: [...ppo.inputs]} : {}), sizes: Array.from(ppo.pi.sizes), pi: Float32Array.from(ppo.pi.p), mean: Float32Array.from(ppo.norm.mean), var: Float32Array.from(ppo.norm.var)};
 }
 export function driverFrom(d) {
   const pi = new MLP(d.sizes, null); pi.p.set(d.pi);
-  const norm = new RunningNorm(d.sizes[0]); norm.mean.set(d.mean); norm.var.set(d.var);
-  return {pi, norm, _x: new Float64Array(d.sizes[0])};
+  const norm = new RunningNorm(d.sizes[0], inputIndex(d.inputs)); norm.mean.set(d.mean); norm.var.set(d.var);
+  return {pi, norm, inputs: d.inputs ?? null, _x: new Float64Array(d.sizes[0])};
 }
 
 
 
 export class PackEnv extends LearnerEnv {
-  // rivals: [{ppo, genes}] (PPO objects, not trained here)
-  constructor(tracks, rng, opts = {}, genes, rivals) {
+  // rivals: [{ppo, genes, car?}] (PPO objects, not trained here); car: the learner's spec (makeCar), or null: CAR
+  constructor(tracks, rng, opts = {}, genes, rivals, car = null) {
     super();
     this.cfg = {...ENV_DEFAULTS, ...PACK_DEFAULTS, ...opts};
-    this.tracks = tracks; this.rng = rng; this.genes = genes; this.rivals = rivals;
+    this.tracks = tracks; this.rng = rng; this.genes = genes; this.rivals = rivals; this.car = car;
     this.n = Math.min(this.cfg.cars, 1 + rivals.length);
-    this.obsAll = new Float32Array(this.n * OBS_SIZE);
-    this.obs = this.obsAll.subarray(0, OBS_SIZE);
+    this.S = this.cfg.allInputs ? ALL_SIZE : OBS_SIZE;
+    this.obsAll = new Float32Array(this.n * this.S);
+    this.obs = this.obsAll.subarray(0, this.S);
     this.acts = new Float32Array(this.n * N_ACT);
     this.rc = drivingRace({mode: 'time', timeLimit: this.cfg.episodeTime, stewards: false, tyreWear: this.cfg.tyreWear,
-      damageScale: this.cfg.damage, ease: this.cfg.ease, stuckTimeout: this.cfg.stopEnds ? this.cfg.stuckTimeout : 1e9});
+      damageScale: this.cfg.damage, ease: this.cfg.ease, stuckTimeout: this.cfg.stopEnds ? this.cfg.stuckTimeout : 1e9, ...this.cfg.race});
     this.episodes = 0;
     this.reset();
   }
@@ -65,15 +66,16 @@ export class PackEnv extends LearnerEnv {
     for (let k = pick.length - 1; k > 0; k--) { const j = rng.int(0, k + 1); [pick[k], pick[j]] = [pick[j], pick[k]]; }
     this.lineup = pick.slice(0, n - 1);
     const genes = [this.genes, ...this.lineup.map(k => this.rivals[k].genes)];
+    const cars = this.cars = [this.car, ...this.lineup.map(k => this.rivals[k].car ?? null)];
     this.grid = rng.random() < this.cfg.gridShare;
     this.startKind = this.grid ? 'grid' : 'scatter';
     if (this.grid) {
       const slots = Array.from({length: n}, (_, i) => i);
       for (let k = n - 1; k > 0; k--) { const j = rng.int(0, k + 1); [slots[k], slots[j]] = [slots[j], slots[k]]; }
       this.slot = slots[0];
-      this.race = new Race(this.track, n, n, this.rc, {genes, seed: rng.int(0, 1e9), grid: slots});
+      this.race = new Race(this.track, n, n, this.rc, {genes, cars, seed: rng.int(0, 1e9), grid: slots});
     } else {
-      this.race = new Race(this.track, n, n, this.rc, {genes, seed: rng.int(0, 1e9), startFrac: rng.random()});
+      this.race = new Race(this.track, n, n, this.rc, {genes, cars, seed: rng.int(0, 1e9), startFrac: rng.random() * (this.track.sprint ? this.track.sprint / this.track.length : 1)});
       this.scatter();
     }
     this.lastProgress = this.race.progress[0]; this.lastImpact = 0; this.lastContact = 0; this.epReturn = 0; this.epSteps = 0;
@@ -85,7 +87,7 @@ export class PackEnv extends LearnerEnv {
   // every car on the move: the learner at the race's start point, the rivals within `spread` m of it
   scatter() {
     const r = this.race, c = r.c, tr = this.track, rng = this.rng, n = this.n, cfg = this.cfg;
-    const vmax = tr.vmax ??= speedProfile(tr), at = [0], sp = Math.min(cfg.spread, tr.length / 2);   // at most half a lap: anywhere on it
+    const at = [0], sp = Math.min(cfg.spread, tr.length / 2);   // at most half a lap: anywhere on it
     for (let i = 1; i < n; i++) {
       let o = 0;
       for (let tries = 0; tries < 50; tries++) { o = rng.uniform(-sp, sp); if (at.every(a => Math.abs(a - o) >= cfg.minGap)) break; }
@@ -94,14 +96,14 @@ export class PackEnv extends LearnerEnv {
     for (let i = 0; i < n; i++) {
       const s = r.startAt + at[i], j = tr.pointAt(s).i, p = tr.pointAt(s, rng.uniform(-0.6, 0.6) * tr.hw[j]);
       c.x[i] = p.x; c.y[i] = p.y; c.yaw[i] = p.heading + rng.normal(0, 0.06); c.seg[i] = p.i;
-      c.vx[i] = rng.uniform(0.3, 1) * Math.min(vmax[j], 85); c.vy[i] = 0; c.r[i] = 0;
+      c.vx[i] = rng.uniform(0.3, 1) * Math.min(vmaxOf(tr, this.cars[i])[j], 85); c.vy[i] = 0; c.r[i] = 0;
       r.progress[i] = at[i];
     }
     walls(c, tr, 0, r.rng);
     r.prevS.set(c.s); r.bestProgress.set(r.progress);
   }
   step(a) {
-    const c = this.cfg, race = this.race, S = OBS_SIZE;
+    const c = this.cfg, race = this.race, S = this.S;
     for (let j = 0; j < N_ACT; j++) this.acts[j] = Math.max(-1, Math.min(1, a[j]));
     for (let i = 1; i < this.n; i++) greedyAction(this.rivals[this.lineup[i - 1]].ppo, this.obsAll, i * S, this.acts, i * N_ACT);
     let finished = false, stuck = false;
@@ -110,6 +112,7 @@ export class PackEnv extends LearnerEnv {
       stuck = race.c.active[0] === 1 && race.t - race.bestProgressT[0] > c.stuckTimeout;   // the learner's own, shorter rule
       if (stuck || race.c.dnf[0]) break;
     }
+    if (pastFinish(race)) finished = true;
     const contact = c.contactFaultOnly ? race.atFault[0] : race.contact[0], cost = c.contactCost * (contact - this.lastContact);
     this.lastContact = contact;
     const failCost = stuck && !race.c.dnf[0] && c.stopCost != null ? c.stopCost : c.stuckCost;
@@ -127,10 +130,10 @@ export class PackEnv extends LearnerEnv {
 // noise, collisions and damage on, the race's own rules (a car with no progress for 3 x stuckTimeout
 // retires). drivers: [{ppo, genes}], in grid order. Returns per car {pos, finished, time, dist, laps,
 // retired, stuckOut, contact, atFault, wall}.
-export function raceRun(track, drivers, {laps = 2, timeCap = 300, stuckTimeout = 6, repeat = 2, damage = 1, ease = 0} = {}) {
+export function raceRun(track, drivers, {laps = 2, timeCap = 300, stuckTimeout = 6, repeat = 2, damage = 1, ease = 0, seed = 1, race: more = null} = {}) {
   const n = drivers.length, rc = drivingRace({mode: 'laps', nLaps: laps, timeLimit: timeCap, stewards: false,
-    damageScale: damage, ease, stuckTimeout});
-  const race = new Race(track, n, n, rc, {genes: drivers.map(d => d.genes), seed: 1});
+    damageScale: damage, ease, stuckTimeout, ...more});
+  const race = new Race(track, n, n, rc, {genes: drivers.map(d => d.genes), cars: drivers.map(d => d.car ?? null), seed});
   new DrivenRace(race, drivers.map(d => d.ppo), repeat).run();
   const stuckOut = i => race.dnfReason[i] === 'stuck';
   const key = i => race.finished[i] ? race.finishTime[i] : 1e6 - race.progress[i];

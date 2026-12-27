@@ -219,6 +219,7 @@ export class Track {
     this.seed = meta.seed ?? null;
     this.real = !!meta.real;
     this.meta = meta;
+    this.sprint = meta.sprint ?? null;  // m from the start line to a finish line before the end of the lap: raced once, start to finish
     // half-width per point (real circuits vary along the lap); halfWidth is the lap average
     this.hw = meta.widths ? Float64Array.from(meta.widths) : new Float64Array(n).fill(meta.halfWidth || HALF_WIDTH);
     this.halfWidth = this.hw.reduce((a, b) => a + b, 0) / n;

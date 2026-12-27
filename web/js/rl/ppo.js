@@ -8,6 +8,7 @@
 // better decisions, never too far in one update (the PPO clip).
 
 import {Rng} from '../rng.js';
+import {inputIndex, ALL_LABELS} from '../brain.js';
 
 const LOG2PI = Math.log(2 * Math.PI);
 
@@ -178,11 +179,12 @@ export class RunningNorm {
   // counts: samples per input. An input that varies for the first time (rivals, dirty air or damage, met
   // after thousands of rounds of zeros) restarts its statistics from that batch, instead of having its
   // variance diluted by every earlier sample (which kept its scale tiny for hundreds of rounds).
-  constructor(n) { this.n = n; this.mean = new Float64Array(n); this.var = new Float64Array(n).fill(1); this.count = 1e-4; this.counts = new Float64Array(n).fill(1e-4); }
-  update(X, rows) {
-    const n = this.n, bm = new Float64Array(n), bv = new Float64Array(n);
-    for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) bm[k] += X[r * n + k] / rows;
-    for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) { const d = X[r * n + k] - bm[k]; bv[k] += d * d / rows; }
+  // pick: which columns of a raw row are this driver's inputs (null: the first n)
+  constructor(n, pick = null) { this.n = n; this.pick = pick; this.mean = new Float64Array(n); this.var = new Float64Array(n).fill(1); this.count = 1e-4; this.counts = new Float64Array(n).fill(1e-4); }
+  update(X, rows, S = this.n) {                                // S: width of a row of X
+    const n = this.n, at = this.pick ?? Int32Array.from({length: n}, (_, k) => k), bm = new Float64Array(n), bv = new Float64Array(n);
+    for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) bm[k] += X[r * S + at[k]] / rows;
+    for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) { const d = X[r * S + at[k]] - bm[k]; bv[k] += d * d / rows; }
     for (let k = 0; k < n; k++) {
       const c = this.counts[k];
       if (this.var[k] < UNSEEN_VAR && bv[k] >= UNSEEN_VAR) { this.mean[k] = bm[k]; this.var[k] = bv[k]; this.counts[k] = rows; continue; }
@@ -197,9 +199,10 @@ export class RunningNorm {
   // has met them) passes through unscaled rather than divided by almost nothing, which would send its first
   // non-zero value to the +-5 limit. Inputs are built to be about unit scale (brain.js).
   apply(x, out, xo = 0, oo = 0) {
+    const at = this.pick;
     for (let k = 0; k < this.n; k++) {
       const v = this.var[k], sd = v < UNSEEN_VAR ? 1 : Math.sqrt(v + 1e-8);
-      out[oo + k] = Math.max(-5, Math.min(5, (x[xo + k] - this.mean[k]) / sd));
+      out[oo + k] = Math.max(-5, Math.min(5, (x[xo + (at ? at[k] : k)] - this.mean[k]) / sd));
     }
     return out;
   }
@@ -219,15 +222,48 @@ export const PPO_DEFAULTS = {
   logStdMinEnd: null, logStdMinFrom: 0, logStdMinTo: 1,
 };
 
+const ALL_NAMES = n => ALL_LABELS.slice(0, n);
+const NEAR = 0.3;   // a new layer passes values on through tanh(NEAR x) / NEAR, nearly a straight line
+
+// net enlarged to `sizes` (see PPO.upgrade), with its optimiser's memory; extra: parameters after the network's (log sd).
+function growNet(net, sizes, opt, rng, extra = 0) {
+  let S = net.sizes.slice(), p = net.p, m = opt.m, v = opt.v;
+  if (sizes.length < S.length || sizes.some((s, l) => l < S.length - 1 && s < S[l])) throw new Error(`a network cannot shrink: ${S} to ${sizes}`);
+  const avg = Float64Array.from(v).reduce((a, b) => a + b, 0) / v.length, tail = a => a.subarray(a.length - extra);
+  while (S.length < sizes.length) {                            // a layer that passes on the last one's values, before the output
+    const L = S.length - 1, a = S[L - 1], out = S[L], linear = L === 1, w = linear ? out : a, N = [...S.slice(0, L), w, out], q = new MLP(N, null);
+    if (w > sizes[L]) throw new Error(`the new layer needs at least ${w} neurons`);
+    const from = q.offs[L - 1], A = q.offs[L - 1], B = q.offs[L], qm = new Float64Array(q.n + extra), qv = new Float64Array(q.n + extra).fill(avg);
+    q.p.set(p.subarray(0, from)); qm.set(m.subarray(0, from)); qv.set(v.subarray(0, from));
+    if (linear) { for (let i = 0; i < a * out + out; i++) q.p[A + i] = NEAR * p[from + i]; for (let u = 0; u < out; u++) q.p[B + u * out + u] = 1 / NEAR; }
+    else { for (let k = 0; k < a; k++) q.p[A + k * w + k] = NEAR; for (let i = 0; i < a * out; i++) q.p[B + i] = p[from + i] / NEAR; for (let u = 0; u < out; u++) q.p[B + a * out + u] = p[from + a * out + u]; }
+    if (extra) { tail(qm).set(tail(m)); tail(qv).set(tail(v)); }
+    S = N; p = q.p; m = qm; v = qv;
+  }
+  const src = new MLP(S, null), q = new MLP(sizes, rng, Math.SQRT2), qm = new Float64Array(q.n + extra), qv = new Float64Array(q.n + extra).fill(avg);
+  for (let l = 0; l < sizes.length - 1; l++) {
+    const a0 = S[l], b0 = S[l + 1], a1 = sizes[l], b1 = sizes[l + 1];
+    for (let k = 0; k <= a1; k++) for (let u = 0; u < b1; u++) {     // k = a1: the biases
+      const to = q.offs[l] + k * b1 + u, at = u < b0 && (k < a0 || k === a1) ? src.offs[l] + (k === a1 ? a0 : k) * b0 + u : -1;
+      if (at >= 0) { q.p[to] = p[at]; qm[to] = m[at]; qv[to] = v[at]; } else if (u < b0) q.p[to] = 0;
+    }
+  }
+  if (extra) { tail(qm).set(tail(m)); tail(qv).set(tail(v)); }
+  return {net: q, opt: {m: qm, v: qv, t: opt.t}};
+}
+
 export class PPO {
   constructor(obsSize, actSize, opts = {}, seed = 1) {
-    this.cfg = {...PPO_DEFAULTS, ...opts};
+    const {inputs = null, ...rest} = opts;                     // inputs: labels of brain.js's catalogue (null: the first obsSize)
+    this.cfg = {...PPO_DEFAULTS, ...rest};
     const c = this.cfg, rng = this.rng = new Rng(seed);
+    if (inputs) obsSize = inputs.length;
+    this.inputs = inputs ? [...inputs] : null;
     this.obsSize = obsSize; this.actSize = actSize;
     this.pi = new MLP([obsSize, ...c.hidden, actSize], rng, 0.01);
     this.vf = new MLP([obsSize, ...(c.vfHidden ?? c.hidden), 1], rng, 1);
     this.logStd = new Float64Array(actSize).fill(c.logStdInit);
-    this.norm = new RunningNorm(obsSize);
+    this.norm = new RunningNorm(obsSize, inputIndex(this.inputs));
     this.optPi = new Adam(this.pi.n + actSize, c.lr);
     this.optV = new Adam(this.vf.n, c.lr);
     this.updates = 0;
@@ -260,11 +296,12 @@ export class PPO {
   // batch: the same numbers as n calls of act() in turn (the same sums in the same order, the same noise draws in
   // the same order), without their allocations. Writes per row the normalised observation to X, the sampled
   // action (unclipped) to A, and the log probability and value to LOGP and V.
-  actMany(raw, X, i0, n, A, LOGP, V) {
+  // raw's rows are W wide (more than the driver's inputs when it has a list of its own).
+  actMany(raw, X, i0, n, A, LOGP, V, W = this.obsSize) {
     const S = this.obsSize, M = this.actSize;
     if (this._rowsN !== n) { this._xb = new Float64Array(n * S); this._rows = Int32Array.from({length: n}, (_, r) => r); this._rowsN = n; }
     const xb = this._xb;
-    for (let r = 0; r < n; r++) this.norm.apply(raw, xb, (i0 + r) * S, r * S);
+    for (let r = 0; r < n; r++) this.norm.apply(raw, xb, (i0 + r) * W, r * S);
     X.set(xb, i0 * S);
     const MU = this.pi.forwardBatch(xb, this._rows, S), VV = this.vf.forwardBatch(xb, this._rows, S);
     for (let r = 0; r < n; r++) {
@@ -299,6 +336,30 @@ export class PPO {
     if (c.logStdMinEnd == null) return c.logStdMin;
     const f = Math.min(1, Math.max(0, (this.updates - c.logStdMinFrom) / Math.max(1, c.logStdMinTo - c.logStdMinFrom)));
     return c.logStdMin + (c.logStdMinEnd - c.logStdMin) * f;
+  }
+  // An upgrade: larger hidden layers, more hidden layers and/or more inputs, without losing what was learned. New
+  // neurons and inputs start with no influence on what follows them, so the driver acts exactly as before (within
+  // about 1% when a layer is added) and training puts them to use. hidden: the policy's new layer sizes, none
+  // smaller than today's; inputs: labels, today's included; vfHidden: the critic's. The critic grows with new inputs.
+  // explore: raise the exploration noise to at least this (log sd): for a driver whose car or tracks change a lot;
+  // relearnScale: how many samples of input statistics to keep, so the scaling follows the new car (null: all).
+  upgrade({hidden = this.cfg.hidden, vfHidden = null, inputs = null, explore = null, relearnScale = null} = {}) {
+    const old = this.norm, before = this.obsSize;
+    const names = inputs && [...(this.inputs ?? ALL_NAMES(before)), ...inputs.filter(l => !(this.inputs ?? ALL_NAMES(before)).includes(l))];
+    if (names) {
+      this.inputs = names; this.obsSize = names.length; this._x = new Float64Array(names.length); this._rowsN = 0;
+      const nm = this.norm = new RunningNorm(names.length, inputIndex(names));
+      for (const k of ['mean', 'var', 'counts']) nm[k].set(old[k]);
+      nm.count = old.count;
+    }
+    const M = this.actSize, vh = vfHidden ?? this.cfg.vfHidden ?? this.cfg.hidden, lr = this.cfg.lr;
+    const pi = growNet(this.pi, [this.obsSize, ...hidden, M], this.optPi, this.rng, M), vf = growNet(this.vf, [this.obsSize, ...vh, 1], this.optV, this.rng);
+    this.pi = pi.net; this.optPi = Object.assign(new Adam(pi.net.n + M, lr), pi.opt);
+    this.vf = vf.net; this.optV = Object.assign(new Adam(vf.net.n, lr), vf.opt);
+    this.cfg = {...this.cfg, hidden: [...hidden], vfHidden: [...vh]};
+    if (explore != null) for (let j = 0; j < M; j++) this.logStd[j] = Math.max(this.logStd[j], explore);
+    if (relearnScale != null) for (let k = 0; k < this.obsSize; k++) this.norm.counts[k] = Math.min(this.norm.counts[k], relearnScale);
+    return this;
   }
   value(raw, ro = 0) { return this.vf.forward(this.norm.apply(raw, this._x, ro, 0))[0]; }
 
@@ -366,12 +427,12 @@ export class PPO {
   // compact in IndexedDB, in messages to workers and in exported files.
   state() {
     const f = a => Float32Array.from(a), adam = o => ({m: f(o.m), v: f(o.v), t: o.t});
-    return {cfg: this.cfg, obsSize: this.obsSize, actSize: this.actSize, pi: f(this.pi.p), vf: f(this.vf.p), logStd: f(this.logStd),
+    return {cfg: this.cfg, obsSize: this.obsSize, actSize: this.actSize, ...(this.inputs ? {inputs: [...this.inputs]} : {}), pi: f(this.pi.p), vf: f(this.vf.p), logStd: f(this.logStd),
       norm: {mean: f(this.norm.mean), var: f(this.norm.var), count: this.norm.count, counts: f(this.norm.counts)}, optPi: adam(this.optPi), optV: adam(this.optV),
       updates: this.updates, rng: this.rng.state(), ...(this.ret ? {ret: {...this.ret}} : {})};
   }
   static fromState(s) {
-    const p = new PPO(s.obsSize, s.actSize, s.cfg);
+    const p = new PPO(s.obsSize, s.actSize, s.inputs ? {...s.cfg, inputs: s.inputs} : s.cfg);
     p.pi.p.set(s.pi); p.vf.p.set(s.vf); p.logStd.set(s.logStd);
     p.norm.mean.set(s.norm.mean); p.norm.var.set(s.norm.var); p.norm.count = s.norm.count;
     if (s.norm.counts) p.norm.counts.set(s.norm.counts); else p.norm.counts.fill(s.norm.count);   // saved before counts per input

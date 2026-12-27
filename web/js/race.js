@@ -31,16 +31,17 @@ export function decodeStrategy(genes, plannedLaps, pitstops) {
 }
 
 export class Race {
+  // cars: per car, its spec (makeCar in config.js) or null: CAR
   // genes: array of per-car gene vectors (Float32Array) or null for the baseline car
   // startFrac: where the grid is, as a share of the lap from the start/finish line (time trials start
   // at different places so every part of a track gets practised; races use the real line, 0).
   // Distance (progress) is always counted from the car's own start.
-  constructor(track, nCars, K = nCars, cfg = raceConfig(), {genes = null, seed = 0, grid = null, names = null, timing = false, startFrac = 0} = {}) {
+  constructor(track, nCars, K = nCars, cfg = raceConfig(), {genes = null, cars = null, seed = 0, grid = null, names = null, timing = false, startFrac = 0} = {}) {
     if (nCars % K) throw new Error('nCars must be a multiple of the group size');
     Object.assign(this, {track, cfg, n: nCars, K, G: nCars / K, timing});
     this.rng = new Rng(seed);
     this.names = names || Array.from({length: nCars}, (_, i) => `#${i}`);
-    const c = this.c = new Cars(nCars), L = track.length;
+    const c = this.c = new Cars(nCars, cars), L = track.length;
     this.startAt = (((startFrac % 1) + 1) % 1) * L;
     this.plannedLaps = cfg.mode === 'laps' ? cfg.nLaps : Math.max(2, Math.round(cfg.timeLimit / 75));
     this.genes = Array.from({length: nCars}, (_, i) => genes ? genes[i] : DEFAULT_GENES);
@@ -60,14 +61,15 @@ export class Race {
     this.progress = z(); this.prevS = z();
     for (let i = 0; i < nCars; i++) {
       const slot = grid ? grid[i] : i % K;
-      const s0 = -12 - 8 * slot, d0 = K > 1 ? (slot % 2 === 0 ? 2.5 : -2.5) : 0;
+      // side by side on the line (drag strips: meta.grid 'line'), or staggered two by two
+      const row = track.meta.grid === 'line', s0 = row ? -12 : -12 - 8 * slot, d0 = K < 2 ? 0 : row ? (slot - (K - 1) / 2) * 3.2 : slot % 2 === 0 ? 2.5 : -2.5;
       const p = track.pointAt(this.startAt + s0, d0);
       c.x[i] = p.x; c.y[i] = p.y; c.yaw[i] = p.heading; c.seg[i] = p.i;
       this.progress[i] = s0;
     }
     walls(c, track, 0, this.rng);       // initial projection
     this.prevS.set(c.s);
-    this.total = cfg.nLaps * L;
+    this.total = track.sprint ?? cfg.nLaps * L;     // a sprint is run once from its start line to its finish line
     this.timeCap = cfg.mode === 'time' ? cfg.timeLimit : Math.max(cfg.timeLimit, this.total / 25);
     this.t = 0;
     this.laps = new Int32Array(nCars); this.lapStart = z();
@@ -120,7 +122,7 @@ export class Race {
     else for (let i = 0; i < this.n; i++) { const b = N_ACT * i; c.steer[i] = actions[b]; c.pedal[i] = actions[b + 1]; }
     for (let k = 0; k < cfg.controlEvery; k++) {
       if (cfg.ease) this.easeControls();
-      integrate(c, tr, cfg.dt, cfg.tyreWear, this.fuelBurn);
+      integrate(c, tr, cfg.dt, cfg.tyreWear, this.fuelBurn, cfg.slowSteps);
       walls(c, tr, cfg.damageScale, this.rng);
       if (cfg.collisions && this.K > 1) {
         const ev = collide(c, this.K, cfg.damageScale, this.rng);

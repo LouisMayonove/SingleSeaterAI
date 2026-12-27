@@ -7,7 +7,7 @@
 
 import {Race} from '../race.js';
 import {drivingRace} from '../config.js';
-import {OBS_SIZE, N_ACT, observe} from '../brain.js';
+import {N_ACT, observe, obsWidth} from '../brain.js';
 import {gae, greedyAction} from './ppo.js';
 
 // The race settings of a timed run: one car alone (no collisions, no dirty air), no tyre wear, fuel or stops.
@@ -32,15 +32,16 @@ export function warmUp(ppo, envs, rng, steps = 0) {
 
 // envs: DriveEnv[]; steps per env. Returns statistics of the round.
 export function trainRound(ppo, envs, steps) {
-  const S = OBS_SIZE, Ne = envs.length, N = Ne * steps;
-  const X = new Float32Array(N * S), RAW = new Float32Array(N * S), A = new Float64Array(N * N_ACT), LOGP = new Float64Array(N),
+  // W: width of an observation row; S: the inputs this driver reads of it
+  const S = ppo.obsSize, W = envs[0].obs.length, Ne = envs.length, N = Ne * steps;
+  const X = new Float32Array(N * S), RAW = new Float32Array(N * W), A = new Float64Array(N * N_ACT), LOGP = new Float64Array(N),
     V = new Float64Array(N), R = new Float64Array(N), BOOT = new Float64Array(N), DONE = new Uint8Array(N);
   const episodes = [], envReward = new Float64Array(Ne), t0 = performance.now();
   for (let t = 0; t < steps; t++) for (let e = 0; e < Ne; e++) {
     const i = t * Ne + e, env = envs[e];
     if (e === 0) {                                    // every car's decision of this step, the networks run once for all
-      for (let k = 0; k < Ne; k++) RAW.set(envs[k].obs, (i + k) * S);
-      ppo.actMany(RAW, X, i, Ne, A, LOGP, V);
+      for (let k = 0; k < Ne; k++) RAW.set(envs[k].obs, (i + k) * W);
+      ppo.actMany(RAW, X, i, Ne, A, LOGP, V, W);
     }
     const r = env.step(A.subarray(i * N_ACT, (i + 1) * N_ACT));
     R[i] = r.reward; envReward[e] += r.reward;
@@ -57,7 +58,7 @@ export function trainRound(ppo, envs, steps) {
   const lastV = envs.map(env => ppo.value(env.obs));
   const {ADV, RET} = gae(R, DONE, V, lastV, steps, Ne, ppo.cfg.gamma, ppo.cfg.lam);
   const st = ppo.update({X, A, LOGP, ADV, RET, rows: N});
-  ppo.norm.update(RAW, N);
+  ppo.norm.update(RAW, N, W);
   const mean = k => episodes.length ? episodes.reduce((s, e) => s + +e[k], 0) / episodes.length : NaN;
   return {decisions: N, episodes: episodes.length, epDist: mean('dist'), epStuck: mean('failed'), epWall: mean('impact'),
     rewardPerStep, envReward, std: st.std, kl: st.kl, clipFrac: st.clipFrac, vLoss: st.vLoss,
@@ -71,7 +72,8 @@ export function trainRound(ppo, envs, steps) {
 export class DrivenRace {
   constructor(race, drivers, repeat = 1) {
     Object.assign(this, {race, drivers, repeat, tick: 0});
-    this.obs = new Float32Array(race.n * OBS_SIZE); this.acts = new Float32Array(race.n * N_ACT);
+    this.S = obsWidth(drivers);
+    this.obs = new Float32Array(race.n * this.S); this.acts = new Float32Array(race.n * N_ACT);
     this.times = Array.from({length: race.n}, () => []); this.lapsSeen = new Int32Array(race.n);
   }
   // one control step (1/20 s); returns whether the race is over
@@ -79,7 +81,7 @@ export class DrivenRace {
     const r = this.race;
     if (this.tick++ % this.repeat === 0) {
       observe(r, this.obs);
-      for (let i = 0; i < r.n; i++) greedyAction(this.drivers[i], this.obs, i * OBS_SIZE, this.acts, i * N_ACT);
+      for (let i = 0; i < r.n; i++) greedyAction(this.drivers[i], this.obs, i * this.S, this.acts, i * N_ACT);
     }
     const done = r.step(this.acts);
     for (let i = 0; i < r.n; i++) if (r.laps[i] > this.lapsSeen[i]) { this.lapsSeen[i] = r.laps[i]; this.times[i].push(+r.lastLap[i].toFixed(3)); }
@@ -98,8 +100,8 @@ export class DrivenRace {
 // progress or completes `laps` laps (or timeCap seconds). Returns {dist, laps: [lap times, s], stuck, time, wall}.
 // damage: damage scale (0 = indestructible, as in training so far; 1 = a race). dnf in the result: retired
 // with race-ending damage.
-export function evaluate(ppo, track, genes, {laps = 2, timeCap = 300, stuckTimeout = 3, repeat = 1, damage = 0, tyreWear = 0, ease = 0} = {}) {
-  const race = new Race(track, 1, 1, timedRunConfig({laps, timeCap, damage, tyreWear, stuckTimeout, ease}), {genes: [genes], seed: 1});
+export function evaluate(ppo, track, genes, {laps = 2, timeCap = 300, stuckTimeout = 3, repeat = 1, damage = 0, tyreWear = 0, ease = 0, car = null} = {}) {
+  const race = new Race(track, 1, 1, timedRunConfig({laps, timeCap, damage, tyreWear, stuckTimeout, ease}), {genes: [genes], cars: [car], seed: 1});
   const dr = new DrivenRace(race, [ppo], repeat).run();
   return {dist: +Math.max(0, race.progress[0]).toFixed(1), laps: dr.lapTimes(0, laps), stuck: !!race.stuck[0], dnf: !!race.c.dnf[0], time: +race.t.toFixed(2), wall: +race.c.wallImpact[0].toFixed(1)};
 }

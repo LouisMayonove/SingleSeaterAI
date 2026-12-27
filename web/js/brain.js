@@ -1,7 +1,7 @@
 // What a driver senses: the observation its neural network reads every decision (the networks
 // themselves are in rl/ppo.js).
 
-import {CAR, COMPOUNDS} from './config.js';
+import {CAR as BASE, COMPOUNDS} from './config.js';
 import {SETUP, N_SETUP} from './setup.js';
 
 export const PREVIEW = [10, 20, 35, 55, 80, 110, 150, 200, 260, 300];   // metres ahead (centreline points)
@@ -37,21 +37,60 @@ export const OBS_LABELS = [
 ];
 export const OBS_SIZE = OBS_LABELS.length;
 
+// The catalogue: every input a driver can be given. It starts with the inputs above (what a driver without a list
+// of its own reads), then the car's spec and a short memory. A driver with a list (PPO.inputs, labels of this
+// catalogue) reads only those, in that order. New inputs may only ever be added at the end, and none renamed:
+// saved drivers name theirs.
+const MASS0 = 800, CLF0 = BASE.clfBase + BASE.clfRange / 2, CLR0 = BASE.clrBase + BASE.clrRange / 2, CDA0 = BASE.cdaBase + (BASE.cdaFront + BASE.cdaRear) / 2;
+export const CAR_LABELS = ['car_power', 'car_mass', 'car_grip', 'car_downforce_front', 'car_downforce_rear', 'car_drag', 'car_brakes', 'car_lock'];
+// memory: these inputs as they were 1, 2 and 3 decisions (0.1 s each) ago; before that, or when nobody looked, as now
+export const MEMORY_INPUTS = ['speed', 'lateral_speed', 'yaw_rate', 'steer_angle', 'track_offset', 'heading_sin', 'last_steer', 'last_pedal'];
+export const MEMORY_LAGS = [1, 2, 3];
+const MEMORY_TICKS = 2, MEM_AT = MEMORY_INPUTS.map(l => OBS_LABELS.indexOf(l)), MEM_SLOTS = Math.max(...MEMORY_LAGS) * MEMORY_TICKS + 1;
+export const ALL_LABELS = [...OBS_LABELS, ...CAR_LABELS, ...MEMORY_LAGS.flatMap(g => MEMORY_INPUTS.map(l => `${l}_ago${g}`))];
+export const ALL_SIZE = ALL_LABELS.length;
+// Where a driver's inputs are in the catalogue (null for a driver without a list: the first OBS_SIZE).
+export function inputIndex(labels) {
+  if (!labels) return null;
+  return Int32Array.from(labels, l => { const k = ALL_LABELS.indexOf(l); if (k < 0) throw new Error(`unknown input ${l}`); return k; });
+}
+// How wide a car's row of observations must be for these drivers: the whole catalogue as soon as one has a list.
+export const obsWidth = drivers => drivers.some(d => d.inputs) ? ALL_SIZE : OBS_SIZE;
+
+function extras(race, obs, S) {
+  const c = race.c, n = race.n, tick = Math.round(race.t * 20), M = MEM_AT.length;
+  const log = race.memory ??= {tick: new Int32Array(MEM_SLOTS).fill(-1), x: new Float32Array(MEM_SLOTS * n * M)}, now = tick % MEM_SLOTS;
+  log.tick[now] = tick;
+  for (let i = 0; i < n; i++) {
+    const o = i * S, sp = c.spec[i], fw = c.frontWing[i], rw = c.rearWing[i];
+    let k = o + OBS_SIZE;
+    obs[k++] = sp.power / BASE.power; obs[k++] = sp.mass / MASS0; obs[k++] = sp.mu / BASE.mu;
+    obs[k++] = (sp.clfBase + sp.clfRange * fw) / CLF0; obs[k++] = (sp.clrBase + sp.clrRange * rw) / CLR0;
+    obs[k++] = (sp.cdaBase + sp.cdaFront * fw + sp.cdaRear * rw) / CDA0;
+    obs[k++] = sp.maxBrakeForce / BASE.maxBrakeForce; obs[k++] = sp.maxSteer / BASE.maxSteer;
+    for (let m = 0; m < M; m++) log.x[(now * n + i) * M + m] = obs[o + MEM_AT[m]];
+    for (const g of MEMORY_LAGS) {
+      const t = tick - g * MEMORY_TICKS, slot = t >= 0 && log.tick[t % MEM_SLOTS] === t ? t % MEM_SLOTS : now;
+      for (let m = 0; m < M; m++) obs[k++] = log.x[(slot * n + i) * M + m];
+    }
+  }
+}
+
 const wrap = a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
 const clip = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 const fin = v => Number.isFinite(v) ? v : 0;
 
-// Fill obs (Float32Array n * OBS_SIZE) with every car's observation.
+// Fill obs with every car's observation, a row per car: OBS_SIZE wide, or ALL_SIZE (the whole catalogue) if obs has room.
 export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
-  const c = race.c, tr = race.track, n = c.n, K = race.K;
+  const c = race.c, tr = race.track, n = c.n, K = race.K, S = obs.length / n;
   const total = race.cfg.mode === 'laps' ? race.total : race.cfg.timeLimit * 70;
   const near = new Int32Array(N_OPP), nearD = new Float64Array(N_OPP);
   for (let i = 0; i < n; i++) {
-    const o = i * OBS_SIZE;
+    const o = i * S;
     let k = o;
     const cy = Math.cos(c.yaw[i]), sy = Math.sin(c.yaw[i]), hw = c.hw[i] || tr.halfWidth;
     obs[k++] = c.vx[i] / 90; obs[k++] = c.vy[i] / 10; obs[k++] = c.r[i] / 1.5;
-    obs[k++] = c.delta[i] / CAR.maxSteer; obs[k++] = c.reverse[i];
+    obs[k++] = c.delta[i] / c.spec[i].maxSteer; obs[k++] = c.reverse[i];
     obs[k++] = c.steer[i]; obs[k++] = c.pedal[i];          // its last requests, so it can steer smoothly (steerChangeCost)
     // where the car is across the track: offset, distance to each edge (negative = beyond it) and wall,
     // and the surface under each wheel (0 track or kerb, then 1/3 tarmac, 2/3 grass, 1 gravel run-off)
@@ -128,5 +167,6 @@ export function observe(race, obs = new Float32Array(race.n * OBS_SIZE)) {
     }
     for (let q = o; q < k; q++) obs[q] = fin(obs[q]);
   }
+  if (S >= ALL_SIZE) extras(race, obs, S);
   return obs;
 }

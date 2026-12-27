@@ -5,6 +5,7 @@
 //   'real:monza~m' a real circuit mirrored (~m), driven the other way (~r) or both (~mr); for experiments
 
 import {Track} from './track.js';
+import {GAME_TRACKS, buildGameTrack} from './gametracks.js';
 
 let circuits = [];
 const cache = new Map();
@@ -33,6 +34,7 @@ export async function loadCircuits(base) {
 // A track's name for people: the circuit's name, or 'Generated #1003'; the short form drops '-Francorchamps'.
 export const trackName = key => {
   const [kind, id] = key.split(':');
+  if (kind === 'game') return GAME_TRACKS[id]?.name ?? id;
   return kind === 'real' ? (circuits.find(c => c.id === id)?.name ?? id) : `Generated #${id}`;
 };
 export const shortTrackName = key => trackName(key).replace('-Francorchamps', '');
@@ -43,6 +45,7 @@ export function getTrack(key) {
   const [kind, id] = key.split(':');
   let tr;
   if (id.includes('~')) { const [base, how] = id.split('~'); tr = getTrack(`${kind}:${base}`).transformed(how); }
+  else if (kind === 'game') tr = buildGameTrack(id);
   else if (kind === 'real') {
     const d = circuits.find(c => c.id === id);
     if (!d) throw new Error(`unknown circuit ${id} (circuits not loaded?)`);

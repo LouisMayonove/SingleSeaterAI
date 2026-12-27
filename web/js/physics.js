@@ -114,11 +114,16 @@ export function gripFactor(c, i, axle) {
 }
 
 // ---------------------------------------------------------------- dynamics
-export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
+// slowSteps: a car slower than SLOW is moved in this many smaller steps. At 60 Hz the tyres' sideways force overshoots
+// there (its settling time shrinks with speed) and the car's rotation flips back and forth at every step; 4 cures it.
+export const SLOW = 10;   // m/s
+export function integrate(c, track, dtStep, tyreWear = 1, fuelBurn = 0, slowSteps = 1) {
   const L = CAR.wheelbase, wheelArr = c.wheelArr ??= [c.surfFL, c.surfFR, c.surfRL, c.surfRR];
   for (let i = 0; i < c.n; i++) {
-    c.ghost[i] = Math.max(c.ghost[i] - dt, 0);
+    c.ghost[i] = Math.max(c.ghost[i] - dtStep, 0);
     if (!c.active[i]) continue;
+    const subs = slowSteps > 1 && Math.hypot(c.vx[i], c.vy[i]) < SLOW ? slowSteps : 1, dt = dtStep / subs;
+    for (let sub = 0; sub < subs; sub++) {
     const sp = c.spec[i], m = sp.mass + c.fuel[i];
     const vx = c.vx[i], vy = c.vy[i], r = c.r[i];
     const v = Math.hypot(vx, vy), q = 0.5 * RHO * v * v;
@@ -235,6 +240,7 @@ export function integrate(c, track, dt, tyreWear = 1, fuelBurn = 0) {
     c.y[i] += (vxN * sy + vyN * cy) * dt;
     c.yaw[i] += rN * dt;
     c.axf[i] += (ax - c.axf[i]) * Math.min(1, dt * 12);
+    }
   }
 }
 
