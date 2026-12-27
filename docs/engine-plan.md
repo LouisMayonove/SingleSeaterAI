@@ -326,6 +326,29 @@ rescues. Same eight 32-32 drivers, damage 0.3, four sets of races (160, 320 and 
 * Levels 3 / 4 / 5 with 10 cars, 8 m, contact damage: 86 / 92 / 81% stopped at 45 s, **97 / 96 / 88%** when all may finish.
 * The gap, contact damage and cut-off settings are only in a copy, not in the engine.
 
+**A fairer blame rule (28 December): right in staged contacts, no help to racing.** The old rule blamed the car slightly behind in side
+contact, whoever moved over; `blame.js` judges movement along the track. The idea that this taught drivers to push was tested by
+repeating the 900 updates with the new rule (same 8 starting drivers, best kept) and is **not confirmed**. Damage 0.3, all may finish,
+four sets of races, finishing with 2 / 4 / 10 cars:
+
+| Contact damage | Gap | Practised with the old rule | Practised with the new rule |
+|---|---|---|---|
+| to both cars | 8 m | 82 / 74 / 51 | 86 / 72 / 49 |
+| to both cars | 20 m | 92 / 80 / 55 | 88 / 73 / 53 |
+| by share of the blame | 8 m | 86 / 84 / 67 | 92 / 80 / 64 |
+| by share of the blame | 20 m | 94 / 89 / 74 | 90 / 83 / 70 |
+| only to a car with 65% of the blame | 8 m | 88 / 88 / 73 | 91 / 83 / 68 |
+| only to a car with 65% of the blame | 20 m | 94 / 86 / 76 | 94 / 79 / 69 |
+| none | 8 m | 92 / 92 / 91 | 94 / 87 / 84 |
+| none | 20 m | 94 / 96 / 90 | 95 / 87 / 84 |
+
+* One training run a driver: the new rule's drivers look a little worse with 4 and 10 cars, which may be chance.
+* Damage by blame reaches 80% with 4 cars, not with 10. The damage variants are only in a copy.
+* Not tested: whether ramming appears when drivers go on learning without contact damage.
+
+**Track limits** (`tracklimits.js`): 5 s for time or places gained off the track. The drivers above, races of 4 cars, 320 car races: about 750
+trips off the track, 1 penalty, 4 warnings. Drivers do not learn from it yet. An estimate from the ideal lap was wrong in most of its penalties.
+
 ### Stage 7, final upgrade chains: every order fails at least one upgrade (seeds 1401-1408)
 
 Ten upgrades, 50 updates each. Mark: 7 of 8 seeds back after every upgrade, and an end pace above a fresh level-5 driver's
