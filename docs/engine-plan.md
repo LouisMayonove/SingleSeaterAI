@@ -103,6 +103,26 @@ no upgrade. Real speed (mean of the last three tests), control 0.717:
 * Next: `brakes` 6, 8, 10.5, 14, 20, 52 kN and `weight` 1400, 1250, 1120, 1000, 890, 798 kg, brake strength counted in
   the ideal time (full car unchanged on 8 tracks). Stages 6 and 7 used the old parts and are to be run again.
 
+### Stage 8, value of each upgrade, second run with the new parts (seeds 701-708)
+
+Speed against no upgrade, level 4 circuits. Car parts with 100 updates, with and without extra exploration at the upgrade:
+
+| Part | Plain | Faster seeds | With exploration | Faster seeds |
+|---|---|---|---|---|
+| tyres | **+5.8%** | 8/8 | +4.9% | 8/8 |
+| wings | **+1.4%** | 7/8 | +1.0% | 6/8 |
+| engine | 0.0% | 4/8 | -0.9% | 0/8 |
+| brakes, weight, steering | -0.2 to -0.3% | 2-4/8 | -0.6 to -1.7% | 1/8 |
+
+Driver upgrades with 200 updates and extra exploration: far sensors **+2.5%** (8/8), memory **+2.1%** (8/8), 32 neurons
+0.0% (5/8), second layer -0.4% (3/8), 32-32 -0.2% (4/8).
+
+* Kept: no extra exploration for a car part. It drops the speed at once (engine 0.692 to 0.580) and 100 updates do not
+  make up for it.
+* Engine, brakes, weight and steering do not pass on these circuits, new values or not.
+* Neurons added to a trained driver gain nothing, though a fresh 32-32 beats a fresh 16 by 7% (level 5). To find out:
+  a fresh 32-32 with the same total training here, and growing without extra exploration.
+
 ### Stage 8, results of network size and depth: neurons pay, layers past the second do not (seeds 401-408)
 
 From scratch, car 3 with the old parts, level 5 circuits, 300 updates; mean of the last three tests. "s" = seconds per
