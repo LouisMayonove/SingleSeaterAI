@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Training speed test</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px 16px; }
+  button { font: inherit; padding: 12px 20px; min-height: 44px; }
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; } th, td { text-align: left; padding: 8px 4px; border-bottom: 1px solid #8884; } td { font-variant-numeric: tabular-nums; }
+  #state { min-height: 1.5em; }
+</style>
+<h1>Training speed test</h1>
+<p>Trains small drivers the way the game will, for a minute or two. Keep this page open and the screen on.</p>
+<button id="go">Start</button>
+<p id="state" role="status"></p>
+<table><thead><tr><th>Driver</th><th>Workers</th><th>Seconds per update</th><th>Updates a minute, all workers</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="note"></p>
+<script type="module">
+const $ = q => document.querySelector(q), out = {agent: navigator.userAgent, threads: navigator.hardwareConcurrency, runs: []};
+const one = (level, updates, seed) => new Promise((ok, no) => { const w = new Worker('js/speedworker.js', {type: 'module'}); w.onmessage = e => { w.terminate(); e.data.error ? no(new Error(e.data.error)) : ok(e.data); }; w.onerror = e => no(new Error(e.message || 'worker failed')); w.postMessage({level, updates, seed}); });
+async function run() {
+  $('#go').disabled = true; $('#rows').textContent = '';
+  const all = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1));
+  try {
+    for (const [level, n] of [['small', 1], ['medium', 1], ['full', 1], ['medium', all], ['full', all]]) {
+      $('#state').textContent = `Testing: ${level} driver, ${n} worker${n > 1 ? 's' : ''}…`;
+      const r = await Promise.all(Array.from({length: n}, () => one(level, 6, 1))), s = r.reduce((a, x) => a + x.ms, 0) / n / 1000;
+      out.runs.push({level, workers: n, seconds: +s.toFixed(3), hash: r[0].hash});
+      const tr = document.createElement('tr'); for (const v of [level, n, s.toFixed(2), Math.round(60 * n / s)]) { const td = document.createElement('td'); td.textContent = v; tr.append(td); } $('#rows').append(tr);
+    }
+    $('#state').textContent = 'Done.';
+    $('#note').textContent = `Maths fingerprint: ${out.runs.slice(0, 3).map(r => r.hash).join(' ')} · ${out.threads} threads`;
+  } catch (e) { $('#state').textContent = 'Failed: ' + e.message; out.error = e.message; }
+  $('#go').disabled = false;
+  if (new URLSearchParams(location.search).has('report')) fetch('/report', {method: 'POST', body: JSON.stringify(out)});   // only with the test server of experiments/speed-server.mjs
+}
+$('#go').onclick = run;
+if (new URLSearchParams(location.search).has('auto')) run();
+</script>
+</html>

@@ -140,5 +140,5 @@ export function raceRun(track, drivers, {laps = 2, timeCap = 300, stuckTimeout =
   const order = [...Array(n).keys()].sort((a, b) => key(a) - key(b));
   return drivers.map((_, i) => ({pos: order.indexOf(i) + 1, finished: !!race.finished[i], time: race.finished[i] ? +race.finishTime[i].toFixed(2) : null,
     dist: +Math.max(0, race.progress[i]).toFixed(0), laps: race.laps[i], retired: !!race.c.dnf[i] && !stuckOut(i), stuckOut: stuckOut(i),
-    contact: +race.contact[i].toFixed(1), atFault: +race.atFault[i].toFixed(1), wall: +race.c.wallImpact[i].toFixed(1)}));
+    contact: +race.contact[i].toFixed(1), atFault: +race.atFault[i].toFixed(1), wall: +race.c.wallImpact[i].toFixed(1), rescues: race.rescues[i]}));
 }

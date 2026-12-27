@@ -41,13 +41,13 @@ export function timed(ppo, tr, car, {damage = 0, race: more = GAME_RACE, laps = 
   const dr = new DrivenRace(race, [ppo], 2), c = race.c; let sl = 0, sn = 0;
   while (!dr.step()) if (Math.abs(tr.curv[c.seg[0]]) < 1 / 400 && c.vx[0] > 15) { sl += (c.slideF[0] + c.slideR[0]) / (c.spec[0].mass * c.vx[0]); sn++; }
   const dist = tr.sprint ?? laps * tr.length, fin = !!race.finished[0], ideal = (tr.ideal ??= new Map()).get(car) ?? tr.ideal.set(car, idealTime(tr, car, dist)).get(car);
-  return {fin, time: fin ? race.finishTime[0] : null, pace: fin ? ideal / race.finishTime[0] : 0, share: Math.min(1, Math.max(0, race.progress[0] / dist)), wall: race.c.wallImpact[0], slide: sn ? sl / sn : 0, stuck: !!race.stuck[0],
+  return {fin, clean: fin && !race.rescues[0], time: fin ? race.finishTime[0] : null, pace: fin ? ideal / race.finishTime[0] : 0, share: Math.min(1, Math.max(0, race.progress[0] / dist)), wall: race.c.wallImpact[0], slide: sn ? sl / sn : 0, stuck: !!race.stuck[0],
     // how a failed run ended: where (m along the lap), speed 8 s before the end, across the track, nose off the track's direction
     end: fin ? null : `${race.stuck[0] ? 'stuck' : c.dnf[0] ? 'out' : 'slow'}@${c.s[0].toFixed(0)} d${c.d[0].toFixed(0)}/${c.hw[0].toFixed(0)} nose${Math.round(((c.yaw[0] - tr.heading[c.seg[0]]) * 57.3 % 360 + 540) % 360 - 180)} pedal${c.pedal[0].toFixed(1)} steer${c.steer[0].toFixed(1)} rev${c.reverse[0]} wall${race.c.wallImpact[0].toFixed(0)}`};
 }
 export function testAll(ppo, keys, car, opts) {
   const r = keys.map(k => timed(ppo, T.getTrack(k), car, opts)), mean = f => r.reduce((s, x) => s + +f(x), 0) / r.length;
-  return {fin: +mean(x => x.fin).toFixed(3), pace: +mean(x => x.pace).toFixed(3), wall: +mean(x => x.wall).toFixed(1), slide: +mean(x => x.slide).toFixed(2), stuck: +mean(x => x.stuck).toFixed(2), by: Object.fromEntries(keys.map((k, i) => [k.replace('game:', ''), +r[i].pace.toFixed(2)])), ends: Object.fromEntries(keys.flatMap((k, i) => r[i].end ? [[k.replace('game:', ''), r[i].end]] : []))};
+  return {fin: +mean(x => x.fin).toFixed(3), clean: +mean(x => x.clean).toFixed(3), pace: +mean(x => x.pace).toFixed(3), wall: +mean(x => x.wall).toFixed(1), slide: +mean(x => x.slide).toFixed(2), stuck: +mean(x => x.stuck).toFixed(2), by: Object.fromEntries(keys.map((k, i) => [k.replace('game:', ''), +r[i].pace.toFixed(2)])), ends: Object.fromEntries(keys.flatMap((k, i) => r[i].end ? [[k.replace('game:', ''), r[i].end]] : []))};
 }
 
 export function career(a) {
@@ -69,9 +69,9 @@ export function career(a) {
     test(0);
     for (let it = 1; it <= st.n; it++) { const t = performance.now(); trainRound(ppo, envs, app.steps); ms += performance.now() - t; if (it % every === 0 || it === st.n) test(it); }
     const all = rows.find(r => r.fin === 1), half = rows.slice(Math.ceil(rows.length / 2)), m = k => half.reduce((s, r) => s + r[k], 0) / half.length;
-    const sum = {stage: st.label ?? si, params: ppo.pi.n, inputs: ppo.obsSize, sPerUpdate: +(ms / 1000 / st.n).toFixed(2), start: [rows[0].fin, rows[0].pace], firstAll: all?.it ?? null, late: [+m('fin').toFixed(2), +m('pace').toFixed(2)], slide: +m('slide').toFixed(2), stuck: +m('stuck').toFixed(2), best: [best.fin, best.pace], bestAt: best.it, seconds: Math.round((performance.now() - t0) / 1000)};
+    const sum = {stage: st.label ?? si, params: ppo.pi.n, inputs: ppo.obsSize, sPerUpdate: +(ms / 1000 / st.n).toFixed(2), start: [rows[0].fin, rows[0].pace], firstAll: all?.it ?? null, late: [+m('fin').toFixed(2), +m('pace').toFixed(2)], clean: +m('clean').toFixed(2), slide: +m('slide').toFixed(2), stuck: +m('stuck').toFixed(2), best: [best.fin, best.pace], bestAt: best.it, seconds: Math.round((performance.now() - t0) / 1000)};
     out.push({...sum, rows, bestBy: best.by});
-    console.log(`${a.name} seed ${a.seed} [${sum.stage}] ${sum.inputs} in, ${JSON.stringify(st.hidden)} ${sum.params} par, ${sum.sPerUpdate} s/up | start fin ${sum.start[0]} pace ${sum.start[1]} | all tracks first at ${sum.firstAll} | second half fin ${sum.late[0]} pace ${sum.late[1]} slide ${sum.slide} | best pace ${sum.best[1]} fin ${sum.best[0]} at ${sum.bestAt}${a.verbose ? ' ' + JSON.stringify(best.by) : ''}`);
+    console.log(`${a.name} seed ${a.seed} [${sum.stage}] ${sum.inputs} in, ${JSON.stringify(st.hidden)} ${sum.params} par, ${sum.sPerUpdate} s/up | start fin ${sum.start[0]} pace ${sum.start[1]} | all tracks first at ${sum.firstAll} | second half fin ${sum.late[0]} clean ${sum.clean} pace ${sum.late[1]} slide ${sum.slide} | best pace ${sum.best[1]} fin ${sum.best[0]} at ${sum.bestAt}${a.verbose ? ' ' + JSON.stringify(best.by) : ''}`);
   });
   fs.writeFileSync(path.join(ROOT, `experiments/logs/career-${a.name}-s${a.seed}.json`), JSON.stringify({args: a, stages: out}));
   if (a.save) fs.writeFileSync(path.join(ROOT, `experiments/checkpoints/career-${a.name}-s${a.seed}.json`), plain(best.state));

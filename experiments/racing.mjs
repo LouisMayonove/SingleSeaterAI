@@ -38,16 +38,16 @@ export function fieldTest(drivers, car, keys, {fields = [2, 4, 10], laps = 3, ra
       if (Number.isFinite(best) && solo) pace.push(best / solo);
     }
     const m = f => all.reduce((s, r) => s + +f(r), 0);
-    out[n] = {fin: +(m(r => r.finished) / all.length).toFixed(2), ret: +(m(r => r.retired) / all.length).toFixed(2), stuck: +(m(r => r.stuckOut) / all.length).toFixed(2), contact: +(m(r => r.contact) / km).toFixed(1), lead: pace.length ? +(pace.reduce((a, b) => a + b, 0) / pace.length).toFixed(2) : null};
+    out[n] = {fin: +(m(r => r.finished) / all.length).toFixed(2), ret: +(m(r => r.retired) / all.length).toFixed(2), stuck: +(m(r => r.stuckOut) / all.length).toFixed(2), clean: +(m(r => r.finished && !r.rescues) / all.length).toFixed(2), contact: +(m(r => r.contact) / km).toFixed(1), lead: pace.length ? +(pace.reduce((a, b) => a + b, 0) / pace.length).toFixed(2) : null};
   }
   return out;
 }
-export const fmt = t => Object.entries(t).map(([n, r]) => `${n} cars: ${Math.round(100 * r.fin)}% (ret ${Math.round(100 * r.ret)} stuck ${Math.round(100 * r.stuck)}) contact ${r.contact} lead x${r.lead}`).join(' | ');
+export const fmt = t => Object.entries(t).map(([n, r]) => `${n} cars: ${Math.round(100 * r.fin)}% clean ${Math.round(100 * r.clean)} (ret ${Math.round(100 * r.ret)} stuck ${Math.round(100 * r.stuck)}) contact ${r.contact} lead x${r.lead}`).join(' | ');
 
 export function racing(a) {
   const app = teamsConfig(), ppo = load(a.init), rng = new Rng(a.seed + 50), car = carOf(a.car), keys = keysOf(a.tracks), tracks = keys.map(getTrack), race = a.race ?? GAME_RACE;
   const pack = {envShare: 0.5, cars: 4, gridShare: 0.5, spread: 80, contactCost: 1, contactFaultOnly: false, stopCost: 10, old: 1, by: 0.05, ...a.pack}, test = {race, damage: a.testDamage ?? a.damage ?? 1, ...a.test};
-  const log = [], say = (it, extra = '') => { const t = fieldTest([ppo], car, keys, test), solo = testAll(ppo, keys, car, {damage: test.damage, race}); log.push({it, ...t, solo}); console.log(`${a.name} s${a.seed} @${it} solo ${solo.fin}/${solo.pace} | ${fmt(t)}${extra}`); };
+  const log = [], say = (it, extra = '') => { const t = fieldTest([ppo], car, keys, test), solo = testAll(ppo, keys, car, {damage: test.damage, race}); log.push({it, ...t, solo}); console.log(`${a.name} s${a.seed} @${it} solo ${solo.fin}/${solo.clean}/${solo.pace} | ${fmt(t)}${extra}`); };
   const every = a.every ?? a.n; say(0);
   ppo.upgrade({inputs: inputsFor(['basic', 'radar']), ...a.up});
   Object.assign(ppo.cfg, a.ppo);

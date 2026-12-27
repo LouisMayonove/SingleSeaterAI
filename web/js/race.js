@@ -76,6 +76,7 @@ export class Race {
     this.lastLap = z().fill(NaN); this.bestLap = z().fill(NaN);
     this.finished = new Uint8Array(nCars); this.stopped = new Uint8Array(nCars);
     this.stuck = new Uint8Array(nCars);    // time trial: stopped early for making no progress
+    this.rescues = new Int32Array(nCars);  // times put back on the track (cfg.rescue)
     this.contact = z(); this.atFault = z(); // car contact: sum of impact speeds (m/s), all and those the stewards' rule blames on the car
     this.finishTime = z().fill(NaN); this.penalty = z(); this.nPenalties = new Int32Array(nCars);
     this.inPit = new Uint8Array(nCars); this.pitTimer = z(); this.nStops = new Int32Array(nCars);
@@ -146,7 +147,7 @@ export class Race {
   // c.steer and c.pedal are the eased values, equal to the request once the ramp is over (so at the next decision).
   request(actions) {
     const r = this.ramp ??= {to: new Float64Array(this.n * N_ACT), left: new Int32Array(this.n * N_ACT)};
-    for (let q = 0; q < r.to.length; q++) if (actions[q] !== r.to[q]) { r.to[q] = actions[q]; r.left[q] = this.cfg.ease * this.cfg.controlEvery; }
+    for (let q = 0; q < r.to.length; q++) if (q % N_ACT === 0 && !this.cfg.easeSteer) this.c.steer[q / N_ACT] = r.to[q] = actions[q]; else if (actions[q] !== r.to[q]) { r.to[q] = actions[q]; r.left[q] = this.cfg.ease * this.cfg.controlEvery; }
   }
   easeControls() {
     const {to, left} = this.ramp, c = this.c;
@@ -196,6 +197,7 @@ export class Race {
       // stuck / no progress
       if (this.progress[i] > this.bestProgress[i] + 3) { this.bestProgress[i] = this.progress[i]; this.bestProgressT[i] = t; }
       if (this.inPit[i]) this.bestProgressT[i] = t;
+      if (cfg.rescue && c.active[i] && !this.inPit[i] && t - this.bestProgressT[i] > cfg.rescue) this.putBack(i);
       const timeout = this.K === 1 ? cfg.stuckTimeout : 3 * cfg.stuckTimeout;
       if (c.active[i] && !this.inPit[i] && t - this.bestProgressT[i] > timeout) {
         c.active[i] = 0;
@@ -215,6 +217,15 @@ export class Race {
       for (let i = 0; i < this.n; i++) if (this.running(i)) { this.stopped[i] = 1; c.active[i] = 0; }
       this.done = true;
     }
+  }
+
+  // cfg.rescue: the car is stood on the centreline where it is along the lap, nose forward; other cars pass through it
+  // for 2 s. Its cost is the time lost.
+  putBack(i) {
+    const c = this.c, tr = this.track, p = tr.pointAt(c.s[i]);
+    c.x[i] = p.x; c.y[i] = p.y; c.yaw[i] = p.heading; c.seg[i] = p.i; c.d[i] = 0;
+    c.vx[i] = c.vy[i] = c.r[i] = c.delta[i] = c.axf[i] = 0; c.reverse[i] = 0; c.revHold[i] = 0; c.ghost[i] = 2;
+    this.bestProgress[i] = this.progress[i]; this.bestProgressT[i] = this.t; this.rescues[i]++;
   }
 
   enterPit(i) {

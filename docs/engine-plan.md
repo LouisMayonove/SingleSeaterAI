@@ -52,3 +52,25 @@ Total: about 5 hours, most of it unattended training.
 * Less exploration noise at the start (0.3 instead of 0.6): better on drag strips, worse on tracks with corners.
 * A longer horizon (`gamma` 0.99): better on circuits (level 4 finishes 97% against 73%), slower on the first levels.
 * From level 4 up a driver often fails a track it finished at the test before: checkpoints of the best driver are needed.
+
+### Stage 4, short screens: upgrades (4 seeds)
+
+One driver through levels 1 to 5, a better car, more sensors and a larger network at each step.
+
+* **First version failed:** from level 4 on, upgraded drivers did worse than fresh ones (pace 0.48 against 0.73). They
+  ended stuck at full throttle and full lock, nose to a wall. A drag driver learns to ask for much more than full
+  throttle; the excess is cut off, so its exploration never reaches the brake again.
+* **Fixes kept:** requests pulled back towards [-1, 1] in training (`muBound` 0.2), exploration raised at an upgrade
+  (`explore` -0.9) with input scaling that follows the new car (`relearnScale` 50,000), a car stuck for 3 s put back on
+  the track (`rescue`) at a cost in training (`rescueCost` 10), `gamma` 0.99 from level 4.
+* **After the fixes:** right after the upgrade to level 5, pace 0.76 (fresh driver: 0); last tests of 100 updates 0.79
+  (fresh, same rules: 0.76). Every run finishes, but only half to three quarters of them without a rescue: open.
+* A rescue without a training cost makes drivers careless (33% clean finishes at level 5, 49-64% with one).
+* Memory (8 signals, 3 lags), level 5, fresh drivers: pace 0.59 with, 0.55 without: no clear gain.
+
+### Stage 5, browser speed (`web/speed.html`, `experiments/speed-server.mjs`)
+
+* Firefox on this computer: 0.41 s an update for a small driver, 0.75 s for the full one, 0.95 s each with 8 at once.
+* Firefox and Node (the engine of Chrome) do not give identical numbers: a race replayed by simulating it again may
+  differ on another browser. Shared replays must store positions.
+* Phones: to be measured by the user.

@@ -45,6 +45,7 @@ export const ENV_DEFAULTS = {
   pedalChangeCost: 0,     // the same for the pedal request (experiments; off)
   ease: 0,                // control steps a change of the steering or pedal request is spread over (config.js; 0: at once). The
                           // app's screens and race weekends do not use it yet: for experiments only
+  rescueCost: 0,          // reward lost each time the car is put back on the track (race setting `rescue`)
   stuckCost: 0,           // reward lost when the episode ends because the car got stuck or crashed out
   startLineShare: 0,      // share of episodes that start on the real start line (from standstill, like the timed run)
   rollingShare: 0,        // share of the other episodes that start on the move: random speed, line and angle
@@ -82,9 +83,12 @@ export class LearnerEnv {
   // next observation (after a reset, the new episode's first one). info(prog, impact, failed): the row of a
   // finished episode.
   endStep(finished, failed, cost, failCost) {
+
     const c = this.cfg, race = this.race, prog = race.progress[0], impact = race.c.wallImpact[0];
     let reward = c.progressScale * (prog - this.lastProgress) - c.wallCost * (impact - this.lastImpact) - cost;
     if (c.wearCost) { const w = wearOf(race.c, 0); reward -= c.wearCost * (w - this.lastWear); this.lastWear = w; }
+    if (race.rescues[0] > (this.epSteps ? this.lastRescues : 0)) reward -= c.rescueCost;
+    this.lastRescues = race.rescues[0];
     if (race.c.speed(0) < c.idleSpeed) reward -= c.idleCost;
     this.lastProgress = prog; this.lastImpact = impact;
     const done = failed || finished, truncated = finished && !failed;
