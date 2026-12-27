@@ -36,7 +36,11 @@ step: what is in `web/` is exactly what the browser runs.
 | `race.js` | A race or time trial around the physics: grid or start point, laps and lap times, pit stops, stewards, stuck detection, classification and points |
 | `track.js` | One track: generating a random closed circuit from a seed, building a real one from data, and locating a car on it (distance along the lap, offset from the centre, walls) |
 | `tracks.js` | The track library: short keys (`real:monza`, `gen:1003`), caching, the default training pool |
-| `limits.js` | The speed limit along a track (cornering grip and braking zones), shown on the Tracks tab |
+| `limits.js` | The speed limit along a track (cornering grip and braking zones), shown on the Tracks tab; the ideal time a driver is scored against (`idealTime`) |
+| `gametracks.js` | The game's own tracks: drag strips, bend, ovals, hairpins, small circuits |
+| `parts.js` | What the player can own: the levels of each car part and the sensor packs |
+| `gametraining.js` | How the game trains: validated settings, race practice, and what happens to a driver at a purchase (`buy`) |
+| `speedworker.js` | Worker of `speed.html`, the training speed test for any device |
 | `brain.js` | What a driver senses: builds the 103 inputs its network reads (motion, where the car is, track ahead, edges, walls and run-off ahead, corners ahead, tyres, damage, rivals, race, car setup) |
 | `setup.js` | The car setup and race strategy settings (wings, brake bias, suspension, camber; stops and tyres), their ranges and the random setup each team gets |
 | `rng.js` | Seeded random numbers, so runs and races can be reproduced |

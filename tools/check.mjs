@@ -136,6 +136,23 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
     `largest change per upgrade ${err.map(e => e.toExponential(0)).join(', ')}`);
 }
 
+// 6c. the game: a purchase that enlarges the network keeps the driving; a stuck car is put back
+{
+  const {GAME_RACE} = await load('config.js'), {carFor, evenCar, inputsFor} = await load('parts.js'), {PPO: P, greedyAction} = await load('rl/ppo.js'), {DriveEnv} = await load('rl/env.js'), {trainRound, lessons} = await load('rl/rollout.js');
+  const {buy, GAME_ENV, GAME_PPO} = await load('gametraining.js'), rng = new Rng(6), track = T.getTrack('game:club');
+  const envs = Array.from({length: 16}, () => new DriveEnv([track], rng, {...GAME_ENV, race: GAME_RACE, repeat: 2}, null, carFor(evenCar(1))));
+  const d = new P(0, 2, {...GAME_PPO, hidden: [4], vfHidden: [8], inputs: inputsFor(['basic', 'road']), minibatch: 128}, 5);
+  trainRound(d, envs, 64); d.pi.p.forEach((_, i) => d.pi.p[i] += 0.2 * rng.normal());
+  const seen = [], act = [0, 0]; for (let k = 0; k < 30; k++) for (const e of envs) { seen.push(Float32Array.from(e.obs)); greedyAction(d, e.obs, 0, act, 0); e.step(act); }
+  const out = () => seen.map(r => { const a = [0, 0]; greedyAction(d, r, 0, a, 0); return a; }), a = out();
+  buy(d, envs, {hidden: [16, 16]});
+  const b = out(), err = a.reduce((s, x, i) => s + Math.abs(x[0] - b[i][0]) + Math.abs(x[1] - b[i][1]), 0) / (2 * a.length), st = trainRound(d, envs, 32);
+  check('a larger network bought is taught to drive like the old one, then trains', err < 0.05 && d.cfg.hidden.join() === '16,16' && Number.isFinite(st.kl), `mean difference ${err.toFixed(3)}`);
+  const race = new Race(track, 1, 1, raceConfig({mode: 'time', timeLimit: 20, fuelKg: 0, pitstops: false, stuckTimeout: 60, ...GAME_RACE}), {seed: 1, cars: [carFor(evenCar(0))]});
+  while (!race.step([0, 0]));
+  check('a car without progress is put back on the track', race.rescues[0] >= 3 && Math.abs(race.c.d[0]) < 1, `${race.rescues[0]} times in 20 s`);
+}
+
 // 7. F1 classification rule
 {
   const race = new Race(T.getTrack('gen:1000'), 4, 4, raceConfig({nLaps: 1}), {seed: 1});
