@@ -9,9 +9,9 @@ export const CAR_PARTS = {
   tyres: [1.0, 1.15, 1.3, 1.45, 1.6, 1.75].map(mu => ({mu})),
   // share of the full car's wings; without wings the car still has its body's drag
   aero: [0, 0.2, 0.4, 0.6, 0.8, 1].map(f => ({clfBase: 1.4 * f, clfRange: f, clrBase: 2 * f, clrRange: f, cdaBase: 0.75 + 0.2 * f, cdaFront: 0.15 * f, cdaRear: 0.9 * f})),
-  brakes: [6, 8, 10.5, 14, 20, 52].map(kn => ({maxBrakeForce: kn * 1e3})),
+  brakes: [9, 11, 13, 16, 22, 52].map(kn => ({maxBrakeForce: kn * 1e3})),
   steering: [0.15, 0.2, 0.25, 0.3, 0.36, 0.42].map(maxSteer => ({maxSteer})),
-  weight: [1400, 1250, 1120, 1000, 890, 798].map(mass => ({mass, iz: 1100 * mass / 798})),
+  weight: [1200, 1110, 1030, 950, 870, 798].map(mass => ({mass, iz: 1100 * mass / 798})),
 };
 export const carFor = levels => makeCar(Object.assign({}, ...Object.entries(CAR_PARTS).map(([k, l]) => l[levels?.[k] ?? 0])));
 export const evenCar = l => Object.fromEntries(Object.keys(CAR_PARTS).map(k => [k, l]));
