@@ -15,7 +15,7 @@ export function speedProfile(track, grip = 1, frontWing = 0.5, rearWing = 0.5, c
     v[i] = Math.min(denom > 1e-6 ? Math.sqrt(mu * G / denom) : 120, 100);
   }
   for (let pass = 0; pass < 3; pass++) for (let i = n - 1; i >= 0; i--) {   // braking zones
-    const nxt = v[(i + 1) % n], a = mu * (G + 0.5 * RHO * cla * nxt * nxt / m) * 0.85;
+    const nxt = v[(i + 1) % n], a = Math.min(mu * (G + 0.5 * RHO * cla * nxt * nxt / m) * 0.85, CAR.maxBrakeForce / m);
     v[i] = Math.min(v[i], Math.sqrt(nxt * nxt + 2 * a * track.segLen[i]));
   }
   return v;
