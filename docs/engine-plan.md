@@ -103,6 +103,28 @@ no upgrade. Real speed (mean of the last three tests), control 0.717:
 * Next: `brakes` 6, 8, 10.5, 14, 20, 52 kN and `weight` 1400, 1250, 1120, 1000, 890, 798 kg, brake strength counted in
   the ideal time (full car unchanged on 8 tracks). Stages 6 and 7 used the old parts and are to be run again.
 
+### Stage 8, results of network size and depth: neurons pay, layers past the second do not (seeds 401-408)
+
+From scratch, car 3 with the old parts, level 5 circuits, 300 updates; mean of the last three tests. "s" = seconds per
+update with 16 runs at once.
+
+| Network | Parameters | Pace | Clean | Faster than 32-32 | s |
+|---|---|---|---|---|---|
+| none | 146 | 0.828 | 46% | 0/8 | 0.83 |
+| 8 | 602 | 0.904 | 90% | 0/8 | 0.88 |
+| 16 | 1,202 | 0.917 | 86% | 0/8 | 0.96 |
+| 16-16 | 1,474 | 0.938 | 80% | 0/8 | 1.02 |
+| 16-16-16-16 | 2,018 | 0.949 | 87% | 2/8 | 1.09 |
+| 32-32 | 3,458 | 0.982 | 95% | | 1.25 |
+| 32-32-32 | 4,514 | 0.984 | 92% | 4/8 | 1.40 |
+| 32-32-32-32 | 5,570 | 0.979 | 88% | 3/8 | 1.56 |
+| 64-64 | 8,962 | **1.014** | 94% | **8/8** | 1.88 |
+
+* Every step in neurons is faster, 64-64 included (+3%, 50% more time per update). The older result in `status.md`
+  (64-64 worse) was on other tracks and with other learning settings.
+* A third and a fourth layer of 32 change nothing (4/8 and 3/8), from scratch as on a trained driver.
+* For the shop: neurons up to 64-64, two layers at most.
+
 ### Stage 8, network size and depth (asked for by the user)
 
 Same car, sensors, tracks and training for every size, 8 seeds each; critic 32-32.
