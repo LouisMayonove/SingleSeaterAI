@@ -143,6 +143,16 @@ Seeds that pass, levels 1 to 6: 8/8, **3/8**, 8/8, 8/8, 7/8, 7/8. On level 2 eve
 oval's corner the car arrives at 41 m/s, runs wide and is put back, each lap. Stronger brakes alone did not change it
 (2 seeds). Being tested: a rescue cost of 30 instead of 10, and a lighter starter car.
 
+**Level 2, fix found (seeds 901-908, starter brakes 9 kN):** seeds that pass after 80 / 120 / 160 updates:
+
+| | rescue cost 10 | rescue cost 30 |
+|---|---|---|
+| starter car 1400 kg | 0 / 1 / 4 | 6 / 7 / 7 |
+| starter car 1200 kg | 4 / 5 / 5 | 7 / **8 / 8** |
+
+Kept: rescue cost 30, `weight` 1200, 1110, 1030, 950, 870, 798 kg, `brakes` 9, 11, 13, 16, 22, 52 kN, 120 updates for
+level 2. The latest driver is still often untidy (71% clean at the last tests): the best one must be kept.
+
 ### Stage 8, results of network size and depth: neurons pay, layers past the second do not (seeds 401-408)
 
 From scratch, car 3 with the old parts, level 5 circuits, 300 updates; mean of the last three tests. "s" = seconds per
