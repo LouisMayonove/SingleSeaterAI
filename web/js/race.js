@@ -116,8 +116,10 @@ export class Race {
   // actions: Float32Array/Array of length N_ACT * n (steer, pedal per car)
   step(actions) {
     const c = this.c, cfg = this.cfg, tr = this.track, L = tr.length;
-    for (let i = 0; i < this.n; i++) { const b = N_ACT * i; c.steer[i] = actions[b]; c.pedal[i] = actions[b + 1]; }
+    if (cfg.ease) this.request(actions);
+    else for (let i = 0; i < this.n; i++) { const b = N_ACT * i; c.steer[i] = actions[b]; c.pedal[i] = actions[b + 1]; }
     for (let k = 0; k < cfg.controlEvery; k++) {
+      if (cfg.ease) this.easeControls();
       integrate(c, tr, cfg.dt, cfg.tyreWear, this.fuelBurn);
       walls(c, tr, cfg.damageScale, this.rng);
       if (cfg.collisions && this.K > 1) {
@@ -136,6 +138,20 @@ export class Race {
     if (cfg.dirtyAir) wake(c, this.K);
     this.raceLogic();
     return this.done;
+  }
+
+  // cfg.ease: a new request starts a ramp from where the control is now; holding the same request lets it finish.
+  // c.steer and c.pedal are the eased values, equal to the request once the ramp is over (so at the next decision).
+  request(actions) {
+    const r = this.ramp ??= {to: new Float64Array(this.n * N_ACT), left: new Int32Array(this.n * N_ACT)};
+    for (let q = 0; q < r.to.length; q++) if (actions[q] !== r.to[q]) { r.to[q] = actions[q]; r.left[q] = this.cfg.ease * this.cfg.controlEvery; }
+  }
+  easeControls() {
+    const {to, left} = this.ramp, c = this.c;
+    for (let i = 0; i < this.n; i++) for (let j = 0; j < N_ACT; j++) {
+      const q = i * N_ACT + j, a = j ? c.pedal : c.steer;
+      if (left[q] > 0) { a[i] = left[q] === 1 ? to[q] : a[i] + (to[q] - a[i]) / left[q]; left[q]--; }
+    }
   }
 
   raceLogic() {

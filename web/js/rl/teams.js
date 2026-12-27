@@ -268,7 +268,7 @@ export function runTeamJob(job, getTrack) {
   const mean = k => raceEps.length ? +(raceEps.reduce((s, e) => s + +e[k], 0) / raceEps.length).toFixed(3) : null;
   const race = nPack ? {episodes: raceEps.length, out: mean('failed'), retired: mean('retired'), contact: mean('contact'), atFault: mean('atFault'), dist: mean('dist')} : null;
   const ev = evaluate(ppo, getTrack(job.evalTrack), genes, {laps: job.cfg.evalLaps, timeCap: job.cfg.evalCap,
-    stuckTimeout: job.cfg.env.stuckTimeout, repeat: job.cfg.env.repeat || 1, damage: job.cfg.evalDamage || 0, tyreWear: job.cfg.evalWear || 0});
+    stuckTimeout: job.cfg.env.stuckTimeout, repeat: job.cfg.env.repeat || 1, damage: job.cfg.evalDamage || 0, tyreWear: job.cfg.evalWear || 0, ease: job.cfg.env.ease || 0});
   // where the worker's time went (ms): warm-up, driving and learning, timed run
   train.ms = {warm: Math.round(t1 - t0), train: Math.round(t2 - t1), eval: Math.round(performance.now() - t2)};
   if (!sp) delete train.envReward;

@@ -68,8 +68,8 @@ if (process.argv[3] === '--arm') {
   const solo = [], race = [];
   for (const key of args.tracks) {
     const tr = T.getTrack(key);
-    for (const t of tt.teams) solo.push(evaluate(t.ppo, tr, t.genes, {laps: 2, timeCap: 300, stuckTimeout: 6, repeat: 2, damage: 1}));
-    race.push(...raceRun(tr, tt.teams.map(t => ({ppo: t.ppo, genes: t.genes}))));
+    for (const t of tt.teams) solo.push(evaluate(t.ppo, tr, t.genes, {laps: 2, timeCap: 300, stuckTimeout: 6, repeat: 2, damage: 1, ease: tt.cfg.env.ease}));
+    race.push(...raceRun(tr, tt.teams.map(t => ({ppo: t.ppo, genes: t.genes})), {ease: tt.cfg.env.ease}));
   }
   const mean = (a, f) => a.reduce((s, x) => s + +f(x), 0) / a.length, last = train.slice(-5);
   console.log(JSON.stringify({arm: armName, seed, soloLaps: mean(solo, e => e.laps.length >= 2), soloStuck: mean(solo, e => e.stuck),

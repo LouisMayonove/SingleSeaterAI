@@ -72,6 +72,8 @@ export function raceConfig(overrides = {}) {
     stewards: true,
     dt: 1 / PHYSICS_HZ,    // physics step
     controlEvery: PHYSICS_HZ / 20,   // drivers act every N physics steps (20 Hz)
+    ease: 0,               // control steps a change of the steering or pedal request is spread over, in equal parts per
+                           // physics step (2 = one decision of 0.1 s); 0: the request applies at once (experiments)
     stuckTimeout: 6,
     ...overrides,
   };

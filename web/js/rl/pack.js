@@ -53,7 +53,7 @@ export class PackEnv extends LearnerEnv {
     this.obs = this.obsAll.subarray(0, OBS_SIZE);
     this.acts = new Float32Array(this.n * N_ACT);
     this.rc = drivingRace({mode: 'time', timeLimit: this.cfg.episodeTime, stewards: false, tyreWear: this.cfg.tyreWear,
-      damageScale: this.cfg.damage, stuckTimeout: this.cfg.stopEnds ? this.cfg.stuckTimeout : 1e9});
+      damageScale: this.cfg.damage, ease: this.cfg.ease, stuckTimeout: this.cfg.stopEnds ? this.cfg.stuckTimeout : 1e9});
     this.episodes = 0;
     this.reset();
   }
@@ -127,9 +127,9 @@ export class PackEnv extends LearnerEnv {
 // noise, collisions and damage on, the race's own rules (a car with no progress for 3 x stuckTimeout
 // retires). drivers: [{ppo, genes}], in grid order. Returns per car {pos, finished, time, dist, laps,
 // retired, stuckOut, contact, atFault, wall}.
-export function raceRun(track, drivers, {laps = 2, timeCap = 300, stuckTimeout = 6, repeat = 2, damage = 1} = {}) {
+export function raceRun(track, drivers, {laps = 2, timeCap = 300, stuckTimeout = 6, repeat = 2, damage = 1, ease = 0} = {}) {
   const n = drivers.length, rc = drivingRace({mode: 'laps', nLaps: laps, timeLimit: timeCap, stewards: false,
-    damageScale: damage, stuckTimeout});
+    damageScale: damage, ease, stuckTimeout});
   const race = new Race(track, n, n, rc, {genes: drivers.map(d => d.genes), seed: 1});
   new DrivenRace(race, drivers.map(d => d.ppo), repeat).run();
   const stuckOut = i => race.dnfReason[i] === 'stuck';
