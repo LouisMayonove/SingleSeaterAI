@@ -175,6 +175,32 @@ Upgrade chains with it, 50 updates each (seeds 1101-1108), copying used for the 
 The first upgrade fails in all three: it moves a cautious drag-strip driver to bends and an oval. Next: cost 10, and 30
 only on the tracks of level 2, all validations again on new seeds.
 
+### Final settings, stage 6: all six levels pass (seeds 1301-1308)
+
+Rescue cost 10, and 30 on the tracks of level 2; the settings are in `web/js/gametraining.js`.
+
+| Level | Updates | Seeds that pass | Pace, last test | Clean, last three tests |
+|---|---|---|---|---|
+| 1 | 80 | 8/8 | 0.84 | 100% |
+| 2 | 120 | 7/8 | 0.85 | 71% |
+| 3 | 240 | 8/8 | 0.84 | 92% |
+| 4 | 150 | 8/8 | 0.91 | 99% |
+| 5 | 250 | 8/8 | 0.88 | 80% |
+| 6 | 400 | 7/8 | 0.93 | 77% |
+
+* The two misses are near ones: level 2 at pace 0.72, level 6 with one rescue on one of five tracks.
+* This is the fourth full or partial run of this stage; settings were changed between them, seeds were always new.
+* Part of these runs used the faster code below, which gives the same numbers.
+
+### Computing time: about half, same results
+
+Found by a subagent, checked again separately (a career with a copied network, race practice and the app's training give
+the same files, byte for byte): the car's arrays declared as class fields (V8 kept them in a hash table), the networks'
+sums in WebAssembly SIMD with a JavaScript fallback (`rl/kernel.js`), small savings in physics and learning. Firefox,
+machine busy: 0.43 to 0.25 s an update for a small driver, 1.53 to 0.49 s for 64-64. Not tested: Chrome, phones, ARM.
+
+Left out: an own tanh (13-16% more), because it changes Firefox's results. To decide before the freeze if wanted.
+
 ### Stage 8, results of network size and depth: neurons pay, layers past the second do not (seeds 401-408)
 
 From scratch, car 3 with the old parts, level 5 circuits, 300 updates; mean of the last three tests. "s" = seconds per
