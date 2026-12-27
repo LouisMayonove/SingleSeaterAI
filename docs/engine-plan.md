@@ -245,6 +245,18 @@ Grids of the 8 different drivers of a level, cars finishing with 4 / 10 cars (no
 game tracks. Levels 3 to 5 with damage off, known tracks: 95-100% (4 cars), 89-100% (10 cars). Level 6 racing is open: to try,
 damage raised little by little from the start of training, as the app's pre-season does, and fewer circuits at once.
 
+### Brakes and steering: a much weaker starter car (user's decision, 19:10)
+
+The starter car should barely brake and turn, and today's car is the final hardware. `brakes` 3, 5, 7.5, 11, 18, 52 kN (stop from
+100 km/h in 157, 87, 54, 34, 29, 26 m); `steering` 0.06 to 0.42 rad (tightest radius 60, 40, 28, 19, 13, 8 m), so hairpins and small
+circuits need steering 2, technical and tight need 4.
+
+* Brakes bought on a car with starter brakes, level 3 tracks, 200 updates, 8 seeds (1701-1708), speed against none: level 1
+  **+2.9%** (6/8), level 2 **+6.9%** (8/8), level 3 +5.3% (6/8). At the purchase the driver is 4 to 10% slower: it must learn to
+  brake later. From 2 to 3 on level 4 circuits, 100 updates: +0.4% (5/8).
+* Steering from 2 to 3 on level 4 circuits: +1.2% (6/8).
+* Final checks of learning, chains and racing below used the earlier parts: run again for levels 2 to 5.
+
 ### Stage 7, final upgrade chains: every order fails at least one upgrade (seeds 1401-1408)
 
 Ten upgrades, 50 updates each. Mark: 7 of 8 seeds back after every upgrade, and an end pace above a fresh level-5 driver's
