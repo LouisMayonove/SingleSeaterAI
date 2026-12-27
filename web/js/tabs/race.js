@@ -19,12 +19,13 @@ const ICON = {
   pause: '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="3.5" height="10" fill="currentColor"/><rect x="7.5" y="1" width="3.5" height="10" fill="currentColor"/></svg>',
 };
 
+const PENALTY = {collision: 'causing a collision', cut: 'gaining time off the track', limits: 'track limits', pass: 'passing off the track'};
 function text(e) {
   const c = code(e.car), o = e.other != null ? code(e.other) : '';
   switch (e.type) {
     case 'overtake': return `${c} passes ${o} for P${e.detail}`;
     case 'contact': return `${c} and ${o} touch, racing incident`;
-    case 'penalty': return `${c}: ${e.detail} s time penalty for causing a collision`;
+    case 'penalty': return `${c}: ${e.detail} s time penalty for ${PENALTY[e.reason] ?? PENALTY.collision}`;
     case 'retire': return `${c} retires: ${e.reason === 'stuck' ? 'stuck' : 'race-ending damage'}`;
     case 'fastestLap': return `${c} fastest lap, ${fmtLap(e.detail)}`;
     case 'finish': return `Chequered flag: ${c} wins`;

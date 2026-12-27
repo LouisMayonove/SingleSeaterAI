@@ -19,12 +19,13 @@ const ICON = {
   play: '<svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>',
   pause: '<svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="3.5" height="10" fill="currentColor"/><rect x="7.5" y="1" width="3.5" height="10" fill="currentColor"/></svg>',
 };
+const PENALTY = {collision: 'causing a collision', cut: 'gaining time off the track', limits: 'track limits', pass: 'passing off the track'};
 function say(e) {
   const c = team(e.car).name, o = e.other != null ? team(e.other).name : '';
   switch (e.type) {
     case 'overtake': return `${c} passes ${o} for P${e.detail}`;
     case 'contact': return `${c} and ${o} touch`;
-    case 'penalty': return `${c}: ${e.detail} s penalty for causing a collision`;
+    case 'penalty': return `${c}: ${e.detail} s penalty for ${PENALTY[e.reason] ?? PENALTY.collision}`;
     case 'retire': return `${c} retires (${e.reason === 'stuck' ? 'stuck' : 'damage'})`;
     case 'fastestLap': return `${c} sets the fastest lap, ${fmtLap(e.detail)}`;
     case 'finish': return `Chequered flag: ${c} wins`;

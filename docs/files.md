@@ -35,6 +35,7 @@ step: what is in `web/` is exactly what the browser runs.
 | `physics.js` | The car model for many cars at once: bicycle model, magic-formula tyres, downforce and drag, tyre wear and temperature, dirty air and slipstream, wall and car-to-car collisions, damage |
 | `race.js` | A race or time trial around the physics: grid or start point, laps and lap times, pit stops, stewards, stuck detection, classification and points |
 | `blame.js` | Each car's share of the blame for a contact, from the cars' movement along the track and their lines over the last second |
+| `tracklimits.js` | Leaving the track: time gained against on-track passes of the same stretch, places gained, warnings and penalties |
 | `track.js` | One track: generating a random closed circuit from a seed, building a real one from data, and locating a car on it (distance along the lap, offset from the centre, walls) |
 | `tracks.js` | The track library: short keys (`real:monza`, `gen:1003`), caching, the default training pool |
 | `limits.js` | The speed limit along a track (cornering grip and braking zones), shown on the Tracks tab; the ideal time a driver is scored against (`idealTime`) |

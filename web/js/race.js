@@ -10,6 +10,7 @@ import {Cars, integrate, walls, collide, wake, T_BLANKET} from './physics.js';
 import {GENES, IDX, N_GENES, DEFAULT_GENES, decode} from './setup.js';
 import {Rng} from './rng.js';
 import {Past, blame, CLEAR} from './blame.js';
+import {TrackLimits} from './tracklimits.js';
 
 export const CLASSIFY = 0.9;   // share of the leader's distance needed to be classified
 export const GRACE = 45;   // s after a group's winner finishes before the rest are classified
@@ -87,10 +88,11 @@ export class Race {
     this.groupFirstFinish = new Float64Array(this.G).fill(Infinity);
     this.dnfPrev = new Uint8Array(nCars);
     this.incidentT = new Map();
+    this.limits = cfg.trackLimits && K > 1 ? new TrackLimits(this) : null;   // leaving the track: time and places gained
     this.past = cfg.collisions && K > 1 ? new Past(nCars) : null;
     this.events = [];
     // the same happenings as records, for screens to word and link: {t, lap, type, car, other?, detail?, reason?};
-    // types here: contact (detail: impact m/s), penalty (detail: seconds, reason 'collision'), retire (reason
+    // types here: contact (detail: impact m/s), penalty (detail: seconds, reason 'collision', or 'cut', 'limits', 'pass': tracklimits.js), retire (reason
     // 'damage' or 'stuck'), finish. Season races add overtake and fastestLap (rl/weekend.js).
     this.feed = [];
     this.dnfReason = Array(nCars).fill(null); this.dnfLap = new Int32Array(nCars);
@@ -129,7 +131,8 @@ export class Race {
       walls(c, tr, cfg.damageScale, this.rng);
       if (cfg.collisions && this.K > 1) {
         const ev = collide(c, this.K, cfg.damageScale, this.rng);
-        for (const e of ev) { this.contact[e.i] += e.sev; this.contact[e.j] += e.sev; e.share = blame(tr, c, this.past, e); this.atFault[e.i] += e.sev * e.share; this.atFault[e.j] += e.sev * (1 - e.share); }
+        for (const e of ev) { this.contact[e.i] += e.sev; this.contact[e.j] += e.sev; e.share = blame(tr, c, this.past, e); this.atFault[e.i] += e.sev * e.share; this.atFault[e.j] += e.sev * (1 - e.share);
+          if (this.limits && e.sev > 0.5) { if (e.share >= CLEAR) this.limits.pushed(e.j); else if (1 - e.share >= CLEAR) this.limits.pushed(e.i); } }
         if (ev.length && cfg.stewards) this.stewards(ev);
       }
       for (let i = 0; i < this.n; i++) {
@@ -141,6 +144,7 @@ export class Race {
       this.t += cfg.dt;
     }
     if (this.past) this.past.record(c);
+    if (this.limits) this.limits.update();
     if (cfg.dirtyAir) wake(c, this.K);
     this.raceLogic();
     return this.done;
@@ -229,6 +233,7 @@ export class Race {
     c.x[i] = p.x; c.y[i] = p.y; c.yaw[i] = p.heading; c.seg[i] = p.i; c.d[i] = 0;
     c.vx[i] = c.vy[i] = c.r[i] = c.delta[i] = c.axf[i] = 0; c.reverse[i] = 0; c.revHold[i] = 0; c.ghost[i] = 2;
     this.bestProgress[i] = this.progress[i]; this.bestProgressT[i] = this.t; this.rescues[i]++;
+    if (this.limits) this.limits.rescued(i);
   }
 
   enterPit(i) {

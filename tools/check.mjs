@@ -189,6 +189,30 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   check('contact: the blame goes to the car that moved over, cut across or ran into the other', !bad.length, bad.length ? bad.map(r => `${r[0]}: ${r[1].toFixed(2)}`).join('; ') : `${rows.length} staged contacts`);
 }
 
+// 6e. track limits: three cars moved along a track at 50 m/s, `script(t, car)` giving speed and whether it is off the track
+{
+  const run = script => {
+    const race = new Race(T.getTrack('gen:1000'), 3, 3, raceConfig({nLaps: 9}), {seed: 1}), c = race.c, dt = 0.05;
+    [40, 20, 0].forEach((p, i) => { race.progress[i] = p; });
+    for (let t = 0; t < 2.5 * race.track.length / 50; t += dt) {
+      race.t = t;
+      for (let i = 0; i < 3; i++) { const {v = 50, off = 0, pushed = 0} = script(race.progress[i] / race.track.length, i, t) ?? {}; race.progress[i] += v * dt; c.offtrack[i] = off; c.setWorldVel(i, v, 0); if (pushed) race.limits.pushed(i); }
+      race.limits.update();
+    }
+    return race.feed.filter(e => e.type === 'penalty').map(e => `${e.car}:${e.reason}`).join(' ') + (race.limits.warnings.some(x => x) ? ` ${race.limits.warnings.join('/')} warned` : '');
+  };
+  const at = (lap, len = 0.06) => x => x > lap && x < lap + len, cut = at(1.5), rows = [
+    ['cut that gains time', run((x, i) => i === 0 && cut(x) ? {v: 90, off: 1} : null), '0:cut'],
+    ['off the track and slower', run((x, i) => i === 2 && cut(x) ? {v: 30, off: 1} : null), ''],
+    ['gain on the track', run((x, i) => i === 0 && cut(x) ? {v: 90} : null), ''],
+    ['small gain', run((x, i) => i === 0 && cut(x) ? {v: 54, off: 1} : null), ' 1/0/0 warned'],
+    ['pushed off', run((x, i) => i === 0 && cut(x) ? {v: 90, off: 1, pushed: x < 1.51} : null), ''],
+    ['pass off the track, kept', run((x, i) => i === 2 && x > 0.05 && x < 0.08 ? {v: 90, off: 1} : null), '2:pass 2:pass'],
+    ['pass off the track, places given back', run((x, i) => i === 2 && x > 0.05 && x < 0.08 ? {v: 90, off: 1} : i === 2 && x >= 0.08 && x < 0.12 ? {v: 20} : null), '']];
+  const bad = rows.filter(r => r[1] !== r[2]);
+  check('track limits: time or places gained off the track are penalised, nothing else', !bad.length, bad.length ? bad.map(r => `${r[0]}: "${r[1]}"`).join('; ') : `${rows.length} staged cases`);
+}
+
 // 7. F1 classification rule
 {
   const race = new Race(T.getTrack('gen:1000'), 4, 4, raceConfig({nLaps: 1}), {seed: 1});

@@ -20,6 +20,10 @@ alone on track (see below). These rules apply when racing is added.
   drove into the other: who moved sideways into it, who ran into the car ahead, who had just cut across or dived late
   (`blame.js`). A car with at least 65% of the blame gets 5 s, or 10 s if the other car was seriously damaged. If
   neither is clearly to blame it is a racing incident.
+* **Track limits:** a car with all four wheels beyond the kerb is off the track (`tracklimits.js`). If it gained 0.5 s or more
+  against on-track passes of the same stretch in that race: 5 s. If it gained 0.1 to 0.5 s: a warning, and 5 s from the
+  fourth on. If it passed a car out there and does not let it by within 5 s: 5 s. Cars pushed off are not judged. Drivers do
+  not learn from these penalties: they are not in the reward.
 * **Retirements:** race-ending damage (see [physics.md](physics.md)), or no progress for 18 s in
   a race (6 s in a time trial).
 * **Classification:** as in F1, a car must cover at least 90% of the leader's distance to be

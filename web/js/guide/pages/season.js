@@ -78,7 +78,7 @@ export const pages = {
         <dt>Points</dt><dd>25, 18, 15, 12, 10, 8, 6, 4, 2, 1 for the first ten, in each race.</dd>
         <dt>Classification</dt><dd>A car must cover at least 90% of the winner's distance to be classified and score. A laps race ends 45 s after the winner finishes.</dd>
         <dt>Retirements</dt><dd>Race-ending ${link('damage', 'damage')}, or no progress for 18 s.</dd>
-        <dt>Penalties</dt><dd>The ${link('collisions', 'stewards')} add 5 or 10 s to the car that caused a collision.</dd>
+        <dt>Penalties</dt><dd>The ${link('collisions', 'stewards')} add 5 or 10 s to the car that caused a collision, and 5 s for gaining time or a place off the track.</dd>
       </dl>
       ${box('Races are computed in seconds and then shown like a broadcast, at 1, 2, 5 or 10 times real speed. A weekend can be watched again from the season bar.')}`;
   },

@@ -141,6 +141,8 @@ export const pages = {
       <p>Cars are solid: they bump, spin each other and break parts (${link('damage', 'damage')}). When two cars touch faster than 3 m/s,
       the stewards look at the contact: the car that drove into the other gets <b>5 s</b> added to its race time, or <b>10 s</b> if
       the other car was seriously damaged. If neither is clearly to blame, it is a racing incident.</p>
+      <p>Leaving the track with all four wheels is judged too: <b>5 s</b> for gaining half a second or more, for a fourth smaller gain, or
+      for passing a car out there without letting it by again. A car that was pushed off is not judged.</p>
       <p>In ${link('practice-races', 'practice races')} the same judgement decides who pays for contact in the reward: only the car that caused it.
       So drivers learn not to hit others, without learning to fear them.</p>
       <p>The ${link('profiling', 'profiling')}'s Contact test counts how hard and how often a team hits others when at fault, against the field.</p>`;

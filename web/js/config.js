@@ -70,6 +70,7 @@ export function raceConfig(overrides = {}) {
     pitstops: true,
     pitLoss: 20,           // s lost for a stop
     stewards: true,
+    trackLimits: true,     // measure what cars gain by leaving the track; with stewards, penalties for it (tracklimits.js)
     dt: 1 / PHYSICS_HZ,    // physics step
     controlEvery: PHYSICS_HZ / 20,   // drivers act every N physics steps (20 Hz)
     ease: 0,               // control steps a change of the steering or pedal request is spread over, in equal parts per
