@@ -255,7 +255,24 @@ circuits need steering 2, technical and tight need 4.
   **+2.9%** (6/8), level 2 **+6.9%** (8/8), level 3 +5.3% (6/8). At the purchase the driver is 4 to 10% slower: it must learn to
   brake later. From 2 to 3 on level 4 circuits, 100 updates: +0.4% (5/8).
 * Steering from 2 to 3 on level 4 circuits: +1.2% (6/8).
-* Final checks of learning, chains and racing below used the earlier parts: run again for levels 2 to 5.
+* The sections below used the earlier parts. Run again with these (learning and racing seeds 1801-1808, chains 1901-1908):
+
+| Level | Learning, seeds that pass | 2 / 4 / 10 cars finishing after 300 updates of race practice |
+|---|---|---|
+| 2 | 8/8 | |
+| 3 | 5/8 after 240 updates; new seeds: 7/8 after 400, **8/8 after 480** | 97 / 94 / **88%** |
+| 4 | 8/8 | 100 / 99 / **92%** |
+| 5 | 8/8 | 89 / 90 / **78%**, just below the mark |
+
+* Level 5, 300 more updates of race practice: 10 cars 77% then 76%, 4 cars 94% then 89%. More practice does not help.
+* Upgrade chains: brain first and mixed pass 9 of 10 upgrades (end pace 0.89 and 0.90, clean 72 and 94%), car first 6 of 10 (0.82).
+  The one that fails is now upgrade 4, to the first hairpins (5/8 and 6/8 seeds back after 50 updates).
+
+### Level 6 racing: the drivers lean on the walls
+
+The 8 drivers of stage 6 alone, five circuits, share of runs finished: 100% without damage, 55% at damage 0.3, 38% at 1; after race
+practice 95, 82 and 60%. Nearly all failures end "out" by wall damage on narrow circuits. Training had no damage and a small wall
+cost (0.1 a m/s). Being compared: a wall cost of 1, damage raised step by step, full damage at once, five circuits only, from scratch.
 
 ### Stage 7, final upgrade chains: every order fails at least one upgrade (seeds 1401-1408)
 
