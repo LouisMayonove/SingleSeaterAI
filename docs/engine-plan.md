@@ -17,12 +17,12 @@ reported as failed.
 | Bigger networks | neurons pay up to 64-64, by copying into a new network; layers past the second do not |
 | Parts | tyres, wings, sensors, memory on circuits; engine, weight on fast tracks; brakes from a weak start; steering opens tight tracks |
 | Racing, damage 0.3, known tracks | levels 3 and 4 **pass** with up to 10 cars; level 5 with 4 cars, 10 cars at 76-78% (mark 80%) |
-| Racing, level 6 | drives alone with full damage (95%); in traffic **fails** at damage 0.3: 74 / 72 / 40% with 2 / 4 / 10 cars |
+| Racing, level 6 | drives alone with full damage (95%); in traffic **fails** at damage 0.3: 74 / 72 / 40% with 2 / 4 / 10 cars; without contact damage and without the 45 s cut-off 92 / 92 / **91%** |
 | Speed, Firefox, this computer idle | 0.23 s an update for a small driver, 0.35 s for 32-32, 0.37 s each with 8 at once (0.41, 0.75, 0.95 before) |
 
 **Can be frozen:** car physics with `GAME_RACE`, the parts' values, the inputs' catalogue (append only), `gametraining.js`, levels 1 to 5.
 
-**Before the freeze:** the rule for level 6 races (below, "race rules measured"); the own tanh, only if replays must be simulated
+**Before the freeze:** the rules for level 6 races (contact damage, the 45 s cut-off, the start gap: below, "start gap and the cut-off"); the own tanh, only if replays must be simulated
 again on other browsers; speed on phones and in Chrome (`web/speed.html`, `experiments/speed-server.mjs`).
 
 **To build in the game:** save the best driver, not the latest; a version number in saved drivers; practice on a track before
@@ -307,8 +307,24 @@ damage 0.3: 32-32 74 / 72 / 40% with 2 / 4 / 10 cars, 64-64 84 / 75 / 37%. No mo
 | no damage | 100% | 96% | 76% |
 | damage 1 at walls, none from contact | 65% | 70% | 45% |
 
-The 64-64 drivers do a little worse in every row but two. No rule brings 10 cars to 80%: even without damage a quarter do not reach the end in time.
+The 64-64 drivers do a little worse in every row but two. No rule here brings 10 cars to 80%, but these counts include the 45 s cut-off (next section).
 A separate contact damage is not in the engine: it was tried in a copy.
+
+**Start gap and the cut-off.** A race stops every car still running 45 s after its winner (`GRACE` in `race.js`), and all the race
+results above count those cars as not finishing. Most of them were on their last lap, many with a damaged wing or slowed by
+rescues. Same eight 32-32 drivers, damage 0.3, four sets of races (160, 320 and 800 cars a cell), finishing with 2 / 4 / 10 cars:
+
+| Gap between cars at the start | Contact damage, stopped at 45 s | Contact damage, all may finish | No contact damage, stopped at 45 s | No contact damage, all may finish |
+|---|---|---|---|---|
+| 8 m (now) | 79 / 68 / 35 | 82 / 74 / 51 | 87 / 86 / 64 | **92 / 92 / 91** |
+| 20 m | 87 / 70 / 38 | 92 / 80 / 55 | 89 / 85 / 66 | 94 / 96 / 90 |
+| 40 m | 85 / 77 / 41 | 89 / 83 / 60 | 90 / 87 / 64 | 94 / 96 / 91 |
+| 80 m | 88 / 72 / 47 | 93 / 82 / 66 | 89 / 83 / 65 | 93 / 94 / 93 |
+| 160 m | 86 / 76 / 50 | 91 / 84 / 75 | 90 / 86 / 65 | 94 / 94 / 92 |
+
+* The gap helps only with contact damage, and 10 cars stay under 80% even at 160 m: most retirements come after the first 30 s.
+* Levels 3 / 4 / 5 with 10 cars, 8 m, contact damage: 86 / 92 / 81% stopped at 45 s, **97 / 96 / 88%** when all may finish.
+* The gap, contact damage and cut-off settings are only in a copy, not in the engine.
 
 ### Stage 7, final upgrade chains: every order fails at least one upgrade (seeds 1401-1408)
 
