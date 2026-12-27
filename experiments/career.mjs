@@ -7,6 +7,7 @@
 // hidden: policy layers (critic: vf, default [32,32]); tracks: game track ids, full keys, or "pool" (the app's 20);
 // env, ppo: settings over the app's; up: {explore, relearnScale} passed to the upgrade; damage: in practice and tests.
 // "keepBest": true goes on to the next stage from the best driver tested so far, as the game's checkpoints do.
+// A stage with "copy": true changes the network by teaching a new one (PPO.copyInto) instead of growing it.
 // "init": a saved driver to start from (career-<name>.json); "save": true writes the last stage's best driver.
 // Every `every` updates the driver is tested without noise on `test` (default: its tracks), 2 laps or the sprint:
 // fin = share finished (clean: without being put back on the track), pace = ideal time of this car / its time (limits.js),
@@ -22,7 +23,7 @@ import * as T from '../web/js/tracks.js';
 import {PPO} from '../web/js/rl/ppo.js';
 import {teamsConfig} from '../web/js/rl/teams.js';
 import {DriveEnv} from '../web/js/rl/env.js';
-import {trainRound, DrivenRace, timedRunConfig} from '../web/js/rl/rollout.js';
+import {trainRound, lessons, DrivenRace, timedRunConfig} from '../web/js/rl/rollout.js';
 import {N_ACT, OBS_SIZE} from '../web/js/brain.js';
 import {N_GENES} from '../web/js/setup.js';
 import {Race} from '../web/js/race.js';
@@ -65,10 +66,11 @@ export function career(a) {
     else {
       if (a.keepBest && best) ppo = PPO.fromState(best.state);
       ppo.cfg = {...ppo.cfg, ...st.ppo};
-      ppo.upgrade({hidden: st.hidden, vfHidden: vf, inputs, ...st.up});
+      ppo.upgrade({hidden: st.copy ? ppo.cfg.hidden : st.hidden, vfHidden: vf, inputs, ...st.up});
     }
     const env = {...app.env, race: st.race ?? GAME_RACE, allInputs: true, damage: st.damage ?? 0, ...(st.damage ? {wallCost: 1} : {}), ...st.env}, topts = {damage: st.damage ?? 0, race: st.race ?? GAME_RACE};
     const envs = Array.from({length: app.envs}, () => new DriveEnv(keys.map(T.getTrack), rng, env, GENES, car));
+    if (st.copy) { const t = performance.now(), err = ppo.copyInto(st.hidden, lessons(ppo, envs)); console.log(`${a.name} seed ${a.seed} copied to ${JSON.stringify(st.hidden)}, mean error ${err.toFixed(4)}, ${((performance.now() - t) / 1000).toFixed(1)} s`); }
     const rows = [], t0 = performance.now(); let ms = 0;
     const test = it => { const r = {it, ...testAll(ppo, tests, car, topts), std: +Math.exp(ppo.logStd[0]).toFixed(2)}; rows.push(r); if (!best || best.stage !== si || r.clean + r.pace > best.clean + best.pace) best = {stage: si, it, pace: r.pace, fin: r.fin, clean: r.clean, speed: r.speed, by: r.by, state: ppo.state()}; };
     test(0);

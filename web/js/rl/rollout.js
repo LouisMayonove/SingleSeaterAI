@@ -30,6 +30,19 @@ export function warmUp(ppo, envs, rng, steps = 0) {
   }
 }
 
+// What a driver sees in practice, exploration noise included, without learning: normalised observations, one row per
+// decision, for PPO.copyInto.
+export function lessons(ppo, envs, steps = 512) {
+  const S = ppo.obsSize, W = envs[0].obs.length, Ne = envs.length, N = Ne * steps;
+  const X = new Float32Array(N * S), RAW = new Float32Array(N * W), A = new Float64Array(N * N_ACT), LOGP = new Float64Array(N), V = new Float64Array(N);
+  for (let t = 0; t < steps; t++) {
+    for (let k = 0; k < Ne; k++) RAW.set(envs[k].obs, (t * Ne + k) * W);
+    ppo.actMany(RAW, X, t * Ne, Ne, A, LOGP, V, W);
+    for (let e = 0; e < Ne; e++) envs[e].step(A.subarray((t * Ne + e) * N_ACT, (t * Ne + e + 1) * N_ACT));
+  }
+  return X;
+}
+
 // envs: DriveEnv[]; steps per env. Returns statistics of the round.
 export function trainRound(ppo, envs, steps) {
   // W: width of an observation row; S: the inputs this driver reads of it

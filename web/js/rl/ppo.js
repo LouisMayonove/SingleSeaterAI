@@ -363,6 +363,25 @@ export class PPO {
   }
   value(raw, ro = 0) { return this.vf.forward(this.norm.apply(raw, this._x, ro, 0))[0]; }
 
+  // An upgrade of the policy's size by copying: a new network of `hidden` layers is taught to do what today's does on the
+  // rows of X (normalised observations, see lessons() in rollout.js), then takes its place. Unlike upgrade(), every
+  // neuron takes part from the start. The critic, the noise and the input scaling stay. Returns the copy's mean error.
+  copyInto(hidden, X, {epochs = 30, lr = 2e-3} = {}) {
+    const S = this.obsSize, M = this.actSize, n = X.length / S, bs = this.cfg.minibatch, rng = this.rng, old = this.pi, all = Int32Array.from({length: n}, (_, i) => i);
+    const Y = Float64Array.from(old.forwardBatch(X, all, S)).subarray(0, n * M), net = new MLP([S, ...hidden, M], rng, 0.1), opt = new Adam(net.n, lr), g = new Float64Array(net.n), d = new Float64Array(bs * M);
+    const steps = epochs * Math.ceil(n / bs); let k = 0, err = 0;
+    for (let ep = 0; ep < epochs; ep++) {
+      for (let i = n - 1; i > 0; i--) { const j = rng.int(0, i + 1); [all[i], all[j]] = [all[j], all[i]]; }
+      err = 0;
+      for (let b0 = 0; b0 < n; b0 += bs) {
+        const rows = all.subarray(b0, Math.min(n, b0 + bs)), bn = rows.length, out = net.forwardBatch(X, rows, S);
+        for (let q = 0; q < bn; q++) for (let j = 0; j < M; j++) { const e = out[q * M + j] - Y[rows[q] * M + j]; err += Math.abs(e) / (n * M); d[q * M + j] = e / bn; }
+        g.fill(0); net.backwardBatch(d, g, bn); opt.step(net.p, g, lr * (1 - k++ / steps));
+      }
+    }
+    this.pi = net; this.optPi = new Adam(net.n + M, this.cfg.lr); this.cfg = {...this.cfg, hidden: [...hidden]};
+    return err;
+  }
   // buf: {X (normalised obs), A (actions), LOGP, ADV, RET, rows}. Returns training statistics.
   update(buf) {
     const c = this.cfg, n = buf.rows, S = this.obsSize, M = this.actSize, nPi = this.pi.n;

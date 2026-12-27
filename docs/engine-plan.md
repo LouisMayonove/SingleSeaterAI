@@ -123,6 +123,26 @@ Driver upgrades with 200 updates and extra exploration: far sensors **+2.5%** (8
 * Neurons added to a trained driver gain nothing, though a fresh 32-32 beats a fresh 16 by 7% (level 5). To find out:
   a fresh 32-32 with the same total training here, and growing without extra exploration.
 
+### Adding neurons: the growing method is at fault (seeds 701-708)
+
+Level 4 circuits, 350 updates in all; growing at update 150 from 16 neurons. Speed against the same driver left alone:
+
+| | Speed | Faster seeds |
+|---|---|---|
+| fresh 32-32, 350 updates | **+3.5%** | 8/8 |
+| grown to 32-32, extra exploration | -0.2% | 4/8 |
+| grown to 32-32, plain | -1.4% | 2/8 |
+| grown to 64-64, plain | -2.9% | 1/8 |
+
+`PPO.upgrade` adds neurons without influence, and training does not put them to use. Being tested instead:
+`PPO.copyInto`, a new larger network taught to do what the old one does (10-20 s here with all cores busy).
+
+### Stage 6 again with the new parts (seeds 801-808): level 2 fails
+
+Seeds that pass, levels 1 to 6: 8/8, **3/8**, 8/8, 8/8, 7/8, 7/8. On level 2 every seed ends with one track not clean: at the
+oval's corner the car arrives at 41 m/s, runs wide and is put back, each lap. Stronger brakes alone did not change it
+(2 seeds). Being tested: a rescue cost of 30 instead of 10, and a lighter starter car.
+
 ### Stage 8, results of network size and depth: neurons pay, layers past the second do not (seeds 401-408)
 
 From scratch, car 3 with the old parts, level 5 circuits, 300 updates; mean of the last three tests. "s" = seconds per
