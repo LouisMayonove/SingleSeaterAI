@@ -274,6 +274,24 @@ The 8 drivers of stage 6 alone, five circuits, share of runs finished: 100% with
 practice 95, 82 and 60%. Nearly all failures end "out" by wall damage on narrow circuits. Training had no damage and a small wall
 cost (0.1 a m/s). Being compared: a wall cost of 1, damage raised step by step, full damage at once, five circuits only, from scratch.
 
+**Driving alone is fixed.** From the same drivers, 400 more updates (seeds 1301-1304), share finishing alone at damage 0.3 / 1:
+
+| Last 400 updates | 0.3 | 1 |
+|---|---|---|
+| none (before) | 45% | 40% |
+| wall cost 1, no damage | 55% | 45% |
+| wall cost 1, damage raised to 0.3 | 100% | 75% |
+| the same on the five test circuits | 100% | 80% |
+| from scratch: 300 with wall cost 1, 500 with damage 0.3 | 100% | 75% |
+| **wall cost 1, damage 1 at once** | **100%** | **100%** |
+
+Confirmed on new seeds (2101-2108, 400 updates without damage, then 400 with damage 1 and wall cost 1): 95% and 95%.
+
+**Racing is not.** These drivers, damage 0.3: alone over 3 laps 95%, two cars that cannot touch 96%, two that can **73%**. All 36
+retirements had contact, 11 of them in the first 15 s: the cars lean on each other and end in the wall. 300 updates of race practice
+make it worse (2 cars 70% to 57% at damage 0.3, 43% at damage 1; 4 seeds). Being tested: 900 updates, damage 1 for the cars
+practising alone, the best driver kept (chosen on 4-car races, judged on others), 32-32 against 64-64.
+
 ### Stage 7, final upgrade chains: every order fails at least one upgrade (seeds 1401-1408)
 
 Ten upgrades, 50 updates each. Mark: 7 of 8 seeds back after every upgrade, and an end pace above a fresh level-5 driver's
