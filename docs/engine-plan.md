@@ -38,6 +38,22 @@ Seeds never used before (101 on). Best driver = the checkpoint with the highest 
   and on average.
 * **9, racing**: at least 80% of cars finish, with 2, 4 and 10 cars, 8 seeds.
 
+### Stage 6, validation of learning from scratch: 4 levels of 6 pass (seeds 101-108)
+
+| Level | Updates | Seeds that pass | Mean pace, last test |
+|---|---|---|---|
+| 1 drag | 80 | 8/8 | 0.94 |
+| 2 bend, kinks, oval | 80 | **6/8, fails** | 0.87 |
+| 3 oval, hairpins, square, triangle | 120 | **5/8, fails** | 0.78 |
+| 4 small circuits | 150 | 8/8 | 0.92 |
+| 5 harder circuits | 250 | 8/8 | 0.92 |
+| 6 full car, real circuits | 400 | 8/8 | 0.93 |
+
+* Every driver finishes every track at the end, but as pace rises some need a rescue: without one, 63-81% of the
+  finishes at the last test of levels 2 to 6. A saved best driver is therefore part of the design, not an extra.
+* The best driver is picked on the same noise-free tests that judge it, so these marks are somewhat kind.
+* Levels 2 and 3 are the ones trained with `gamma` 0.98. To test, on new seeds: 0.99, and more updates.
+
 ### Stage 8, network size and depth (asked for by the user)
 
 Same car, sensors, tracks and training for every size, 8 seeds each; critic 32-32.
