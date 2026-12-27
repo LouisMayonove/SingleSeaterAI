@@ -25,6 +25,19 @@ reported as failed.
 Total: about 3.5 hours, most of it unattended training (estimates of stages 6-9 revised at 15:25, with up to 16
 runs at once as the user asked: about 20% more work done than with 8). Expected end: about 18:30.
 
+### Pass marks of the validation, fixed before running it (15:45)
+
+Seeds never used before (101 on). Best driver = the checkpoint with the highest clean + pace among tests every 10 updates.
+
+* **6, learning from scratch** (80, 80, 120, 150, 250, 400 updates for levels 1-6): a seed passes a level when its best
+  driver finishes every test track without a rescue at a mean pace of at least 0.75. Pass: 7 of 8 seeds, every level.
+* **7, ten upgrades in a row**, brain first and car first, 50 updates each: after every upgrade, at least 7 of 8 seeds
+  are back within 50 updates at the pace they had before it or at 0.75; at the end the driver is at least as fast as
+  the fresh level-5 drivers of stage 6 after 50 updates.
+* **8, value**: an upgrade is worth selling if, after 100 updates, it is faster than no upgrade in at least 6 of 8 seeds
+  and on average.
+* **9, racing**: at least 80% of cars finish, with 2, 4 and 10 cars, 8 seeds.
+
 ### Stage 8, network size and depth (asked for by the user)
 
 Same car, sensors, tracks and training for every size, 8 seeds each; critic 32-32.
