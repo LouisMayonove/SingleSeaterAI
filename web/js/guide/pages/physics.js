@@ -1,12 +1,12 @@
 // Guide pages: physics (the car and its setup, tyres, slipstream and dirty air, damage, contact; the sandbox is
 // in sandbox.js). Every chart calls the simulation's own formulas and constants (physics.js, config.js, and the
-// lab's aero helpers in tabs/physics.js), so it cannot drift from what the cars run on.
+// helpers in shared/carphysics.js), so it cannot drift from what the cars run on.
 import {link} from '../guide.js';
 import {esc} from '../../util.js';
 import {CAR, COMPOUNDS, G, team} from '../../config.js';
 import {tempGrip, wearGrip, wakeOf, damageFromHit, WAKE_DOWNFORCE, WAKE_DRAG, WAKE_HEAT, T_AMBIENT, T_BLANKET} from '../../physics.js';
-import {aero, cornerG, brakeG, topSpeed, cornerSpeed} from '../../tabs/physics.js';
-import {createCarView} from '../../tabs/carview.js';
+import {aero, cornerG, brakeG, topSpeed, cornerSpeed} from '../../shared/carphysics.js';
+import {createCarView} from '../../shared/carview.js';
 import {chart, chartTips} from '../../screens/svgchart.js';
 import {pages as sandbox} from './sandbox.js';
 

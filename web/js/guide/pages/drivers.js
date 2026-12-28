@@ -1,13 +1,13 @@
 // Guide pages: the drivers (what a car senses, the network, personality). The sensing and network pages put a
-// team's real network in the profiling's fixed situations (tabs/probe.js), so they work at any time.
+// team's real network in the profiling's fixed situations (shared/probe.js), so they work at any time.
 import {link} from '../guide.js';
 import {esc} from '../../util.js';
 import {team} from '../../config.js';
 import {OBS_SIZE, OBS_LABELS, N_ACT} from '../../brain.js';
 import {circuitList, getTrack, shortTrackName} from '../../tracks.js';
-import {SITUATIONS, situation, obsFor, decide, TRAITS} from '../../tabs/probe.js';
-import {GROUPS, activations} from '../../tabs/brain.js';
-import {NetView} from '../../tabs/netview.js';
+import {SITUATIONS, situation, obsFor, decide, TRAITS} from '../../shared/probe.js';
+import {GROUPS, activations} from '../../shared/sensors.js';
+import {NetView} from '../../shared/netview.js';
 import {DriverView} from '../../screens/driverview.js';
 import {PPO} from '../../rl/ppo.js';
 import {DEFAULT_GENES} from '../../setup.js';

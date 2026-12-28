@@ -11,7 +11,7 @@ import {Broadcast} from './broadcast.js';
 import {team} from '../config.js';
 import {getTrack, circuitList} from '../tracks.js';
 import {TrackView} from '../render.js';
-import {stats} from '../tabs/tracks.js';
+import {stats} from '../shared/trackstats.js';
 import {fmtLap} from '../rl/report.js';
 import {esc} from '../util.js';
 import {timeCell, code as tcode} from './timing.js';

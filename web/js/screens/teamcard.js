@@ -1,6 +1,6 @@
 // The team card (docs/redesign.md): the one panel that opens over a screen, by clicking a car or a tower
-// row. A team's name and colour, its personality (traits measured from its network, tabs/probe.js), its
-// brain at work on the car clicked (tabs/netview.js), and its season so far. Close returns to the screen.
+// row. A team's name and colour, its personality (traits measured from its network, shared/probe.js), its
+// brain at work on the car clicked (shared/netview.js), and its season so far. Close returns to the screen.
 //
 //   openTeam(app, teamId, brain)   brain: () => {ppo, obs, state} for the clicked car, or null
 
@@ -8,14 +8,12 @@ import {team} from '../config.js';
 import {esc} from '../util.js';
 import {getTrack, circuitList} from '../tracks.js';
 import {fmtLap, median, simHours} from '../rl/report.js';
-import {probeTracks, measure, fieldTraits, TRAITS} from '../tabs/probe.js';
+import {probeTracks, measure, fieldTraits, TRAITS} from '../shared/probe.js';
 import {fmtTest} from './profiling.js';
 import {chart, chartTips} from './svgchart.js';
-import {activations} from '../tabs/brain.js';
-import {NetView} from '../tabs/netview.js';
+import {NetView} from '../shared/netview.js';
 import {DriverView} from './driverview.js';
-import {GROUPS, groupOf} from '../tabs/brain.js';
-import {sayOutputs} from '../tabs/brainpanel.js';
+import {GROUPS, groupOf, activations, sayOutputs} from '../shared/sensors.js';
 import {COMPOUNDS} from '../config.js';
 import {airEffect, Airflow} from './airflow.js';
 

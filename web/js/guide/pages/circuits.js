@@ -4,7 +4,7 @@ import {link} from '../guide.js';
 import {esc} from '../../util.js';
 import {team} from '../../config.js';
 import {circuitList, getTrack, shortTrackName} from '../../tracks.js';
-import {stats} from '../../tabs/tracks.js';
+import {stats} from '../../shared/trackstats.js';
 import {pointKinds, STREET} from '../../screens/profiling.js';
 import {TrackView} from '../../render.js';
 import {fmtLap} from '../../rl/report.js';

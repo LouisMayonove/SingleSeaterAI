@@ -104,24 +104,32 @@ step: what is in `web/` is exactly what the browser runs.
 | `profile.js` | The profiling screen: progress, then each team's strong and weak points and every test's ranking |
 | `airflow.js` | Slipstream and dirty air for watching: ribbons between cars in the team card's driver view, and its figures |
 
-### `web/js/tabs/`: the lab's tabs (some reused by the app's screens)
+### `web/js/shared/`: used by the app's screens, the guide and the experiment viewer
+
+| File | Purpose |
+|---|---|
+| `sensors.js` | The driver's inputs for people: groups with their names, colours and explanations, readable labels; a network's activity on one observation; its outputs in words |
+| `netview.js` | The network as neurons and links to explore: hover a neuron for its strongest incoming pulls, an input for what it measures; click to keep it selected |
+| `probe.js` | Discovered personalities: puts every team's driver in the same hand-placed situations on three circuits, reads its decisions and turns them into traits |
+| `trackstats.js` | A circuit in numbers: fastest possible lap, corners, tightest radius, widths, run-off |
+| `carphysics.js` | What the car can do with a given setup: downforce, drag, cornering, braking, top speed, from the simulation's constants |
+| `carview.js` | The side view of the car: forces on the wings and drag to scale, and animated airflow |
+| `colors.js` | Chart colours from the theme, the orange-grey-blue scale for activations and the speed-limit scale for maps |
+
+### `web/js/tabs/`: the lab's tabs
 
 | File | Purpose |
 |---|---|
 | `tracks.js` | Tracks tab: every circuit with its map, statistics, fastest possible speed and width along the lap |
 | `physics.js` | Physics tab: the setup lab (wing and speed sliders, or a team's own setup) and curves of downforce, grip, tyre wear and more, from the simulation's own constants and formulas |
-| `carview.js` | The setup lab's side view of the car: forces on the wings and drag to scale, and animated airflow |
 | `season.js` | Season tab: the hub (next step, standings, calendar), planning the season, a weekend's results; also the result tables the race replay uses |
 | `race.js` | Race replay (`#race/<weekend>/<race>`, shown as the Live tab): re-simulates a race from its spec at 1x to 8x, with timing tower and race control; marks the race as seen |
 | `welcome.js` | The landing page the app opens on: what the app is, Start a season, the visitor's saved seasons with Continue, how the season is organised |
 | `teams.js` | Teams tab: every team's discovered personality (traits and how far it stands from the field) and all the teams' networks deciding in the same situation |
-| `probe.js` | Discovered personalities: puts every team's driver in the same hand-placed situations on three circuits, reads its decisions and turns them into traits, smoothed over rounds |
 | `brainpanel.js` | The brain panel under the live track: the followed (or leading) car's network firing, its decision in plain words and its team's traits; the cell drawing is shared with the Teams tab |
-| `netview.js` | The network as neurons and links to explore (the brain panel and the driver's view): hover a neuron for its strongest incoming pulls, an input for what it measures; click to keep it selected |
 | `tape.js` | The Live viewer's recorder: a copy of the race every 5 s, so playback can pause, go back and jump anywhere (the simulation is deterministic) |
 | `brain.js` | The driver's view, a camera mode of the Train tab (also used by the experiment viewer): a team's driver live, what it sees, its network firing, its decision and every input |
 | `settings.js` | The Train tab's Training settings dialog (Run menu): every setting of `rl/params.js` with its explanation, marks for values that differ from the default, the run's record of changes; applied from the next round |
-| `colors.js` | Chart colours from the theme, the orange-grey-blue scale for activations and the speed-limit scale for maps |
 
 ## `tools/`: command-line helpers (Node.js)
 

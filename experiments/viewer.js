@@ -17,7 +17,7 @@ import {PackEnv} from '/js/rl/pack.js';
 import {init as initBrain} from '/js/tabs/brain.js';
 import {Rng} from '/js/rng.js';
 import {N_GENES, IDX, randomGenes} from '/js/setup.js';
-import {SLOTS, diverging} from '/js/tabs/colors.js';
+import {SLOTS, diverging} from '/js/shared/colors.js';
 
 const $ = id => document.getElementById(id);
 const lapSec = t => { const [m, s] = t.split(':'); return 60 * +m + +s; };

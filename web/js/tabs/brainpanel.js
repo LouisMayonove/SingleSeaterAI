@@ -1,11 +1,11 @@
 // The brain panel of the Live tab, under the track (docs/ui.md): the followed car's network as it drives (or
 // the leader's), neurons and links to explore by hand (tabs/netview.js), then what it decides, in plain words, and the
 // personality discovered for its team (tabs/probe.js). The full driver's view (tabs/brain.js) is one click away.
-import {activations, fitCanvas} from './brain.js';
-import {diverging} from './colors.js';
+import {activations, fitCanvas, sayOutputs} from '../shared/sensors.js';
+import {diverging} from '../shared/colors.js';
 import {team} from '../config.js';
 import {esc} from '../util.js';
-import {NetView} from './netview.js';
+import {NetView} from '../shared/netview.js';
 
 const FONT = '600 11px "Bahnschrift", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
 const NAMES = ['Senses', 'Thinking', 'Thinking', 'Decision'];
@@ -42,13 +42,6 @@ export function drawLayers(cv, acts, {rows = 16, labels = true} = {}) {
   });
 }
 
-// What the outputs mean, in a few words: [steer (-1 right .. 1 left), pedal (-1 brake .. 1 throttle)]
-export function sayOutputs(out) {
-  const [s, p] = out;
-  const pedal = p > 0.6 ? 'Full throttle' : p > 0.15 ? 'On the throttle' : p < -0.6 ? 'Braking hard' : p < -0.15 ? 'Braking' : 'Coasting';
-  const steer = s > 0.5 ? 'turning hard left' : s > 0.12 ? 'turning left' : s < -0.5 ? 'turning hard right' : s < -0.12 ? 'turning right' : 'straight on';
-  return `${pedal}, ${steer}`;
-}
 // a centred bar for a value in -1..1
 export function setBar(el, v) {
   const c = Math.max(-1, Math.min(1, v)), b = el.querySelector('b');

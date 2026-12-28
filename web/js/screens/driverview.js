@@ -1,4 +1,4 @@
-// What the clicked car senses, for the team card (adapted from the lab's driver's view, tabs/brain.js): the real
+// What the clicked car senses, for the team card (adapted from an earlier driver's view): the real
 // track under it, turned so the car always points straight up and the track moves around it, and over it every
 // sensor decoded from the driver's own inputs (so where a sensor is drawn is where the network thinks it is).
 // One input group can be lit (hl): the others fade, as in the network drawing beside it.
@@ -7,7 +7,7 @@
 
 import {OBS_LABELS, PREVIEW, SIDE_PREVIEW, N_OPP, CORNER_WINDOWS} from '../brain.js';
 import {TrackView} from '../render.js';
-import {GROUPS, fitCanvas} from '../tabs/brain.js';
+import {GROUPS, fitCanvas} from '../shared/sensors.js';
 
 const FONT = '"Bahnschrift", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
 const col = name => GROUPS.find(G => G.g === name).color;

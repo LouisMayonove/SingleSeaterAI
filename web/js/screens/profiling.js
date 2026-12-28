@@ -8,7 +8,7 @@
 //          on the straights and in slow, medium and fast corners;
 //   race   all ten together, RACE_LAPS laps, from GRIDS random grids each raced forwards and reversed: overtakes,
 //          places gained, contact caused, retirements;
-//   probe  the situation test of the team card's personality (tabs/probe.js) on that circuit; the traits are
+//   probe  the situation test of the team card's personality (shared/probe.js) on that circuit; the traits are
 //          averaged over every circuit instead of the two or three of a training round.
 //
 //   const jobs = profileJobs(drivers, circuits);          drivers: {team: packed driver}
@@ -21,7 +21,7 @@ import {Race} from '../race.js';
 import {timedRunConfig, DrivenRace} from '../rl/rollout.js';
 import {driverFrom} from '../rl/pack.js';
 import {runRace} from '../rl/weekend.js';
-import {measure} from '../tabs/probe.js';
+import {measure} from '../shared/probe.js';
 import {G, RHO, CAR} from '../config.js';
 
 export const LAPS = 5, RACE_LAPS = 4, GRIDS = 2;   // per circuit: GRIDS random grids, each raced as drawn and reversed

@@ -39,7 +39,7 @@ worktree of `main` (or merge your branch into it there), never a folder another 
 | Part | Files |
 |---|---|
 | Backend | `web/js/rl/`, `physics.js`, `race.js`, `track.js`, `tracks.js`, `limits.js`, `brain.js`, `config.js`, `setup.js`, `rng.js`, `worker.js`, `pool.js`, `store.js`, `session.js`, `blame.js`, `tracklimits.js`, `parts.js`, `gametracks.js`, `gametraining.js`, `speedworker.js`, `pace.worker.js`, `web/speed.html`, `tools/`, `experiments/`, `docs/status.md`, `docs/experiments.md`, `docs/engine-plan.md`, `docs/training.md`, `docs/physics.md`, `docs/tracks.md` |
-| Frontend | `web/index.html`, `web/lab.html`, `web/css/`, `web/js/main.js`, `web/js/screens/`, `web/js/guide/`, `web/js/tabs/`, `render.js`, `docs/ui.md`, `docs/redesign.md` |
+| Frontend | `web/index.html`, `web/lab.html`, `web/css/`, `web/js/main.js`, `web/js/screens/`, `web/js/guide/`, `web/js/shared/`, `web/js/tabs/`, `render.js`, `docs/ui.md`, `docs/redesign.md` |
 | Shared, edit with care | `web/js/app.js` (the lab), `web/js/plan.js` (season lengths and time estimates), `web/js/util.js`, `web/js/chart.js` (lab and experiment viewer), `web/js/rl/report.js` (the lab's text from the training history, and lap formatting for the app), `docs/files.md`, `README.md` |
 
 Edit a file of the other part, or a shared one, only when your task needs it, keep the change small,

@@ -1,9 +1,9 @@
-// The driver's network as neurons and links, to explore by hand (the Live tab's brain panel, docs/ui.md).
+// The driver's network as neurons and links, to explore by hand (the team card, the guide).
 // Inputs on the left in their groups (the driver's view colours), the two hidden layers, the two outputs.
 // At rest every neuron shows its strongest pull right now. Hovering a neuron lights up what feeds it, with
 // the strongest pulls named in a tip; an input says what it measures. A click keeps a neuron selected.
 import {OBS_LABELS} from '../brain.js';
-import {GROUPS, groupOf, nice, OUTS, fitCanvas} from './brain.js';
+import {GROUPS, groupOf, nice, OUTS, fitCanvas} from './sensors.js';
 import {diverging} from './colors.js';
 import {esc} from '../util.js';
 

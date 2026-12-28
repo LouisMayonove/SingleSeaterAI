@@ -1,9 +1,9 @@
 // Tracks tab: every track in the library, with a detail view (map, stats, speed and width along the lap).
 import {TrackView} from '../render.js';
 import {LineChart} from '../chart.js';
-import {reachableSpeed} from '../limits.js';
+import {stats} from '../shared/trackstats.js';
 import {defaultPool} from '../tracks.js';
-import {SLOTS, speedColor} from './colors.js';
+import {SLOTS, speedColor} from '../shared/colors.js';
 import {esc} from '../util.js';
 
 // Where the track width comes from, in three kinds, always in this order: measured (the TUM racetrack
@@ -18,25 +18,6 @@ function widthSummary(sources) {
   const pct = kinds.map(k => ({k, exact: 100 * share[k] / total})).map(o => ({...o, v: Math.floor(o.exact)}));
   for (const o of [...pct].sort((a, b) => (b.exact - b.v) - (a.exact - a.v)).slice(0, 100 - pct.reduce((a, o) => a + o.v, 0))) o.v++;   // largest remainders
   return pct.filter(o => o.v > 0).map(o => `${o.v}%\u00a0${o.k}`).join(' · ');      // wraps between the parts, not inside one
-}
-
-export function stats(tr) {
-  // the fastest the car can go at each point on a flying lap: grip in corners, braking for what comes
-  // next, and what the engine can gain out of the corner before (mid wings, fresh tyres)
-  const n = tr.n, prof = reachableSpeed(tr);
-  let lap = 0, kmax = 0, corners = 0, inCorner = false, straight = 0, run = 0;
-  let wMin = Infinity, wMax = 0, rMin = Infinity;
-  for (let i = 0; i < n; i++) {
-    lap += tr.segLen[i] / prof[i];
-    const k = Math.abs(tr.curv[i]);
-    kmax = Math.max(kmax, k);
-    if (k > 1 / 150 && !inCorner) corners++;
-    inCorner = k > 1 / 300 ? (inCorner || k > 1 / 150) : false;
-    run = k < 1 / 500 ? run + tr.segLen[i] : 0; straight = Math.max(straight, run);
-    wMin = Math.min(wMin, 2 * tr.hw[i]); wMax = Math.max(wMax, 2 * tr.hw[i]);
-    rMin = Math.min(rMin, tr.wallL[i] - tr.hw[i], tr.wallR[i] - tr.hw[i]);
-  }
-  return {prof, lap, radius: 1 / kmax, corners, straight, wMin, wMax, runoffMin: rMin};
 }
 
 export function init(root, ctx) {

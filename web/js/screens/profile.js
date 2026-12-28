@@ -4,7 +4,7 @@
 
 import {team} from '../config.js';
 import {esc} from '../util.js';
-import {fieldTraits} from '../tabs/probe.js';
+import {fieldTraits} from '../shared/probe.js';
 import {fmtTest, LAPS, RACE_LAPS, GRIDS} from './profiling.js';
 
 const WAIT = 90;   // s before going on by itself

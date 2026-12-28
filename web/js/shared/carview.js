@@ -1,4 +1,4 @@
-// The setup lab's side view of the car: an open-wheel single-seater drawn to scale (the simulation's 3.6 m
+// The guide's side view of the car: an open-wheel single-seater drawn to scale (the simulation's 3.6 m
 // wheelbase, 103 px per metre), facing left, with
 //   - its wings' elements tilted by the front and rear wing angles (upside-down wings: the trailing edge
 //     rises as the angle grows),

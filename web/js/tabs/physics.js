@@ -11,37 +11,12 @@ import {G, RHO, CAR, COMPOUNDS, PHYSICS_HZ} from '../config.js';
 import {WEAR_K, HEAT_K, COOL_K, T_AMBIENT, T_BLANKET, wearGrip, tempGrip, wakeOf, damageFromHit, WAKE_DOWNFORCE, WAKE_DRAG, WAKE_HEAT} from '../physics.js';
 import {team} from '../config.js';
 import {LineChart} from '../chart.js';
-import {SLOTS, WINGS} from './colors.js';
-import {createCarView} from './carview.js';
+import {SLOTS, WINGS} from '../shared/colors.js';
+import {createCarView} from '../shared/carview.js';
+import {sp, M, RG, L, q, aero, cornerG, brakeG, accelG, topSpeed, cornerSpeed} from '../shared/carphysics.js';
 
 const range = (a, b, step) => Array.from({length: Math.round((b - a) / step) + 1}, (_, i) => +(a + i * step).toFixed(6));
 const SETUP_COLOR = '#f2f2f4';                        // the chosen setup: the one bright line on each aero chart
-const sp = CAR, M = sp.mass + 15, RG = 1 + sp.rearGripRange / 2, L = sp.wheelbase;
-
-// ---------------------------------------------------------------- the car's aero for one setup (wings 0..1)
-export const aero = (fw, rw) => {
-  const clf = sp.clfBase + sp.clfRange * fw, clr = sp.clrBase + sp.clrRange * rw;
-  return {clf, clr, cla: clf + clr, cda: sp.cdaBase + sp.cdaFront * fw + sp.cdaRear * rw};
-};
-const q = kmh => 0.5 * RHO * (kmh / 3.6) ** 2;
-export const cornerG = (a, kmh) => sp.mu * (M * G + q(kmh) * a.cla) * (1 + RG) / 2 / M / G;
-export const brakeG = (a, kmh) => (Math.min(sp.maxBrakeForce, sp.mu * (M * G + q(kmh) * a.cla)) + q(kmh) * a.cda) / M / G;
-const accelG = (a, kmh) => {
-  const v = Math.max(kmh / 3.6, 1);
-  const drive = Math.min(sp.power / v, sp.maxDriveForce, sp.mu * RG * (M * G * sp.a / L + q(kmh) * a.clr));
-  return (drive - q(kmh) * a.cda - sp.rollingResist * M * G) / M / G;
-};
-// top speed: where drag and rolling resistance use all the engine's power
-export function topSpeed(a) {
-  let lo = 20, hi = 600;
-  for (let k = 0; k < 50; k++) { const mid = (lo + hi) / 2; if (accelG(a, mid) > 0) lo = mid; else hi = mid; }
-  return lo;
-}
-// steady-state corner speed for a radius, never above the car's top speed (flat out)
-export function cornerSpeed(a, R) {
-  const denom = 1 / R - sp.mu * 0.5 * RHO * a.cla / M, top = topSpeed(a);
-  return denom > 1e-6 ? Math.min(Math.sqrt(sp.mu * G / denom) * 3.6, top) : top;
-}
 
 // ---------------------------------------------------------------- the curves that do not depend on the setup
 function fixedCurves() {
