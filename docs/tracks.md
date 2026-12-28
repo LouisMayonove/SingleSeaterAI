@@ -30,7 +30,7 @@ the legs of a hairpin).
 into stretches of 150–600 m. Each stretch is at the narrowest width, the widest, or somewhere in
 between, and the changes are blended over about 60 m, like the OpenStreetMap widths of real
 circuits. Without this every generated track was 14 m wide, and drivers that had only seen 13–14 m
-tracks braked to a stop on Monaco's 8 m (see [status.md](status.md)).
+tracks braked to a stop on Monaco's 8 m (see [experiments.md](experiments.md)).
 
 **Street circuits.** 40% of generated tracks get street run-off: walls 0–2 m from the track edge,
 tarmac all round, like Monaco and Baku.

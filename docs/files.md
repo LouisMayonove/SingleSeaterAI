@@ -45,7 +45,7 @@ step: what is in `web/` is exactly what the browser runs.
 | `parts.js` | What the player can own: the levels of each car part and the sensor packs |
 | `gametraining.js` | How the game trains: validated settings, race practice, and what happens to a driver at a purchase (`buy`) |
 | `speedworker.js` | Worker of `speed.html`, the training speed test for any device |
-| `brain.js` | What a driver senses: builds the 103 inputs its network reads (motion, where the car is, track ahead, edges, walls and run-off ahead, corners ahead, tyres, damage, rivals, race, car setup) |
+| `brain.js` | What a driver senses: builds the 105 inputs its network reads (motion, where the car is, track ahead, edges, walls and run-off ahead, corners ahead, tyres, damage, rivals, race, car setup) |
 | `setup.js` | The car setup and race strategy settings (wings, brake bias, suspension, camber; stops and tyres), their ranges and the random setup each team gets |
 | `rng.js` | Seeded random numbers, so runs and races can be reproduced |
 | `worker.js` | Web Worker: trains one team for one round off the main thread |
@@ -141,6 +141,13 @@ step: what is in `web/` is exactly what the browser runs.
 | `ppo-drive.mjs` | Trains one team with the app's code and settings (options override parts); logs every update and saves the policy at every timed run |
 | `smooth.mjs` | How smoothly saved drivers drive: timed runs on every training track, laps completed, steering and pedal changes per decision, throttle/brake flips, per arm and seed |
 | `viewer.html`, `viewer.js` | Live viewer for runs, at `/experiments/viewer.html` on the local server: charts, latest timed-run results and a replay of the latest saved driver |
+| `quick.mjs` | Short A/B tests of training changes from a saved season: each arm trains a few rounds, then the same solo runs and 10-car races score it |
+| `career.mjs` | A game driver's career: trained in stages, upgraded (car, sensors, network) from one to the next |
+| `racing.mjs` | Game drivers learning to race: practice against copies of themselves, then races of 2, 4 and 10 cars |
+| `batch.sh` | Runs `career.mjs` for each line of JSON on its input, several at once |
+| `physics-range.mjs` | Whether the simulation is sound for every car the game can build, 60 Hz against 240 Hz |
+| `speed-server.mjs` | Serves `web/speed.html` to any device and prints what it measured |
+| `setup-check.mjs` | How much each car setup value moves the lap times of a saved season's drivers |
 | `bench.mjs` | Speed of a training round from a saved run (warm-up, driving, learning, timed run, ms) and a fingerprint of its results: equal fingerprints mean a speed-up changed nothing |
 | `tune.mjs` | Settings search: random sets of training settings, each trained with a few seeds through `ppo-drive.mjs`, ranked in `logs/tune-<name>.md`; resumes a stopped search |
 | `.gitignore` | Keeps `logs/` and `checkpoints/` out of git |
@@ -153,8 +160,11 @@ step: what is in `web/` is exactly what the browser runs.
 |---|---|
 | `physics.md` | How the car is simulated |
 | `tracks.md` | How tracks are generated and how real circuits are imported |
-| `training.md` | Race rules, what a driver is, how the teams learn (PPO), what the experiments showed, the experiment tools |
-| `status.md` | Hand-off: what has been built, the latest results, the Monaco diagnosis and the next steps; how to set up on another computer |
+| `training.md` | Race rules, what a driver is, how the teams learn (PPO), the experiment tools |
+| `status.md` | Where the project stands, next steps, setting up on another computer, running experiments |
+| `experiments.md` | Results of the training experiments of 17-20 December 2026, behind today's settings |
+| `engine-plan.md` | The game's engine: verdicts, what can be frozen, and every validation result |
+| `redesign.md` | The app's design: one season you watch, screen by screen |
 | `ui.md` | UI guidelines: design philosophy, constraints (no trademarks, no build, mobile), colours, type, components, charts, checks |
 | `tyre-strategy.md` | Tyres as they stand (compounds, wear in the pre-season and season, random start compound) and what is left: pit stops and a real strategy |
 | `files.md` | This map of the project |

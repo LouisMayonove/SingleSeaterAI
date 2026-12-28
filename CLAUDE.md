@@ -2,7 +2,7 @@
 
 Neural-network drivers that learn to race in a 2D physics simulation in the browser. Plain HTML and
 JavaScript, no build step, no dependencies. Start with `README.md`, then `docs/status.md` (where the
-project stands, results, next steps) and `docs/files.md` (what every file is for).
+project stands, next steps) and `docs/files.md` (what every file is for).
 
 * Self-checks: `node tools/check.mjs` (a few seconds); run them before every commit that touches code.
 * App and experiment viewer: `npm run serve` (port 8000 by default; `node tools/serve.mjs <port>`).
@@ -16,7 +16,7 @@ own part. The rules below keep them from breaking each other's work.
 ### One folder and one branch per session
 
 Each session works in its own git worktree, on its own branch, and never commits from another
-session's folder. `SingleSeaterAI` is on `ui-phase` (UI work). Any other session makes its own
+session's folder. `SingleSeaterAI` is on `ui-phase`. Any other session makes its own
 worktree next to it (`git worktree add ../SingleSeaterAI-<topic> -b <topic> main`) and removes it,
 with its branch, once the work is merged or dropped (`git worktree remove`, `git branch -d`). Keep a
 dropped result as a tag (`archive/<topic>`) rather than a branch. Run `git worktree list` to see
@@ -37,9 +37,9 @@ worktree of `main` (or merge your branch into it there), never a folder another 
 
 | Part | Files |
 |---|---|
-| Backend | `web/js/rl/`, `physics.js`, `race.js`, `track.js`, `tracks.js`, `limits.js`, `brain.js`, `config.js`, `setup.js`, `rng.js`, `worker.js`, `pool.js`, `store.js`, `tools/`, `experiments/`, `docs/status.md`, `docs/training.md`, `docs/physics.md`, `docs/tracks.md` |
-| Frontend | `web/index.html`, `web/css/`, `web/js/tabs/`, `render.js`, `docs/ui.md` |
-| Shared, edit with care | `web/js/app.js` (training loop and Train tab), `web/js/chart.js` (app and experiment viewer), `web/js/rl/report.js` (Train tab text from the training history), `docs/files.md`, `README.md` |
+| Backend | `web/js/rl/`, `physics.js`, `race.js`, `track.js`, `tracks.js`, `limits.js`, `brain.js`, `config.js`, `setup.js`, `rng.js`, `worker.js`, `pool.js`, `store.js`, `session.js`, `blame.js`, `tracklimits.js`, `parts.js`, `gametracks.js`, `gametraining.js`, `speedworker.js`, `pace.worker.js`, `web/speed.html`, `tools/`, `experiments/`, `docs/status.md`, `docs/experiments.md`, `docs/engine-plan.md`, `docs/training.md`, `docs/physics.md`, `docs/tracks.md` |
+| Frontend | `web/index.html`, `web/lab.html`, `web/css/`, `web/js/main.js`, `web/js/screens/`, `web/js/guide/`, `web/js/tabs/`, `render.js`, `docs/ui.md`, `docs/redesign.md` |
+| Shared, edit with care | `web/js/app.js` (the lab), `web/js/plan.js` (season lengths and time estimates), `web/js/util.js`, `web/js/chart.js` (lab and experiment viewer), `web/js/rl/report.js` (the lab's text from the training history, and lap formatting for the app), `docs/files.md`, `README.md` |
 
 Edit a file of the other part, or a shared one, only when your task needs it, keep the change small,
 and say so in the commit message.

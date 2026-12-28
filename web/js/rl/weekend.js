@@ -26,7 +26,7 @@ export const WEEKEND_DEFAULTS = {
   practiceGridShare: 0, // share of practice episodes from a standing start on the grid instead
   practiceSpread: 1e9,  // m around the car within which the others start (half a lap or more: anywhere)
   practiceRounds: 100,  // training rounds of practice on the weekend's circuit: lap times gained mostly in the
-                        // first 50-100 (measured 19 December, docs/status.md); about 3 min at 15 threads
+                        // first 50-100 (measured 19 December, docs/experiments.md); about 3 min at 15 threads
   reverseTop: 8,        // race 2: the race-1 result with the first reverseTop places reversed
   readyLaps: 2,         // readiness test races: laps, and circuits
   readyTracks: ['real:monza', 'real:silverstone', 'real:monaco'],

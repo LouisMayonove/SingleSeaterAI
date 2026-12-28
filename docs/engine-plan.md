@@ -1,4 +1,4 @@
-# Engine plan: ready for the game (27 December 2026, branch `engine`)
+# Engine plan: ready for the game (27 December 2026, merged into `main` on 28 December)
 
 Goal: finish and test the physics and learning code the game will stand on, then freeze it. In the game the
 player starts with a barebones car and a tiny driver, trains it, races, and buys upgrades for both.
@@ -414,7 +414,7 @@ update with 16 runs at once.
 | 32-32-32-32 | 5,570 | 0.979 | 88% | 3/8 | 1.56 |
 | 64-64 | 8,962 | **1.014** | 94% | **8/8** | 1.88 |
 
-* Every step in neurons is faster, 64-64 included (+3%, 50% more time per update). The older result in `status.md`
+* Every step in neurons is faster, 64-64 included (+3%, 50% more time per update). The older result in `experiments.md`
   (64-64 worse) was on other tracks and with other learning settings.
 * A third and a fourth layer of 32 change nothing (4/8 and 3/8), from scratch as on a trained driver.
 * For the shop: neurons up to 64-64, two layers at most.

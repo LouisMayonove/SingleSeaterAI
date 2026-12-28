@@ -14,7 +14,7 @@ experiments. The rest of this file describes it.
 
 ### What the lab shows
 
-* **The season story** (`docs/ux.md`): the app opens on a landing page (Start a season, or Continue a
+* **The season story**: the app opens on a landing page (Start a season, or Continue a
   saved one); nothing runs before the visitor presses a button. Start a season plans a default season (all
   real circuits, the pre-season to 1,000 rounds after practice races begin, or now if a run is past that) and starts it. The navigation is
   Live, Championship, then Explore: Teams, Tracks, Physics.
@@ -70,7 +70,7 @@ experiments. The rest of this file describes it.
   every sensor on it is decoded from the driver's own inputs, not from the track geometry, so where a
   sensor is drawn is where the network thinks it is. Beside it: the car's state (tyres, air, race,
   setup), a minimap, and the outputs as a steering wheel, throttle, brake and reverse; 10 input groups
-  and 3 outputs, as in `web/js/brain.js`. Near and All sensors set how far ahead it shows.
+  and 2 outputs (reverse comes from the pedal), as in `web/js/brain.js`. Near and All sensors set how far ahead it shows.
 * **Saved runs** (Run menu, and the Season hub on a fresh run): the app opens on a fresh run every time.
   A run gets its own saved entry (`store.js`) after its first step and is saved to it after each step;
   New run and Import make new entries, so nothing is overwritten. The dialog lists each run's name,

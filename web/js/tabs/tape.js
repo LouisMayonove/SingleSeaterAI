@@ -1,4 +1,4 @@
-// The Live viewer's recorder (docs/ux.md): pause, go back, jump anywhere in what has been shown.
+// The Live viewer's recorder (docs/ui.md): pause, go back, jump anywhere in what has been shown.
 // A run is simulated as it is watched; the simulation is deterministic, so going back needs only a copy of
 // the race now and then: every EVERY simulated seconds the race state is copied, and a jump restores the
 // nearest copy before the target, then simulates forward to it (at most EVERY s, a few milliseconds).

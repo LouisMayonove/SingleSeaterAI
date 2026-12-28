@@ -1,7 +1,7 @@
 // Discovered personalities: every team's driver is put in the same situations (the same car position,
 // speed and track ahead), and what its network decides there is measured. Traits are read from those
 // decisions and compared with the rest of the field, so a team's character comes from what it learned,
-// not from a script. Used by the Teams page and the brain panel of the Live tab (docs/ux.md).
+// not from a script. Used by the Teams page and the brain panel of the Live tab (docs/ui.md).
 //
 // Reads the backend's driver inputs (brain.js) and networks (rl/ppo.js) without changing them: a situation is
 // a one-car race with the car placed by hand, observed once; each team's network then decides on that

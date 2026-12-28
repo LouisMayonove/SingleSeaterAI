@@ -6,7 +6,7 @@
 // Every other setting can also change during a run (TeamTrainer.setParams) and applies from the next round.
 // Defaults are teamsConfig()'s. Round numbers (damageFrom, racesFrom) are stored counting from 0, as the
 // run's history does; screens show them counting from 1.
-// The network's size is not here: it is set per team (a later step, docs/status.md).
+// The network's size is not here: it is the same for every team (teams.js).
 
 export const PARAM_GROUPS = [
   {id: 'run', name: 'Run', say: 'How many teams there are and how much each practises per round.'},

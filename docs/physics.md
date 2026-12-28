@@ -32,7 +32,7 @@ brake). Reverse comes from the pedal: braking (below −0.5) held for a full sec
 (below 0.5 m/s) selects reverse, where the pedal is mirrored (braking drives backwards, the throttle
 brakes), and throttle at a standstill selects forward again. Until December 2026 reverse had its own
 output, a request held for 1 s at a standstill; it drifted while moving, where it had no effect to
-learn from, and left cars braking in reverse for good in races (docs/status.md).
+learn from, and left cars braking in reverse for good in races (docs/experiments.md).
 
 Full steering lock is 0.42 rad (24°) at the wheels, so the tightest turning circle is about 8 m
 (3.6 m wheelbase). It used to be 0.30 rad (11.6 m), which made Monaco's 7.7 m hairpin impossible
@@ -163,4 +163,4 @@ The car **retires (DNF)** when suspension or chassis damage reaches 100%. A squa
 about 80 km/h, or a heavy T-bone, ends the race. Some outcomes are random (punctures), so the same
 risky move can be harmless one time and race-ending the next.
 
-`raceConfig().damageScale` scales all damage (0 = indestructible). Training runs with damage off for now (`damage: 0` in `web/js/rl/env.js`); switching it on gradually is planned (see [status.md](status.md)).
+`raceConfig().damageScale` scales all damage (0 = indestructible). In the pre-season it ramps up from 0 to a race's over the first rounds (`preseason` in `web/js/rl/teams.js`).

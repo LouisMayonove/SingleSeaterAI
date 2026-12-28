@@ -53,7 +53,7 @@ const ui = {};
 const tabs = {};
 let driver = null, wantDriver = false;      // the driver's view (tabs/brain.js), a camera mode of the Train tab
 let currentTab = 'train';
-let expert = false;                         // Expert mode: the training controls, settings, charts and diagnostics (docs/ux.md)
+let expert = false;                         // Expert mode: the training controls, settings, charts and diagnostics (docs/ui.md)
 
 // ---------------------------------------------------------------- helpers
 const trackLen = key => getTrack(key).length;
@@ -252,7 +252,7 @@ function ensurePool() {
 }
 
 // ---------------------------------------------------------------- moments
-// The feed beside the track (docs/ux.md): a team's first lap, every team lapping, a track record, and the
+// The feed beside the track (docs/ui.md): a team's first lap, every team lapping, a track record, and the
 // season's moments (from onStep), latest first. A training moment keeps every team's driver as it drove that
 // round's timed run (driverState, about 19 KB each, in memory only), so Watch replays exactly that run,
 // following the team. Season moments link to their page (a race replay, the calendar).
@@ -519,7 +519,7 @@ function renderPhase() {
 
 // What a newcomer needs before the first laps: an overlay on the stage until a round has been timed,
 // and a line under the headline saying that crashing is normal until the first laps. The round
-// numbers are from the browser test in docs/status.md (first lap at round 30, 8 of 10 teams by 63, counted
+// numbers are from the browser test in docs/experiments.md (first lap at round 30, 8 of 10 teams by 63, counted
 // from 0 there; shown here from 1).
 function renderGuide() {
   const h = trainer.history, n = trainer.teams.length, lapped = trainer.teams.filter(t => t.firstLap).length;
@@ -655,7 +655,7 @@ const ctx = {get trainer() { return trainer; }, get season() { return season; },
 
 // The live view: the latest timed run, or `rep`, a moment's snapshot (a past round's drivers), replayed once
 // and then back to the latest.
-// The viewer's kinds (docs/ux.md): the timed run alone (time trial), and once phase 3 has begun, as the training
+// The viewer's kinds (docs/ui.md): the timed run alone (time trial), and once phase 3 has begun, as the training
 // does, a practice session (every team's driver on track at once, spread round the lap, flying laps for
 // PRACTICE_TIME s) or a race from a grid ordered by the latest timed run. Neither changes any team's driver.
 const PRACTICE_TIME = 150, PACK_STUCK = 6;
@@ -1083,7 +1083,7 @@ async function boot() {
   tabs.teams = teamsTab.init($('tab-teams'), ctx);
   tabs.brainPanel = brainPanel.init($('brainPanel'), ctx);
   const route = () => {
-    // the app opens on the landing page: start a season, or carry on with a saved one (docs/ux.md)
+    // the app opens on the landing page: start a season, or carry on with a saved one (docs/ui.md)
     const [first, ...args] = location.hash.slice(1).split('/');
     let name = first || 'welcome';
     if (name === 'brain') { history.replaceState(null, '', '#train'); name = 'train'; wantDriver = true; }    // the old Brain tab

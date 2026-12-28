@@ -20,15 +20,15 @@ export function teamsConfig(over = {}) {
   return {
     teams: 10,
     envs: 32, steps: 256,                 // per team and round: 32 cars x 256 decisions = 8192 decisions
-    // learning settings from the settings search of 18 December 2026 (set c04, docs/status.md): a higher
+    // learning settings from the settings search of 18 December 2026 (set c04, docs/experiments.md): a higher
     // floor on the exploration noise and a small entropy bonus keep drivers exploring
     ppo: {...PPO_DEFAULTS, hidden: [32, 32], epochs: 3, lr: 4.33e-4, entCoef: 4.76e-4, logStdMin: -1.74, gamma: 0.98, targetKL: 0.037},
     // steerChangeCost: smooth steering (with the last requests as inputs); tests of 20 December 2026: steering on straights
-    // 5-10x calmer, and with damage from the start half the retirements (docs/status.md)
+    // 5-10x calmer, and with damage from the start half the retirements (docs/experiments.md)
     env: {...ENV_DEFAULTS, repeat: 2, stuckTimeout: 6, wallCost: 0.3, idleCost: 0.2, stuckCost: 5, startLineShare: 0.25, rollingShare: 0.6, cornerShare: 0.4, steerChangeCost: 0.1},
     evalLaps: 2, evalCap: 300,
     seed: 1, poolChoice: 'all',
-    // The pre-season (docs/status.md, "Where the app is going"). Phase 1, getting round the tracks: alone,
+    // The pre-season (docs/status.md, "The season"). Phase 1, getting round the tracks: alone,
     // no damage, the wall cost above. Phase 2 from round damageFrom: damage rises from none to `damage`
     // (1 = a race's) over rampRounds rounds, and the wall cost with it from env.wallCost to `wallCost`
     // (experiments of 18 December: with damage, a wall cost of 1.0 halves wall contact and retirements
@@ -39,7 +39,7 @@ export function teamsConfig(over = {}) {
     // and moving. Contact costs contactCost per m/s (only contact the team's car caused, with
     // contactFaultOnly); stopping costs stopCost. A share grassShare of the practice starts away from the
     // line begin on the run-off beside the track, to learn to rejoin. Settings from the phase-3 experiments
-    // of 18 December (docs/status.md): racing a quarter of the time and grass starts keep the most of the
+    // of 18 December (docs/experiments.md): racing a quarter of the time and grass starts keep the most of the
     // drivers' solo driving. The timed run stays alone.
     // Damage from the start (20 December 2026): drivers that meet damage only after 1,500 rounds keep a wall-bouncing
     // style; with damage ramped in over the first 300 rounds, they finish more runs with damage and more practice races.
@@ -146,7 +146,7 @@ export class TeamTrainer {
     let drivers = null;
     if (ph.races) {
       // a team's weights for inputs it has never seen (rivals, dirty air) were never trained: cleared once,
-      // before its first practice race, so it starts by ignoring them (docs/status.md, phase 3)
+      // before its first practice race, so it starts by ignoring them (docs/experiments.md, phase 3)
       for (const t of this.teams) if (!t.raced) { t.ppo.clearUnseenInputs(); t.raced = true; }
       drivers = this.teams.map(t => ({team: t.id, genes: Array.from(t.genes), ...driverState(t.ppo)}));
     }

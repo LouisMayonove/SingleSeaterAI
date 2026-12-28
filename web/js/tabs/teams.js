@@ -1,4 +1,4 @@
-// Teams (an Explore page, docs/ux.md): every team's discovered personality, and its driver compared with the
+// Teams (an Explore page, docs/ui.md): every team's discovered personality, and its driver compared with the
 // others in exactly the same situation: what each network decides there and how its neurons fire.
 // The traits come from tabs/probe.js and are recomputed when the page is shown or a round ends.
 import {SITUATIONS, TRAITS, situation, decide, obsFor} from './probe.js';

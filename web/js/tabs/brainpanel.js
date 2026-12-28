@@ -1,4 +1,4 @@
-// The brain panel of the Live tab, under the track (docs/ux.md): the followed car's network as it drives (or
+// The brain panel of the Live tab, under the track (docs/ui.md): the followed car's network as it drives (or
 // the leader's), neurons and links to explore by hand (tabs/netview.js), then what it decides, in plain words, and the
 // personality discovered for its team (tabs/probe.js). The full driver's view (tabs/brain.js) is one click away.
 import {activations, fitCanvas} from './brain.js';

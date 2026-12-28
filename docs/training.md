@@ -7,8 +7,8 @@ a driver covers before it stops and, once it gets round, its **lap time**.
 
 ## Race rules
 
-Implemented in [`web/js/race.js`](../web/js/race.js). Training does not race yet: for now drivers learn
-alone on track (see below). These rules apply when racing is added.
+Implemented in [`web/js/race.js`](../web/js/race.js). Season races use them
+without pit stops or fuel; drivers first learn alone, then partly in practice races (see below).
 
 * **Modes:** finish N laps as fast as possible (`mode: 'laps'`), or go as far as possible in a set
   time (`mode: 'time'`). A laps race is classified 45 s after its winner finishes.
@@ -57,7 +57,7 @@ seen, so every input matters on a similar scale.
 | Corners ahead (4) | the tightest bend in the next 0-50, 50-100, 100-175 and 175-300 m (square root of curvature: 1 = 40 m radius, 2 = 10 m) |
 
 
-The Brain tab of the app shows all of this live for any team's driver.
+The app's team card and the lab's driver's view show this live for any team's driver.
 
 ## How a team learns: PPO
 
@@ -83,8 +83,10 @@ Proximal policy optimisation, in plain JavaScript with no libraries
   Monaco). They are rolling or standing starts like the others. Without them the tightest corners
   are rare in practice: a car reaches one only when it starts just before it or drives there.
 * **Reward:** 0.05 per metre of progress along the track, minus 0.3 per m/s of every wall impact
-  above 2.5 m/s, minus 0.05 for every decision spent below 3 m/s (11 km/h), minus 5 (the reward of
-  100 m) when the episode ends because the car got stuck or crashed out. Nothing else: no target
+  above 2.5 m/s, minus 0.2 for every decision spent below 3 m/s (11 km/h), minus 5 (the reward of
+  100 m) when the car crashes out, minus 0.1 per unit of change in the steering request. In the pre-season the wall
+  cost rises to 1.0 as damage comes in, and worn tyres cost a little (`wearCost`); practice races add costs for
+  contact the car caused and for stopping. No target
   speed, no reference driver.
 * **Learning:** a second network, the **critic** (same shape, one output), learns how much reward
   to expect from each situation over the next few seconds (discount 0.98 per decision, about 5 s).
@@ -95,7 +97,7 @@ Proximal policy optimisation, in plain JavaScript with no libraries
   above 0.037). Adam optimiser, learning rate 0.000433, gradients clipped to norm 0.5. To keep
   exploring, the randomness of each action never falls below a standard deviation of 0.18
   (log −1.74) and a small entropy bonus (0.000476) favours more of it. These settings come from the
-  settings search of 18 December 2026 ([status.md](status.md)); runs started before keep their own.
+  settings search of 18 December 2026 ([experiments.md](experiments.md)); runs started before keep their own.
 * **Timed run** ([`rollout.js`](../web/js/rl/rollout.js)): then the driver is timed without noise,
   alone from the real start line of the round's track, for up to 2 laps (300 s at most). Its
   distance before it stops, and its lap times, are recorded. Each round times on the next track
@@ -109,7 +111,9 @@ stay neutral until racing). Teams never exchange weights, so each finds its own 
 Each worker trains one team per round: the team's full state (about 80 KB of numbers, optimiser
 memory included) goes to the worker and comes back trained.
 
-### What the experiments showed
+### What the first experiments showed
+
+Later results are in [experiments.md](experiments.md).
 
 Experiments run outside the browser with [`experiments/ppo-drive.mjs`](../experiments/ppo-drive.mjs)
 (logs in `experiments/logs/`, not committed), one team on Monza from random weights:
@@ -155,7 +159,8 @@ not turn that tight (steering lock 0.30 rad: an 11.6 m turning circle). The lock
 
 ## Running training in the browser
 
-The Train tab ([`web/js/app.js`](../web/js/app.js)) runs every round as one job per team on Web
+This describes the lab (`web/lab.html`); the app runs the same rounds through `web/js/main.js` and `session.js`.
+The lab's Live tab ([`web/js/app.js`](../web/js/app.js)) runs every round as one job per team on Web
 Workers ([`web/js/worker.js`](../web/js/worker.js), [`web/js/pool.js`](../web/js/pool.js)).
 Meanwhile the page replays the latest timed run: every team's driver from the start line, as ghosts.
 
@@ -170,6 +175,6 @@ round). **Copy diagnostics for an AI** copies a short text summary of the run, b
 [`web/js/rl/report.js`](../web/js/rl/report.js).
 
 After every round the run is saved in the browser's IndexedDB
-([`web/js/store.js`](../web/js/store.js)); reopening the page resumes it. **Export run** saves it as
+([`web/js/store.js`](../web/js/store.js)); saved runs are listed to carry on from. **Export run** saves it as
 a gzipped JSON file that **Import run** (on any browser) loads back. Runs from the earlier
 neuroevolution version of the app cannot be loaded.

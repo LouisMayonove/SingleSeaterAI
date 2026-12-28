@@ -963,7 +963,7 @@ canvas.rp-canvas { display: block; width: 100%; height: 470px; touch-action: non
   .rp-stage .stage-head .ctl { width: 100%; }
   svg.lapchart { height: 240px; }
 }
-/* ---------------------------------------------------------------- the season story (docs/ux.md) */
+/* ---------------------------------------------------------------- the season story (docs/ui.md) */
 /* Expert mode: these only show when it is on */
 body:not(.expert) .x-only { display: none !important; }
 .nav-sep { align-self: center; padding: 0 4px 0 14px; margin-left: 6px; border-left: 1px solid var(--line-strong); font-size: 10.5px; color: var(--label); }
@@ -1108,7 +1108,7 @@ body:not(.expert) .x-only { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
 
-/* ---------------------------------------------------------------- Live: the control deck (docs/ux.md) */
+/* ---------------------------------------------------------------- Live: the control deck (docs/ui.md) */
 .deck { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--s3) 0; padding: 10px var(--s3); }
 .deck-group { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 0 var(--s4); }
 .deck-group:first-child { padding-left: 0; }

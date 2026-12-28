@@ -61,7 +61,7 @@ export function initSettings(dlg, opts) {
       </div>`).join('')}
     </section>`).join('') + '<section class="st-group st-log" aria-labelledby="stg-log"><div class="st-ghead"><h3 id="stg-log">Changed during this run</h3></div><ol class="st-changes"></ol></section>';
 
-  // Phase 3's training mix (docs/ux.md): races (standing starts on the grid), practice sessions (every car already
+  // Phase 3's training mix (docs/ui.md): races (standing starts on the grid), practice sessions (every car already
   // out on track) and time trials (alone), as three shares. The run stores them as raceShare (the practice cars
   // with rivals) and gridShare (of those, the standing starts); this row edits both, and their own rows are hidden.
   const p3 = body.querySelector('[data-row="preseason.raceShare"]');

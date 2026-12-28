@@ -1,6 +1,6 @@
 # Redesign: a season you watch
 
-Agreed 21 December 2026, built on branch `redesign`. It replaces the plan in `docs/ux.md`: the app grew
+Agreed 21 December 2026, built on branch `redesign`, now in `main`. It replaces an earlier plan: the app grew
 from a lab, and its tabs, dialogs, Expert mode and menus sent the visitor back and forth. The new app
 has one path through it, in the order the engine already runs (`rl/season.js`).
 

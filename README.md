@@ -18,7 +18,7 @@ Workers when it is served over http, so with [Node.js](https://nodejs.org) 18 or
 npm run serve        # then open http://localhost:8000
 ```
 
-Any static file server pointed at `web/` works too. Press **Start the season**: the browser trains
+Any static file server pointed at `web/` works too. Choose a season and start it: the browser trains
 on all its cores and replays every team's latest timed run live while they learn. The run is saved
 in the browser after every round, so you can close the page and carry on later.
 
@@ -48,11 +48,11 @@ they are now (a trial, not saved).
   wall and car-to-car collisions with damage that depends on where the car is hit.
 * **Tracks** ([docs/tracks.md](docs/tracks.md)): generated closed splines, and real circuits whose
   width varies along the lap, using OpenStreetMap width data where it exists.
-* **Training** ([docs/training.md](docs/training.md)): 10 independent teams, each a PPO learner
+* **Training** ([docs/training.md](docs/training.md)): up to 10 independent teams, each a PPO learner
   with its own policy, critic and random car setup. Every round each team practises on 32 cars at
   random points of random tracks, learns from it, then is timed from the start line without noise.
-  Race rules (laps, pit stops, stewards, points) exist in the engine; racing comes later.
-* **Drivers:** a 103 → 32 → 32 → 3 neural network that decides steering, pedal and reverse 10 times a second,
+  Later in the pre-season a quarter of the practice is racing the other teams' drivers.
+* **Drivers:** a 105 → 32 → 32 → 2 neural network that decides steering and pedal 10 times a second,
   from what the car senses (motion, the track ahead, corners ahead, tyres, damage, rivals, its own
   car setup).
 * **Experiments** ([experiments/](experiments/)): `node experiments/ppo-drive.mjs '{...}'` trains
@@ -69,13 +69,15 @@ GitHub Actions**.
 ## Layout
 
 ```
-web/            the app: index.html, css/, js/ (engine, UI), tracks/circuits.json
-web/js/rl/      reinforcement learning: PPO, the driving environment, teams, the progress readout
-web/js/tabs/    the Tracks and Physics tabs, the welcome screen and the driver's view
+web/            the app (index.html), the lab (lab.html), css/, js/ (engine, UI), tracks/
+web/js/rl/      reinforcement learning: PPO, the driving environment, teams, the season
+web/js/screens/ the app's screens
+web/js/guide/   the guide
+web/js/tabs/    the lab's tabs, some reused by the app
 tools/          serve.mjs, check.mjs, testdriver.mjs, fetch-tracks.mjs (OpenStreetMap import)
-experiments/    ppo-drive.mjs (headless training experiments), viewer.html/.js (live viewer);
+experiments/    headless training experiments and their live viewer;
                 logs/ and checkpoints/ are not committed
-docs/           physics, tracks, races and training; files.md explains every file; status.md is the latest hand-off
+docs/           status.md: where the project stands; files.md: every file; physics, tracks, training, experiments, UI
 ```
 
 The first version of the simulation was written in Python; it is in the git history before the

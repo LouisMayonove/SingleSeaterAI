@@ -184,7 +184,7 @@ export function integrate(c, track, dtStep, tyreWear = 1, fuelBurn = 0, slowStep
     // Reverse from the pedal: braking held for 1 s at a standstill selects reverse, where the pedal is mirrored
     // (braking drives backwards, the throttle brakes); throttle at a standstill selects forward again. A separate
     // reverse output, used until December 2026, drifted with nothing to learn from while moving and trapped cars
-    // in reverse in races (docs/status.md).
+    // in reverse in races (docs/experiments.md).
     const still = Math.abs(vx) < 0.5;
     if (c.reverse[i]) { if (still && pedal > 0.1) c.reverse[i] = 0; c.revHold[i] = 0; }
     else if (still && pedal < -0.5) { c.revHold[i] += dt; if (c.revHold[i] >= 1) { c.reverse[i] = 1; c.revHold[i] = 0; } }

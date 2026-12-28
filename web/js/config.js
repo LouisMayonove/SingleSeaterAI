@@ -22,7 +22,7 @@ export const CAR = Object.freeze({
   clfBase: 1.4, clfRange: 1.0,     // front ClA 1.4 .. 2.4
   clrBase: 2.0, clrRange: 1.0,     // rear ClA 2.0 .. 3.0
   // rear wing drag: 0.9 (was 0.35) so that downforce is not free: on an ideal lap low wing wins at Monza and
-  // Spa, full wing at Monaco and Zandvoort (setup check of 20 December, docs/status.md)
+  // Spa, full wing at Monaco and Zandvoort (setup check of 20 December, docs/experiments.md)
   cdaBase: 0.95, cdaFront: 0.15, cdaRear: 0.9,    // CdA 0.95 .. 2.0
   mu: 1.75,               // peak tyre friction coefficient
   rollingResist: 0.012,
