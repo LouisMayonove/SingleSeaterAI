@@ -19,13 +19,14 @@ reported as failed.
 | Racing, damage 0.3, known tracks | levels 3 and 4 **pass** with up to 10 cars; level 5 with 4 cars, 10 cars at 76-78% (mark 80%) |
 | Racing, level 6 | drives alone with full damage (95%); with the rules of `FULL_CAR_RACE` and damage 0.3 **passes** with 2 and 4 cars (94 / 89%), not with 10 (74%) |
 | Speed, Firefox, this computer idle | 0.23 s an update for a small driver, 0.35 s for 32-32, 0.37 s each with 8 at once (0.41, 0.75, 0.95 before) |
+| Speed, Galaxy Z Flip6 (SM-F741B) | 0.19 s small, 0.23 s medium, 0.59 s for 32-32, 0.82 s each with 7 at once; about the same while charging |
 
 **Can be frozen:** car physics with `GAME_RACE` and `FULL_CAR_RACE`, the parts' values, the inputs' catalogue (append only), `gametraining.js`, levels 1 to 5.
 
 **Decided 28 December:** level 6 races use `FULL_CAR_RACE` (damage by share of the blame, 20 m between grid places, everyone may finish), up to 4 cars.
 
-**Before the freeze:** the own tanh, only if replays must be simulated
-again on other browsers; speed on phones and in Chrome (`web/speed.html`, `experiments/speed-server.mjs`).
+**Before the freeze:** nothing measured stands in the way if replays store positions (devices do not compute alike: "Browser speed"). Desktop Chrome's
+speed is not measured (`web/speed.html`, `experiments/speed-server.mjs`).
 
 **To build in the game:** save the best driver, not the latest; a version number in saved drivers; practice on a track before
 its race; light damage and small grids first.
@@ -497,4 +498,8 @@ Trained drivers go on training with half their practice in races of 4 cars. Shar
 * Firefox on this computer: 0.41 s an update for a small driver, 0.75 s for the full one, 0.95 s each with 8 at once.
 * Firefox and Node (the engine of Chrome) do not give identical numbers: a race replayed by simulating it again may
   differ on another browser. Shared replays must store positions.
-* Phones: to be measured by the user.
+* Galaxy Z Flip6 (SM-F741B, 8 threads), measured by the user on 28 December, on battery / charging: small 0.19 / 0.23 s, medium 0.23 / 0.24,
+  full 0.59 / 0.59, 7 medium at once 0.53 / 0.51 each, 7 full at once 0.82 / 0.75 each. Short runs: slowing down from heat over a long session is not tested.
+* Its maths fingerprint (99c79b2 b6d505e7 5f9d85cc) is not Node's here (fc498ecc e45f4162 4f4844d4) for the same training, and Firefox differed
+  from Node before: the same seed does not give the same driver on every device. Saved drivers carry over; replays must store positions, not
+  be simulated again. The own tanh alone may not cure it: the physics uses other Math functions too.
