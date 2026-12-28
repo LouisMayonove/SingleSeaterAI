@@ -88,7 +88,7 @@ City, Spa-Francorchamps, Interlagos, Zandvoort and Montreal. They are stored in
    main pit lane (the longest; much shorter "pit lanes" belong to something else) is skipped: Spa's
    kart track has its own start/finish line beside the circuit, 1 km from the pits. Where OSM has
    no usable mark (Monza, Spa and Montreal today), the line is estimated: the middle of the longest
-   straight where the pit lane runs parallel to the track, 8–60 m away. The Tracks tab says which.
+   straight where the pit lane runs parallel to the track, 8–60 m away.
 6. Smooth it, then measure the width, barriers and run-off surfaces at every point (below).
 
 Every imported lap is within 1% of the official length. The polyline is then smoothed to remove kinks
@@ -132,8 +132,7 @@ A measured width under 10 m on a permanent circuit is not used and is **flagged*
 12 m, and TUM's image processing gives 7.5–9.5 m for most of Monza. Where OSM maps the outline, the
 centreline is moved to its middle (at most 4 m). Widths are median-filtered and blended over about 24 m.
 
-Flags (`widthFlags`: where on the lap, what disagrees, both widths) are printed by the import (the
-Tracks tab no longer shows them). They are the places to check by hand.
+Flags (`widthFlags`: where on the lap, what disagrees, both widths) are printed by the import (no page shows them). They are the places to check by hand.
 
 **Two files, two licences.** OpenStreetMap data is under the ODbL and the TUM database under the LGPL-3.0,
 two share-alike licences that cannot both apply to one file. So the import writes:
@@ -162,18 +161,17 @@ Along the same normals, beyond the edge, the import finds:
 
 Where OSM has nothing, the earlier rules apply: the circuit's typical run-off, less on the inside of tight
 corners, and random surfaces per corner. Street circuits (Monaco, Baku) keep walls at most their typical
-run-off away and tarmac all round, since their temporary barriers are not in OSM. The Tracks tab shows the
-share of each circuit's lap with OSM barriers and surfaces. Barriers (as distances from the centreline,
+run-off away and tarmac all round, since their temporary barriers are not in OSM. Barriers (as distances from the centreline,
 so they do not depend on which width is used) and surfaces are stored in `circuits.json` (`sides`), so the
 app does no measuring.
 
 ### Checking a circuit against aerial photos
 
-In the Tracks tab, the large map of a circuit zooms (wheel or pinch) and pans (drag); double-click or
+With the local server running (`npm run serve`), open `http://localhost:8000/experiments/circuits.html`. The map zooms (wheel or pinch) and pans (drag); double-click or
 **Whole circuit** shows it all again, and a scale bar appears once it is zoomed. For real circuits,
 **Aerial photo** puts photographs from above under the track (Esri World Imagery map tiles, placed through
 the circuit's `origin` in `circuits.json` with the import's own conversion to metres), and the **Track**
-slider sets how much of the photo shows through. The tab draws only the edges the simulation uses; to
+slider sets how much of the photo shows through. The page draws only the edges the simulation uses; to
 compare the width sources (OSM alone in `circuits.json`, TUM's own edges `tumL` and `tumR` in
 `tum-widths.json`), use the flags the import prints.
 

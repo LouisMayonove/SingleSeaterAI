@@ -57,7 +57,7 @@ seen, so every input matters on a similar scale.
 | Corners ahead (4) | the tightest bend in the next 0-50, 50-100, 100-175 and 175-300 m (square root of curvature: 1 = 40 m radius, 2 = 10 m) |
 
 
-The app's team card and the lab's driver's view show this live for any team's driver.
+The app's team card shows this live for any team's driver.
 
 ## How a team learns: PPO
 
@@ -159,22 +159,10 @@ not turn that tight (steering lock 0.30 rad: an 11.6 m turning circle). The lock
 
 ## Running training in the browser
 
-This describes the lab (`web/lab.html`); the app runs the same rounds through `web/js/main.js` and `session.js`.
-The lab's Live tab ([`web/js/app.js`](../web/js/app.js)) runs every round as one job per team on Web
-Workers ([`web/js/worker.js`](../web/js/worker.js), [`web/js/pool.js`](../web/js/pool.js)).
-Meanwhile the page replays the latest timed run: every team's driver from the start line, as ghosts.
+[`web/js/main.js`](../web/js/main.js) runs the season step by step ([`session.js`](../web/js/session.js)): every round is
+one job per team on Web Workers ([`worker.js`](../web/js/worker.js), [`pool.js`](../web/js/pool.js)). Meanwhile the page
+replays the latest timed run: every team's driver from the start line, as ghosts.
 
-**What is happening** says in a sentence how the latest timed run went, with a badge that compares
-the last 10 rounds with the 10 before. The tiles show the rounds, practice per team, how many teams
-have ever lapped, the furthest distance this round and the number of track records. Two charts plot
-the share of a lap covered (furthest and median team; 100% = one lap) and the number of teams that lapped, per round. The
-**Teams** table shows each team's wings, practice, exploration noise, last timed run and first lap;
-**Track records** the best lap of every track. The **Timeline** lists first laps and new records,
-read from the saved history so it survives a reload (tick *Show every round* for one line per
-round). **Copy diagnostics for an AI** copies a short text summary of the run, built by
-[`web/js/rl/report.js`](../web/js/rl/report.js).
-
-After every round the run is saved in the browser's IndexedDB
-([`web/js/store.js`](../web/js/store.js)); saved runs are listed to carry on from. **Export run** saves it as
-a gzipped JSON file that **Import run** (on any browser) loads back. Runs from the earlier
-neuroevolution version of the app cannot be loaded.
+After every step the season is saved in the browser's IndexedDB ([`store.js`](../web/js/store.js)); the start screen
+offers to continue it. **Save to a file**, in the footer, writes a gzipped JSON file that **Start from a file**
+(in any browser) reads back.

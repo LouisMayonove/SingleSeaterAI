@@ -45,7 +45,7 @@ check('circuits.json is OpenStreetMap only; TUM widths in their own file, credit
   const measured = data.circuits.filter(c => c.sides).length, tum = data.circuits.filter(c => c.tum).length;
   check('measured sides line up with the centreline, widths 6.5-24 m, walls beyond the edge', measured > 0 && !bad.length,
     `${measured} circuits with measured sides, ${tum} with TUM widths${bad.length ? ', bad: ' + bad.map(c => c.id).join(', ') : ''}`);
-  // a smooth centreline: corners counted as in the Tracks tab (bends tighter than 150 m), 5-30 a lap; rounding the
+  // a smooth centreline: corners counted as in trackstats.js (bends tighter than 150 m), 5-30 a lap; rounding the
   // stored points too coarsely shows up here as hundreds of corners
   const corners = data.circuits.map(c => {
     const tr = T.getTrack(`real:${c.id}`);
@@ -296,19 +296,19 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   const tt = new TeamTrainer(cfg, ['gen:1000', 'real:monza']);
   const setupsDiffer = tt.teams[0].genes[0] !== tt.teams[1].genes[0];
   for (let r = 0; r < 2; r++) tt.complete(tt.jobs().map(j => runTeamJob(structuredClone(j), T.getTrack)), 1);
-  // a fake lap to exercise records and milestones
+  // a fake lap to exercise the records
   tt.history[1].teams[2] = {...tt.history[1].teams[2], laps: [95.5]};
   const st = tt.state(), back = TeamTrainer.fromState(structuredClone(st));
   const ser = x => JSON.stringify(x, (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v), json = ser(st);
   const same = ser(back.state()) === json && back.teams[0].ppo.optPi.t > 0;
   const bytes = st.teams.reduce((s, t) => s + [t.ppo.pi, t.ppo.vf, t.ppo.optPi.m, t.ppo.optPi.v, t.ppo.optV.m, t.ppo.optV.v].reduce((q, a) => q + a.byteLength, 0), 0);
   const learned = tt.teams.every(t => t.ppo.updates > 0 && t.decisions === 2 * 4 * 32);
-  const rec = R.records(tt).rec, text = R.diagnostics(tt, k => k, k => T.getTrack(k).length);
+  const rec = R.records(tt).rec;
   let oldRejected = false; try { TeamTrainer.fromState({gen: 3}); } catch { oldRejected = true; }
   const fewer = structuredClone(st); fewer.teams[0].ppo.obsSize = 69;      // a run made with fewer inputs
   try { TeamTrainer.fromState(fewer); oldRejected = false; } catch {}
   check('team trainer: independent teams learn, timed runs recorded, records, save/restore exact, old runs refused',
-    setupsDiffer && learned && same && rec['real:monza']?.lap === 95.5 && /PPO teams run, round 2/.test(text) && oldRejected,
+    setupsDiffer && learned && same && rec['real:monza']?.lap === 95.5 && tt.round === 2 && oldRejected,
     `${(bytes / 1024 / 3).toFixed(0)} KB of numbers per team`);
 }
 

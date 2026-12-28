@@ -555,7 +555,7 @@ async function tumSides(c, osm) {
   return {id: c.id, tum: TUM[c.id], fit: {rms: +fit.rms.toFixed(1), worst: +fit.worst.toFixed(0), scale: +fit.scale.toFixed(4)},
     widthSources: sourcesShare(src), widthFlags: flagStretches(xy, flag),
     widths: Array.from(w, v => +v.toFixed(1)),
-    // TUM's own edges, from the centreline (m; null where TUM has none or the layouts differ), to show in the Tracks tab
+    // TUM's own edges, from the centreline (m; null where TUM has none or the layouts differ), to check by hand
     tumL: Array.from(te[0], (v, i) => Number.isFinite(v) && near[i] <= SAME_LAYOUT ? +v.toFixed(1) : null),
     tumR: Array.from(te[1], (v, i) => Number.isFinite(v) && near[i] <= SAME_LAYOUT ? +v.toFixed(1) : null)};
 }

@@ -1,7 +1,7 @@
 // Start (docs/redesign.md, screen 1): what the app is, a choice of season length (short, full, or custom with a few
 // sliders; plan.js) with the time each takes on this device, and one button. A returning
 // visitor sees their saved season first, with Continue; New season replaces it (after a confirmation).
-// Start from a file: a run exported by the lab (trained drivers), planned with the chosen length.
+// Start from a file: a season saved to a file (trained drivers), planned with the chosen length.
 
 import {CUSTOM} from '../plan.js';
 

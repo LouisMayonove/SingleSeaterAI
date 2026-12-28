@@ -6,12 +6,11 @@ simulation, [experiments.md](experiments.md) for the results behind the settings
 
 ## Where it stands
 
-`main` is the published app (every push deploys it). It holds three things:
+`main` is the published app (every push deploys it). It holds two things:
 
 | Part | What it is | State |
 |---|---|---|
 | **The app** (`web/index.html`) | A season you watch: start, pre-season, race weekends, champion ([redesign.md](redesign.md)) | Published |
-| **The lab** (`web/lab.html`) | The earlier app, kept for experiments: training settings, charts, diagnostics, several saved runs, export | Published, linked from the app's footer. Exporting a season is only possible here |
 | **The game's engine** | Cars and drivers that can be upgraded, the game's tracks and training settings ([engine-plan.md](engine-plan.md)) | Tested; no game screens yet. Used by the experiments and self-checks, not by the app |
 
 ## The season
@@ -57,9 +56,6 @@ measured.
 4. Smaller: mirrored and reversed circuits in the training pool; asymmetric track edges; the cause of the freezes seen
    in Firefox (the worker pool restarts a stuck job).
 
-**The code:** the lab and the app overlap. Retiring the lab needs season export in the app first, and the experiment
-viewer still uses its stylesheet and driver's view.
-
 ## Setting up on another computer
 
 ```
@@ -71,7 +67,7 @@ npm run serve                 # app at http://localhost:8000/, viewer at /experi
 
 Not in git, so copy them by hand if needed: `experiments/logs/` and `experiments/checkpoints/` (checkpoints from before
 20 December have other inputs or outputs and cannot be replayed). Seasons are saved in the browser, per address: move one
-with Export in the lab.
+with **Save to a file** in the footer.
 
 ## Running experiments
 

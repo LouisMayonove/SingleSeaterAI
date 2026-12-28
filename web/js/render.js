@@ -12,7 +12,7 @@ export const THEME = {   // the colours of docs/ui.md (--stage, --text, --yellow
 };
 const FONT = '"Bahnschrift", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
 
-// Aerial photographs for checking real circuits (the Tracks tab, off until asked for): Esri World Imagery tiles.
+// Aerial photographs for checking real circuits (experiments/circuits.html, off until asked for): Esri World Imagery tiles.
 // Loading them sends requests to Esri; nothing from them is stored or used by the simulation.
 export const AERIAL = {
   url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -135,10 +135,10 @@ export class TrackView {
     this.mode = 'fit';
     this.zoom = 3;                  // pixels per metre in follow mode (CSS pixels)
     this.cam = null;
-    this.insetLeft = 0;             // CSS px on the left covered by an overlay (the Live tab's timing tower): the whole track fits beside it
+    this.insetLeft = 0;             // CSS px on the left covered by an overlay (the timing tower): the whole track fits beside it
     this.view = null;               // fit mode, zoomed or panned by hand: {k: zoom over the fitted scale, cx, cy (m)}
     this.aerial = null;             // {origin: [lat, lon] of x = y = 0, alpha: opacity of the track drawn over it}
-    this.lineColors = null;         // a colour per point to draw the centreline in (the speed limit on the Tracks tab), or null
+    this.lineColors = null;         // a colour per point to draw the centreline in, or null
     this.marker = null;             // a distance along the lap (m) to mark with a dot, or null
     this.fx = null;                 // a TrackFx: skid marks, smoke and spray to draw, or null
     this.thin = false;              // a thumbnail: the track alone on a transparent background

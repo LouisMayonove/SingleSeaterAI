@@ -3,7 +3,7 @@
 All physics lives in [`web/js/physics.js`](../web/js/physics.js); the car parameters are in
 [`web/js/config.js`](../web/js/config.js) (`CAR`). Car state is kept in typed arrays (one entry per
 car), so a whole grid, or a field of 200 time-trial ghosts, runs in one simulation step at about
-10 µs per car. The Physics tab of the app plots the curves below from the same constants.
+10 µs per car. The app's guide plots the curves below from the same constants.
 
 The numbers are ballpark F1 values tuned to *feel* right, not data from a real car. With the default
 setup the car reaches about **350 km/h**, corners at **5–6 g** in fast corners, and laps a 4 km track

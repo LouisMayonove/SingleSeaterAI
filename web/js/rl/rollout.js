@@ -80,7 +80,7 @@ export function trainRound(ppo, envs, steps) {
 
 // A race driven by networks, without exploration noise: every `repeat` control steps each car's driver
 // (drivers[i]: a PPO, or a driver from driverFrom in pack.js) decides on what it sees, then the race steps.
-// Used by the timed runs, qualifying, practice and season races, and the Train tab's replay. Notes each car's
+// Used by the timed runs, qualifying, practice and season races, and the pages' replays. Notes each car's
 // lap times as they come (lapTimes).
 export class DrivenRace {
   constructor(race, drivers, repeat = 1) {

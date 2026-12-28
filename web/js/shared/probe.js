@@ -129,18 +129,7 @@ export function traitsOf(ppo, genes, tracks) {
 export function measure(teams, tracks) {
   return Object.fromEntries(teams.map(t => [t.id, traitsOf(t.ppo, t.genes, tracks)]));
 }
-// Smooths the measures over the last rounds (about ten), so a personality settles instead of flickering:
-// avg {teamId: {trait: value}} (kept by the caller) is updated in place with `now` and returned.
-export function smooth(avg, now, rate = 0.15) {
-  for (const [id, v] of Object.entries(now)) {
-    const a = avg[id];
-    if (!a) { avg[id] = {...v}; continue; }
-    for (const k in v) a[k] = a[k] == null ? v[k] : a[k] + rate * (v[k] - a[k]);
-  }
-  return avg;
-}
-
-// The field's traits from values {teamId: {trait: value}} (measure() or smooth()): {values, words: {teamId:
+// The field's traits from values {teamId: {trait: value}} (measure()): {values, words: {teamId:
 // [word, ...]}, z: {teamId: {trait: z}}}. A team that has not completed a lap yet is "still learning"; the others
 // get the one or two traits where they stand furthest from the field (at least 0.8 standard deviations), or
 // "all-rounder".

@@ -1,15 +1,14 @@
-// The driver's view (a camera mode of the Train tab, and the experiment viewer): the selected team's driver
-// in the live timed run: what it senses,
+// The experiment viewer's driver's view: the replayed driver, what it senses,
 // drawn where it comes from, its network firing beside it, and what it decides. Each kind of input has one
 // colour, shared by the drawing, the network and the full list; hovering (or tapping) any of them lights
 // up that group everywhere.
-import {OBS_LABELS, OBS_SIZE, PREVIEW, SIDE_PREVIEW, N_OPP, CORNER_WINDOWS} from '../brain.js';
-import {team, COMPOUNDS} from '../config.js';
-import {esc} from '../util.js';
-import {TrackView} from '../render.js';
-import {diverging} from '../shared/colors.js';
-import {NetView} from '../shared/netview.js';
-import {GROUPS, nice, activations, fitCanvas} from '../shared/sensors.js';
+import {OBS_LABELS, OBS_SIZE, PREVIEW, SIDE_PREVIEW, N_OPP, CORNER_WINDOWS} from '/js/brain.js';
+import {team, COMPOUNDS} from '/js/config.js';
+import {esc} from '/js/util.js';
+import {TrackView} from '/js/render.js';
+import {diverging} from '/js/shared/colors.js';
+import {NetView} from '/js/shared/netview.js';
+import {GROUPS, nice, activations, fitCanvas} from '/js/shared/sensors.js';
 
 const FONT = '"Bahnschrift", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
 export function init(root, ctx) {
@@ -42,8 +41,7 @@ export function init(root, ctx) {
   inEl.addEventListener('click', e => { const d = e.target.closest('[data-g]'); pinned = d && pinned !== d.dataset.g ? d.dataset.g : null; setHl(); });
 
   // ------------------------------------------------------------ driver picker
-  // With a .driver-pick in the markup (the experiment viewer) the driver is picked there; without one (the
-  // Train tab) it is the car the Train tab has selected, ctx.show.focus.
+  // With a .driver-pick in the markup the driver is picked there; without one it is ctx.show.focus.
   function buildPick() {
     const s = ctx.show;
     raceSeen = s.race;
@@ -70,7 +68,7 @@ export function init(root, ctx) {
   const col = name => GROUPS.find(G => G.g === name).color;
   const ix = n => OBS_LABELS.indexOf(n);
   const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
-  // where each car is drawn this frame: the Train tab's smoothed positions when it shares them, else the simulation's
+  // where each car is drawn this frame: the page's smoothed positions when it shares them, else the simulation's
   const carsNow = s => s.cars ?? Array.from({length: s.race.n}, (_, k) => ({x: s.race.c.x[k], y: s.race.c.y[k], yaw: s.race.c.yaw[k],
     color: team(s.teams[k]).color, ghost: true, out: s.race.c.dnf[k] || s.race.finished[k] || s.race.stopped[k], label: ''}));
 

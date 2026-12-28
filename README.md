@@ -37,8 +37,7 @@ a full one, or a custom one with a few sliders, each with its estimated time on 
 races as broadcasts, the result and the championship) and the **Champion**. The season runs by itself and
 is saved after every step; click any car to open its team card (personality, its network firing, its season).
 
-`lab.html` keeps the earlier app for experiments: training settings, threads, charts, diagnostics, export
-and import, and the Teams, Tracks and Physics pages. Add `?quick` to the app's address for a test season of a
+**Save to a file**, in the footer, keeps a season or moves it to another browser. Add `?quick` to the app's address for a test season of a
 few minutes, or `?profile` then Continue to run the end-of-pre-season profiling on the saved season's drivers as
 they are now (a trial, not saved).
 
@@ -70,13 +69,13 @@ GitHub Actions**.
 ## Layout
 
 ```
-web/            the app (index.html), the lab (lab.html), css/, js/ (engine, UI), tracks/
+web/            the app (index.html), css/, js/ (engine, UI), tracks/
 web/js/rl/      reinforcement learning: PPO, the driving environment, teams, the season
 web/js/screens/ the app's screens
 web/js/guide/   the guide
-web/js/tabs/    the lab's tabs, some reused by the app
+web/js/shared/  used by the screens, the guide and the experiment viewer
 tools/          serve.mjs, check.mjs, testdriver.mjs, fetch-tracks.mjs (OpenStreetMap import)
-experiments/    headless training experiments and their live viewer;
+experiments/    headless training experiments, their live viewer, a page to check circuits by eye;
                 logs/ and checkpoints/ are not committed
 docs/           status.md: where the project stands; files.md: every file; physics, tracks, training, experiments, UI
 ```

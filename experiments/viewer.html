@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SingleSeater AI · experiments</title>
-<link rel="stylesheet" href="/css/lab.css">
+<link rel="stylesheet" href="viewer.css">
 <style>
   main { display: grid; gap: 14px; }
   .top { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
@@ -82,10 +82,10 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
     </div>
   </section>
 
-  <!-- The app's Brain tab (web/js/tabs/brain.js), on the replay above: same markup, so the same code and styles. -->
+  <!-- The driver's view (driver-view.js), on the replay above. -->
   <section id="brain" aria-label="Driver's view">
     <h2 style="margin:18px 0 4px">Driver's view</h2>
-    <p class="muted small">The replay's driver, as the app's Brain tab shows it: what it senses, its network firing, and what it decides
+    <p class="muted small">The replay's driver: what it senses, its network firing, and what it decides
       (the network's own output, without the training noise). In a practice race, pick any car.</p>
     <div class="pick driver-pick" role="group" aria-label="Driver"></div>
     <section class="panel">

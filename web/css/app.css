@@ -1,4 +1,4 @@
-/* The app (docs/redesign.md). The lab (lab.html) keeps its own stylesheet, lab.css. */
+/* The app (docs/redesign.md). */
 :root {
   color-scheme: dark;
   --bg: #0b0b0d; --surface: #141417; --raised: #1c1c21; --line: #26262c; --line-strong: #3a3a43;
@@ -249,6 +249,7 @@ small.pen { color: var(--yellow); }
 }
 .link { background: none; border: 0; padding: 0; color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .link:hover { color: var(--text); }
+.foot .link { font: inherit; flex: none; min-height: 24px; }
 
 /* ---------------------------------------------------------------- season bar replays, replay dialog */
 dialog.replay { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: var(--s4) var(--s5); border: 0; background: var(--bg); color: var(--text); }

@@ -100,6 +100,17 @@ await Promise.all([
     await p.until('a round trained and saved', `(async () => { const a = ${APP}; return a.screenName === 'preseason' && a.season.pre.round >= 1 && a.id != null; })()`, 120);
     await p.run(`(async () => { (${APP}).openTeam(0); })()`);
     await sleep(1500);
+    // saved to a file and read back: the same season
+    const same = await p.run(`(async () => {
+      const {importRun} = await import('/js/store.js'), a = ${APP};
+      let file = null; const make = URL.createObjectURL;
+      URL.createObjectURL = b => { file = b; return make.call(URL, b); };
+      document.querySelector('#exportBtn').click();
+      for (let k = 0; k < 50 && !file; k++) await new Promise(r => setTimeout(r, 100));
+      const st = await importRun(file);
+      return st.kind === 'season' && st.pre.teams.length === a.season.pre.teams.length && st.pre.round >= 1;
+    })()`);
+    if (!same) throw new Error('the season saved to a file does not read back');
     if (SEASON) {
       await p.run(`(async () => { (${APP}).closeTeam(); })()`);
       for (const [screen, s] of [['profile', 600], ['weekend', 900]]) {
@@ -117,7 +128,7 @@ await Promise.all([
     const pages = await p.run(`[...new Set([...document.querySelectorAll('a[href^="#guide/"]')].map(a => a.getAttribute('href')))]`);
     for (const h of pages) { await p.run(`location.hash = ${JSON.stringify(h)}`); await sleep(250); }
   }),
-  check('lab', '/lab.html', p => p.until('the lab', `document.body.innerText.length > 300 && document.readyState === 'complete'`)),
+  check('circuit checker', '/experiments/circuits.html', p => p.until('a circuit', `document.querySelectorAll('#pick option').length >= 10 && document.querySelector('#facts').textContent`)),
   check('experiment viewer', '/experiments/viewer.html', p => p.until('its run list or note', `document.querySelector('#run option') || document.querySelector('#progress').textContent`)),
   check('speed test page', '/speed.html', p => p.until('its button', `!!document.querySelector('#go').onclick`)),
 ]);

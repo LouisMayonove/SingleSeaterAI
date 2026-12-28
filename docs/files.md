@@ -20,8 +20,6 @@ step: what is in `web/` is exactly what the browser runs.
 |---|---|
 | `index.html` | The app (`docs/redesign.md`): header with the season bar, the screen, footer. Each screen is drawn by `js/screens/` |
 | `css/app.css` | The app's styles: theme tokens, season bar, start, live track and timing tower, weekend, broadcast, results, champion, team card, phone layout |
-| `lab.html` | The lab: the earlier app, kept for experiments (Expert mode, training settings, threads, charts, diagnostics, export and import, Teams, Tracks and Physics tabs). Linked from the app's footer |
-| `css/lab.css` | The lab's styles (also used by the experiment viewer) |
 | `tracks/circuits.json` | The ten real circuits imported from OpenStreetMap (ODbL): centrelines every 4 m, widths, barriers and run-off surfaces, start lines, where each came from, attribution. Written by `tools/fetch-tracks.mjs` |
 | `tracks/tum-widths.json` | Track widths for eight circuits combining OpenStreetMap and the TUM racetrack database, with flags where they disagree; LGPL-3.0 (`tracks/LICENSE-TUM-widths.md`, `tracks/licences/`), kept apart from `circuits.json` for that reason. Written by `tools/fetch-tracks.mjs` |
 
@@ -32,7 +30,6 @@ step: what is in `web/` is exactly what the browser runs.
 | `main.js` | The app's controller: owns the season, its runner and the worker pool, saves after every step, picks the screen from where the season is (start, pre-season, weekend, champion), the season bar |
 | `plan.js` | The season lengths on the start screen (short, full, custom and its limits) and how long each takes on this device |
 | `pace.worker.js` | Measures this device's training speed for those estimates |
-| `app.js` | The lab (`lab.html`): runs the Train tab: the training loop over the workers, saving, the live replay of every team's timed run, the timing board, charts, tables and timeline. Starts the other tabs |
 | `config.js` | Physical constants, the car's specification, tyre compounds, default race settings, team names and colours |
 | `physics.js` | The car model for many cars at once: bicycle model, magic-formula tyres, downforce and drag, tyre wear and temperature, dirty air and slipstream, wall and car-to-car collisions, damage |
 | `race.js` | A race or time trial around the physics: grid or start point, laps and lap times, pit stops, stewards, stuck detection, classification and points |
@@ -40,7 +37,7 @@ step: what is in `web/` is exactly what the browser runs.
 | `tracklimits.js` | Leaving the track: time gained against on-track passes of the same stretch, places gained, warnings and penalties |
 | `track.js` | One track: generating a random closed circuit from a seed, building a real one from data, and locating a car on it (distance along the lap, offset from the centre, walls) |
 | `tracks.js` | The track library: short keys (`real:monza`, `gen:1003`), caching, the default training pool |
-| `limits.js` | The speed limit along a track (cornering grip and braking zones), shown on the Tracks tab; the ideal time a driver is scored against (`idealTime`) |
+| `limits.js` | The speed limit along a track (cornering grip and braking zones); the ideal time a driver is scored against (`idealTime`) |
 | `gametracks.js` | The game's own tracks: drag strips, bend, ovals, hairpins, small circuits |
 | `parts.js` | What the player can own: the levels of each car part and the sensor packs |
 | `gametraining.js` | How the game trains: validated settings, race practice, and what happens to a driver at a purchase (`buy`) |
@@ -51,10 +48,9 @@ step: what is in `web/` is exactly what the browser runs.
 | `worker.js` | Web Worker: trains one team for one round off the main thread |
 | `pool.js` | A pool of workers that runs a list of jobs in parallel and returns the results in order |
 | `session.js` | Runs a season on the worker threads step by step (`SeasonRunner`): stops before qualifying and races, saves after each step, readiness test races |
-| `store.js` | Saved runs in the browser (IndexedDB): several runs, each saved after every step, listed with their progress (`listRuns`), loaded, renamed or deleted; export and import as a gzipped file |
+| `store.js` | Saved runs in the browser (IndexedDB): several runs, each saved after every step, listed with their progress (`listRuns`), loaded; export and import as a gzipped file |
 | `render.js` | Draws a track and cars on a canvas, with the whole-track and follow cameras; optionally a coloured centreline, a marked point and a thumbnail mode |
 | `util.js` | Small helpers shared by the page's modules (`esc`, HTML escaping) |
-| `chart.js` | The SVG line charts used everywhere, each in a panel: title, finding, end labels or legend, hover or tap crosshair (with a hook to link a map), "How to read it" and a table view |
 
 ### `web/js/rl/`: reinforcement learning
 
@@ -66,10 +62,10 @@ step: what is in `web/` is exactly what the browser runs.
 | `pack.js` | Practice races (pre-season phase 3): the learner among rival cars driven by other drivers' networks, with collisions, dirty air and damage, from the grid or scattered (`PackEnv`); a measured race (`raceRun`) |
 | `season.js` | The championship season: the pre-season (a `TeamTrainer`), its end (base drivers frozen), each weekend's practice, qualifying and two races, standings, readiness test races, saving; hands out each step's jobs and takes their results |
 | `weekend.js` | A weekend's sessions: a race between the teams' drivers (`RaceRunner`, the same in a worker and in a page replay; events, lap series, classification), qualifying, grids |
-| `params.js` | The training settings the user can change: label, group, limits and explanation of each (`TRAINING_PARAMS`), and checking a value |
+| `params.js` | The training and weekend settings that may be changed, with their limits, and checking a value (`applyParams`, `changeParams`) |
 | `rollout.js` | Shared by the app and the experiments: one round of practice and learning (`trainRound`), and the timed run from the start line without noise (`evaluate`) |
 | `teams.js` | The ten independent teams: their settings (`teamsConfig`) and the pre-season phases (`phaseAt`), each team's policy, critic and car setup, the jobs sent to workers each round (in phase 3 with the other teams' drivers as rivals), settings changed during a run (`setParams`), records of results, save and restore |
-| `report.js` | Turns the run's history into the Train tab's words and numbers: the status sentence, tiles, teams table, track records, timeline and the diagnostics text for an AI assistant |
+| `report.js` | Reads the run's history for the screens: track records and who beat them, lap time format, simulated hours |
 
 ### `web/js/guide/`: the guide
 
@@ -96,7 +92,7 @@ step: what is in `web/` is exactly what the browser runs.
 | `broadcast.js` | A race re-simulated from its spec as a broadcast: tower, play, seek, speed, race messages |
 | `replay.js` | A past race in a full-screen dialog (season bar, champion page) |
 | `teamcard.js` | The team card: what the car sees, its network firing live, the car's tyres, damage and air, personality, learning and race charts; one input group lit across all of them |
-| `driverview.js` | What the clicked car senses, nose up with the track turning around it, every sensor decoded from its own inputs (adapted from the lab's driver's view) |
+| `driverview.js` | What the clicked car senses, nose up with the track turning around it, every sensor decoded from its own inputs |
 | `profiling.js` | The profiling at the end of the pre-season: its test jobs (laps alone, test races, situation tests on every circuit) and their analysis into rankings and strong and weak points |
 | `profile.worker.js` | The worker that runs one profiling job |
 | `timing.js` | The timing tower of the live track and the race broadcast: team codes, coloured lap and sector times, status chips, sliding rows, [>] for more columns per session; the sector timer |
@@ -116,21 +112,6 @@ step: what is in `web/` is exactly what the browser runs.
 | `carview.js` | The side view of the car: forces on the wings and drag to scale, and animated airflow |
 | `colors.js` | Chart colours from the theme, the orange-grey-blue scale for activations and the speed-limit scale for maps |
 
-### `web/js/tabs/`: the lab's tabs
-
-| File | Purpose |
-|---|---|
-| `tracks.js` | Tracks tab: every circuit with its map, statistics, fastest possible speed and width along the lap |
-| `physics.js` | Physics tab: the setup lab (wing and speed sliders, or a team's own setup) and curves of downforce, grip, tyre wear and more, from the simulation's own constants and formulas |
-| `season.js` | Season tab: the hub (next step, standings, calendar), planning the season, a weekend's results; also the result tables the race replay uses |
-| `race.js` | Race replay (`#race/<weekend>/<race>`, shown as the Live tab): re-simulates a race from its spec at 1x to 8x, with timing tower and race control; marks the race as seen |
-| `welcome.js` | The landing page the app opens on: what the app is, Start a season, the visitor's saved seasons with Continue, how the season is organised |
-| `teams.js` | Teams tab: every team's discovered personality (traits and how far it stands from the field) and all the teams' networks deciding in the same situation |
-| `brainpanel.js` | The brain panel under the live track: the followed (or leading) car's network firing, its decision in plain words and its team's traits; the cell drawing is shared with the Teams tab |
-| `tape.js` | The Live viewer's recorder: a copy of the race every 5 s, so playback can pause, go back and jump anywhere (the simulation is deterministic) |
-| `brain.js` | The driver's view, a camera mode of the Train tab (also used by the experiment viewer): a team's driver live, what it sees, its network firing, its decision and every input |
-| `settings.js` | The Train tab's Training settings dialog (Run menu): every setting of `rl/params.js` with its explanation, marks for values that differ from the default, the run's record of changes; applied from the next round |
-
 ## `tools/`: command-line helpers (Node.js)
 
 | File | Purpose |
@@ -149,6 +130,8 @@ step: what is in `web/` is exactly what the browser runs.
 |---|---|
 | `ppo-drive.mjs` | Trains one team with the app's code and settings (options override parts); logs every update and saves the policy at every timed run |
 | `smooth.mjs` | How smoothly saved drivers drive: timed runs on every training track, laps completed, steering and pedal changes per decision, throttle/brake flips, per arm and seed |
+| `circuits.html` | Checks an imported circuit by eye: zoom, facts, aerial photographs under the track (`docs/tracks.md`) |
+| `viewer.css`, `driver-view.js`, `chart.js` | The viewer's styles, its driver's view (what the replayed driver senses, its network, its decision) and its line charts |
 | `viewer.html`, `viewer.js` | Live viewer for runs, at `/experiments/viewer.html` on the local server: charts, latest timed-run results and a replay of the latest saved driver |
 | `common.mjs` | Shared by these scripts: the folders, the track library with the real circuits, reading and writing saved seasons |
 | `quick.mjs` | Short A/B tests of training changes from a saved season: each arm trains a few rounds, then the same solo runs and 10-car races score it |

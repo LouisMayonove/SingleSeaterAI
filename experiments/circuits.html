@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SingleSeater AI · circuits</title>
+<!-- Checking imported circuits by eye, over aerial photographs (docs/tracks.md). The photographs are off until asked for:
+     turning them on sends requests to Esri's tile server. -->
+<link rel="stylesheet" href="viewer.css">
+<style>
+  main { display: grid; gap: 14px; }
+  .bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  #map { width: 100%; height: 78vh; display: block; }
+</style>
+</head>
+<body>
+<main>
+  <div class="bar">
+    <label>Circuit <select id="pick"></select></label>
+    <button class="btn btn-sm" id="reset">Whole circuit</button>
+    <label><input type="checkbox" id="photo"> Aerial photo</label>
+    <label>Track <input type="range" id="alpha" min="0" max="100" value="55"></label>
+    <span class="muted small" id="facts"></span>
+  </div>
+  <canvas id="map"></canvas>
+  <p class="muted small">Scroll or pinch to zoom, drag to pan.</p>
+  <p class="muted small" id="credit"></p>
+</main>
+<script type="module">
+import {loadCircuits, circuitList, getTrack} from '/js/tracks.js';
+import {TrackView} from '/js/render.js';
+import {stats} from '/js/shared/trackstats.js';
+const $ = id => document.getElementById(id), data = await loadCircuits('/tracks/'), view = new TrackView($('map'));
+view.enablePanZoom();
+$('credit').textContent = data.attribution;
+$('pick').innerHTML = circuitList().map(c => `<option value="${c.key}">${c.name}</option>`).join('');
+function photo() {
+  const origin = data.circuits.find(c => `real:${c.id}` === $('pick').value).origin;
+  view.aerial = $('photo').checked ? {origin, alpha: $('alpha').value / 100} : null;
+}
+function show() {
+  const tr = getTrack($('pick').value), s = stats(tr);
+  photo(); view.setTrack(tr); view.view = null; view.draw([], {});
+  $('facts').textContent = `${(tr.length / 1000).toFixed(3)} km · ${s.corners} corners, tightest ${s.radius.toFixed(0)} m · width ${s.wMin.toFixed(1)}-${s.wMax.toFixed(1)} m`;
+}
+$('pick').onchange = show;
+$('photo').onchange = $('alpha').oninput = () => { photo(); view.redraw(); };
+$('reset').onclick = () => { view.view = null; view.redraw(); };
+addEventListener('resize', () => view.redraw());
+show();
+</script>
+</body>
+</html>

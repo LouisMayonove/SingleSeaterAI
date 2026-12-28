@@ -6,8 +6,8 @@ import {WEEKEND_DEFAULTS} from './rl/weekend.js';
 
 const FIRST = ['real:monza', 'real:monaco', 'real:spa'];   // three contrasting circuits, first in short and custom seasons
 
-// Short: fewer rounds than the lab recommends (rough racing), six teams since 28 December 2026 to save time.
-// Full: the lab's pre-season.
+// Short: fewer rounds than the training defaults (rough racing), six teams since 28 December 2026 to save time.
+// Full: the default pre-season (teams.js).
 export const PLANS = {
   short: {name: 'Short season', teams: 6, drive: 300, race: 400, practice: 100, circuits: FIRST,
     say: 'Drivers learn to lap, but crash often. Expect chaotic races with few finishers.'},

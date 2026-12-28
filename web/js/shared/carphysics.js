@@ -2,17 +2,17 @@
 // cornering, braking, top speed. For explaining the car; the simulation itself is physics.js.
 import {G, RHO, CAR} from '../config.js';
 
-export const sp = CAR, M = sp.mass + 15, RG = 1 + sp.rearGripRange / 2, L = sp.wheelbase;
+const sp = CAR, M = sp.mass + 15, RG = 1 + sp.rearGripRange / 2, L = sp.wheelbase;
 
 // Downforce and drag for one setup (wings 0..1)
 export const aero = (fw, rw) => {
   const clf = sp.clfBase + sp.clfRange * fw, clr = sp.clrBase + sp.clrRange * rw;
   return {clf, clr, cla: clf + clr, cda: sp.cdaBase + sp.cdaFront * fw + sp.cdaRear * rw};
 };
-export const q = kmh => 0.5 * RHO * (kmh / 3.6) ** 2;
+const q = kmh => 0.5 * RHO * (kmh / 3.6) ** 2;
 export const cornerG = (a, kmh) => sp.mu * (M * G + q(kmh) * a.cla) * (1 + RG) / 2 / M / G;
 export const brakeG = (a, kmh) => (Math.min(sp.maxBrakeForce, sp.mu * (M * G + q(kmh) * a.cla)) + q(kmh) * a.cda) / M / G;
-export const accelG = (a, kmh) => {
+const accelG = (a, kmh) => {
   const v = Math.max(kmh / 3.6, 1);
   const drive = Math.min(sp.power / v, sp.maxDriveForce, sp.mu * RG * (M * G * sp.a / L + q(kmh) * a.clr));
   return (drive - q(kmh) * a.cda - sp.rollingResist * M * G) / M / G;

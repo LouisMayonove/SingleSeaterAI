@@ -9,7 +9,7 @@ import {PLANS, REF, customPlan, circuitsOf, paramsOf, estimate} from './plan.js'
 import {loadCircuits, defaultPool, circuitList, shortTrackName} from './tracks.js';
 import {WorkerPool} from './pool.js';
 import {esc} from './util.js';
-import {saveRun, loadRun, listRuns, importRun} from './store.js';
+import {saveRun, loadRun, listRuns, importRun, exportRun} from './store.js';
 import {Season} from './rl/season.js';
 import {SeasonRunner} from './session.js';
 import * as start from './screens/start.js';
@@ -157,7 +157,15 @@ app.startNew = async plan => {
   const cfg = applyParams(teamsConfig({seed, poolChoice: 'all'}), paramsOf(plan));
   await begin(new Season(new TeamTrainer(cfg, defaultPool())), plan);
 };
-// Start from a file exported by the lab (for example a pre-season trained for hours): a season already
+// Save the season to a file (footer): the open one, or on the start screen the saved one. The start screen reads it back.
+async function exportSeason() {
+  const st = app.season ? app.season.state() : await loadRun(app.saved.id);
+  const {blob, ext} = await exportRun(st), a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `singleseater-s${st.number}-${st.stage === 'preseason' ? `round${st.pre.round}` : `weekend${st.weekends.length}`}.${ext}`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+// Start from a file saved by the app (for example a pre-season trained for hours): a season already
 // under way carries on as it is; a pre-season keeps its teams and is planned with the chosen length, and ends at
 // once if it has trained past that length's end.
 app.importFile = async (file, plan) => {
@@ -268,6 +276,7 @@ function seasonGeometry(se) {
 }
 function paintBar() {
   const tl = $('timeline'), se = app.season, box = $('workBox');
+  $('exportBtn').hidden = !se && !app.saved;
   tl.hidden = box.hidden = !se;
   if (!se) return;
   // the status pill
@@ -309,6 +318,7 @@ function paintBar() {
 
 // ---------------------------------------------------------------- boot
 $('pauseBtn').addEventListener('click', () => app.running ? app.pause() : app.resume());
+$('exportBtn').addEventListener('click', () => exportSeason().catch(err => alert('Could not save the season to a file: ' + err.message)));
 $('timeline').addEventListener('click', e => { const b = e.target.closest('[data-replay]'); if (b) openReplay(app, +b.dataset.replay); });
 
 async function boot() {

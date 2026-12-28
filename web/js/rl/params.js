@@ -1,4 +1,4 @@
-// Training settings the user can change, for the app's settings panel and TeamTrainer.setParams.
+// The training settings that may be changed, checked by applyParams (the season plans) and TeamTrainer.setParams.
 //
 // Each entry: path into the run's settings (teamsConfig), a plain label, its group, the kind of value
 // ('number', 'int', 'share' (0..1, shown as %), 'bool'), limits and step, unit, a one-line explanation,
@@ -7,16 +7,6 @@
 // Defaults are teamsConfig()'s. Round numbers (damageFrom, racesFrom) are stored counting from 0, as the
 // run's history does; screens show them counting from 1.
 // The network's size is not here: it is the same for every team (teams.js).
-
-export const PARAM_GROUPS = [
-  {id: 'run', name: 'Run', say: 'How many teams there are and how much each practises per round.'},
-  {id: 'learning', name: 'Learning', say: 'How each team\'s network learns from its practice (PPO).'},
-  {id: 'practice', name: 'Practice', say: 'How practice episodes start, end and are scored, alone on track.'},
-  {id: 'timed', name: 'Timed run', say: 'The run alone from the start line after every round, the score of the round.'},
-  {id: 'phase2', name: 'Pre-season phase 2: damage', say: 'When damage comes in, how fast, and how much hitting a wall then costs.'},
-  {id: 'wear', name: 'Tyre wear', say: 'Tyre wear in the pre-season, which comes in with damage: how fast, how worn the tyres are when a practice run starts, and what wearing them costs.'},
-  {id: 'phase3', name: 'Pre-season phase 3: practice races', say: 'When teams start racing each other in practice, and how those races are run and scored.'},
-];
 
 export const TRAINING_PARAMS = [
   // run

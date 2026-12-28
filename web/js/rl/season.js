@@ -17,7 +17,6 @@ import {Rng} from '../rng.js';
 import {PHYSICS_HZ} from '../config.js';
 import {WEEKEND_PARAMS, changeParams} from './params.js';
 
-export const SESSIONS = ['practice', 'qualifying', 'race1', 'race2'];
 export const SESSION_NAMES = {practice: 'Practice', qualifying: 'Qualifying', race1: 'Race 1', race2: 'Race 2'};
 
 // The weekend settings of a season (WEEKEND_DEFAULTS) and its calendar.

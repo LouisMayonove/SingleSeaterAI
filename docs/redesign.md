@@ -27,12 +27,12 @@ sessions as steps.
   of length and one button:
   * **Short season**: 6 teams, 3 circuits (Monza, Monaco, Spa) and a short pre-season (damage ramped
     in over 150 rounds, practice races from round 300 to 700: rougher racing than a full pre-season).
-  * **Full season**: all 10 circuits, the lab's pre-season (practice races from round 3,000 to 4,000).
+  * **Full season**: all 10 circuits, the default pre-season (practice races from round 3,000 to 4,000).
   * **Custom season** (28 December 2026): five sliders, teams (4-10), rounds learning to drive, rounds learning to race, race
     weekends (1-10) and practice rounds before each, with the time updated as they move. Kept in the browser.
   * Each shows its estimated time on this device and when the first race comes (`plan.js`; the device's speed is
     measured by a training round of under a second, `pace.worker.js`).
-* **Start from a file**: a run exported by the lab, for example drivers trained for hours. A pre-season is
+* **Start from a file**: a season saved to a file (the footer's button), for example drivers trained for hours. A pre-season is
   planned with the chosen length (and ends at once if it has trained past it); a season carries on.
 * A returning visitor sees their season as one card (stage, leader, time left) with **Continue**, and
   **New season** under it (confirm: the old season is replaced).
@@ -81,7 +81,7 @@ stops, penalties, air, passes, damage. Qualifying is a timing sheet on the grid 
 over its pre-season driver.
 
 ### Team card (the one overlay)
-A team's name and colour, its personality (traits discovered from its network, `tabs/probe.js`), its
+A team's name and colour, its personality (traits discovered from its network, `shared/probe.js`), its
 brain at work (the network firing for the car on track, `netview.js`), its results so far, and the
 driver's view as a button inside it. Close returns to where the visitor was.
 
@@ -98,11 +98,11 @@ simulation's own formulas, so they cannot drift from it.
 ## What is not in the product
 
 Expert mode, training settings, threads, Details, charts, timeline, diagnostics, the Runs menu and
-several saved runs, export and import, Plan the season, Stop before, Check now, the phase stepper,
+several saved runs, Plan the season, Stop before, Check now, the phase stepper,
 the Physics page, and Teams and Tracks as separate tabs (they live in the team card and circuit intro).
 
-All of it stays in **`lab.html`**: today's app, kept as it is for experiments, linked only from a small
-footer link. The product (`index.html`) never needs it.
+All of it was in the earlier app, kept as `lab.html` until 28 December 2026, when it was removed (it is in the git
+history, before the commit "Retire the lab").
 
 ## How it is built
 
@@ -110,8 +110,7 @@ footer link. The product (`index.html`) never needs it.
   `web/js/screens/` (start, preseason, weekend, champion, teamcard) and a small controller that picks
   the screen from the season's stage.
 * Reused as they are: the engine (`rl/`, `session.js`, workers), `render.js` (track, cars, effects),
-  `tabs/tape.js` (replay), `tabs/netview.js`, `tabs/carview.js`, `tabs/probe.js`.
-* Today's `index.html`, `app.js` and `tabs/` move behind `lab.html` unchanged.
+  and what is in `web/js/shared/` (network view, personalities, the car's side view).
 * Rules from `docs/ui.md` still hold: no trademarks, no dependencies, works at 390 px.
 
 ## Build order

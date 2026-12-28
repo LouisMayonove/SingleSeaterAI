@@ -2,7 +2,7 @@
 // Reads experiments/logs/<run>.log every few seconds and plots it; replays the run's latest
 // checkpoint (experiments/checkpoints/<run>.json) on track with the app's own code.
 
-import {LineChart} from '/js/chart.js';
+import {LineChart} from './chart.js';
 import {TrackView, TrackFx} from '/js/render.js';
 import {loadCircuits, getTrack, defaultPool, trackName} from '/js/tracks.js';
 import {Race} from '/js/race.js';
@@ -14,7 +14,7 @@ import {PPO, greedyAction} from '/js/rl/ppo.js';
 import {DriveEnv} from '/js/rl/env.js';
 import {timedRunConfig} from '/js/rl/rollout.js';
 import {PackEnv} from '/js/rl/pack.js';
-import {init as initBrain} from '/js/tabs/brain.js';
+import {init as initBrain} from './driver-view.js';
 import {Rng} from '/js/rng.js';
 import {N_GENES, IDX, randomGenes} from '/js/setup.js';
 import {SLOTS, diverging} from '/js/shared/colors.js';
@@ -157,7 +157,7 @@ async function loadRivals(names) {
   })()));
 }
 const shortName = k => k.replace(/^base-/, '');
-// What the app's Brain tab reads (its ctx.show): the replay's race, every car's network and observations.
+// What the driver's view reads (driver-view.js, its ctx.show): the replay's race, every car's network and observations.
 const brainShow = {race: null, key: '', teams: [], ppos: [], obs: new Float32Array(0)};
 const brainCtx = {show: brainShow, trackName: k => trackName(k), frameHooks: [], brainPick: -1};
 const replay = {

@@ -64,11 +64,6 @@ export async function listRuns() {
   const all = await tx([META], 'readonly', m => m.getAll());
   return (all ?? []).sort((a, b) => b.updated - a.updated);
 }
-export const deleteRun = id => tx([STORE, META], 'readwrite', (s, m) => { s.delete(id); m.delete(id); });
-export async function renameRun(id, name) {
-  const old = await tx([META], 'readonly', m => m.get(id));
-  if (old) await tx([META], 'readwrite', m => m.put({...old, name: String(name).slice(0, 80)}, id));
-}
 
 // ---------------------------------------------------------------- file export / import
 const TYPES = {f32: Float32Array, f64: Float64Array, i32: Int32Array};

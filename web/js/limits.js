@@ -1,5 +1,5 @@
 // The fastest speed the car can carry at each point of a track: cornering limited by grip (with
-// downforce), and braking zones before every corner. Shown on the Tracks tab; grip = share of the
+// downforce), and braking zones before every corner. Used for fastest possible laps, starts and the test driver; grip = share of the
 // tyres' full grip used.
 
 import {G, RHO, CAR as BASE} from './config.js';
