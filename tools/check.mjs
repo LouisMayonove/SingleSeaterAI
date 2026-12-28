@@ -213,6 +213,22 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
   check('track limits: time or places gained off the track are penalised, nothing else', !bad.length, bad.length ? bad.map(r => `${r[0]}: "${r[1]}"`).join('; ') : `${rows.length} staged cases`);
 }
 
+// 6f. the full car's race rules: damage by blame, a spread grid, no cut-off
+{
+  const {FULL_CAR_RACE} = await load('config.js'), track = T.getTrack('gen:1000');
+  const hit = cfg => {   // car 1 runs into the back of car 0
+    const race = new Race(track, 2, 2, raceConfig(cfg), {seed: 1}), c = race.c;
+    [[105, 40], [100, 60]].forEach(([s, v], i) => { const p = track.pointAt(s); c.x[i] = p.x; c.y[i] = p.y; c.yaw[i] = p.heading; c.seg[i] = p.i; c.s[i] = s; c.d[i] = 0; c.vx[i] = v; c.vy[i] = 0; race.prevS[i] = s; });
+    for (let k = 0; k < 4; k++) race.step([0, 0, 0, 0]);
+    return [0, 1].map(i => c.dmgWing[i] + c.dmgSusp[i] + c.dmgChassis[i] + c.dmgFloor[i] + c.punctF[i] + c.punctR[i]);
+  };
+  const both = hit({}), blamed = hit(FULL_CAR_RACE), gap = cfg => { const r = new Race(track, 4, 4, raceConfig(cfg), {seed: 1}); return Math.round(r.progress[0] - r.progress[3]); };
+  const late = cfg => { const r = new Race(track, 2, 2, raceConfig({nLaps: 1, ...cfg}), {seed: 1}); r.progress[0] = r.total + 1; r.raceLogic(); r.t = 60; r.bestProgressT[1] = 60; r.raceLogic(); return r.running(1); };
+  check("full car's races: only the car to blame is damaged, wide grid, everyone may finish; other races unchanged",
+    both[0] > 0 && both[1] > 0 && blamed[0] === 0 && blamed[1] > 0 && gap({}) === 24 && gap(FULL_CAR_RACE) === 60 && !late({}) && late(FULL_CAR_RACE),
+    `damage hit/hitting ${both.map(x => x.toFixed(2)).join('/')} before, ${blamed.map(x => x.toFixed(2)).join('/')} now`);
+}
+
 // 7. F1 classification rule
 {
   const race = new Race(T.getTrack('gen:1000'), 4, 4, raceConfig({nLaps: 1}), {seed: 1});

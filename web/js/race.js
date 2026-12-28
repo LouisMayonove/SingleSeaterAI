@@ -13,7 +13,6 @@ import {Past, blame, CLEAR} from './blame.js';
 import {TrackLimits} from './tracklimits.js';
 
 export const CLASSIFY = 0.9;   // share of the leader's distance needed to be classified
-export const GRACE = 45;   // s after a group's winner finishes before the rest are classified
 
 // Strategy chromosome -> pit laps [[lap1, lap2|-1], ...] and stint compounds [[c1, c2, c3], ...]
 export function decodeStrategy(genes, plannedLaps, pitstops) {
@@ -64,7 +63,7 @@ export class Race {
     for (let i = 0; i < nCars; i++) {
       const slot = grid ? grid[i] : i % K;
       // side by side on the line (drag strips: meta.grid 'line'), or staggered two by two
-      const row = track.meta.grid === 'line', s0 = row ? -12 : -12 - 8 * slot, d0 = K < 2 ? 0 : row ? (slot - (K - 1) / 2) * 3.2 : slot % 2 === 0 ? 2.5 : -2.5;
+      const row = track.meta.grid === 'line', s0 = row ? -12 : -12 - cfg.gridGap * slot, d0 = K < 2 ? 0 : row ? (slot - (K - 1) / 2) * 3.2 : slot % 2 === 0 ? 2.5 : -2.5;
       const p = track.pointAt(this.startAt + s0, d0);
       c.x[i] = p.x; c.y[i] = p.y; c.yaw[i] = p.heading; c.seg[i] = p.i;
       this.progress[i] = s0;
@@ -90,6 +89,7 @@ export class Race {
     this.incidentT = new Map();
     this.limits = cfg.trackLimits && K > 1 ? new TrackLimits(this) : null;   // leaving the track: time and places gained
     this.past = cfg.collisions && K > 1 ? new Past(nCars) : null;
+    this.damageShare = cfg.contactDamage === 'blame' ? e => blame(track, c, this.past, e) : null;
     this.events = [];
     // the same happenings as records, for screens to word and link: {t, lap, type, car, other?, detail?, reason?};
     // types here: contact (detail: impact m/s), penalty (detail: seconds, reason 'collision', or 'cut', 'limits', 'pass': tracklimits.js), retire (reason
@@ -130,7 +130,7 @@ export class Race {
       integrate(c, tr, cfg.dt, cfg.tyreWear, this.fuelBurn, cfg.slowSteps);
       walls(c, tr, cfg.damageScale, this.rng);
       if (cfg.collisions && this.K > 1) {
-        const ev = collide(c, this.K, cfg.damageScale, this.rng);
+        const ev = collide(c, this.K, cfg.damageScale, this.rng, this.damageShare);
         for (const e of ev) { this.contact[e.i] += e.sev; this.contact[e.j] += e.sev; e.share = blame(tr, c, this.past, e); this.atFault[e.i] += e.sev * e.share; this.atFault[e.j] += e.sev * (1 - e.share);
           if (this.limits && e.sev > 0.5) { if (e.share >= CLEAR) this.limits.pushed(e.j); else if (1 - e.share >= CLEAR) this.limits.pushed(e.i); } }
         if (ev.length && cfg.stewards) this.stewards(ev);
@@ -188,7 +188,7 @@ export class Race {
           this.groupFirstFinish[g] = Math.min(this.groupFirstFinish[g], t);
           if (this.K > 1) this.note('finish', i);
         }
-        if (this.running(i) && t > this.groupFirstFinish[g] + GRACE) { this.stopped[i] = 1; c.active[i] = 0; }
+        if (this.running(i) && t > this.groupFirstFinish[g] + cfg.grace) { this.stopped[i] = 1; c.active[i] = 0; }
       } else if (t >= cfg.timeLimit && this.running(i)) { this.stopped[i] = 1; c.active[i] = 0; }
       // pit stops, decided when crossing the line
       if (crossed && cfg.pitstops && cfg.tyreWear > 0 && !this.finished[i] && c.active[i]) {

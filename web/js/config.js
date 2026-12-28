@@ -64,6 +64,7 @@ export function raceConfig(overrides = {}) {
     timeLimit: 300,        // s (hard cap in laps mode, race length in time mode)
     collisions: true,
     damageScale: 1.0,      // 0 = indestructible
+    contactDamage: 'both', // damage from hitting another car: 'both' cars in full, or 'blame': each by its share of the blame (blame.js)
     dirtyAir: true,
     tyreWear: 1.0,         // wear multiplier (races are short, so wear is accelerated)
     fuelKg: 25,
@@ -77,6 +78,8 @@ export function raceConfig(overrides = {}) {
                            // physics step (2 = one decision of 0.1 s); 0: the request applies at once (experiments)
     easeSteer: true,       // with ease: false eases the pedal only
     rescue: 0,             // s without progress after which a car is put back on the centreline, standing (0: never)
+    gridGap: 8,            // m between two places on the grid (two-by-two grids)
+    grace: 45,             // s after a group's winner finishes before the cars still running are stopped
     slowSteps: 1,          // physics steps of a slow car are cut in this many (integrate in physics.js); the game uses 4
     stuckTimeout: 6,
     ...overrides,
@@ -90,6 +93,9 @@ export const drivingRace = ({solo = false, ...overrides} = {}) => raceConfig({fu
 
 // The game's races and practice, on top of drivingRace: steadier slow cars, and a car stuck for 3 s is put back.
 export const GAME_RACE = Object.freeze({slowSteps: 4, rescue: 3});
+// Races of the full car on real circuits (level 6), up to 4 cars: ramming hurts the one who rams, the field starts spread
+// out, everyone may finish. For races only: practice keeps GAME_RACE, with damage to both (docs/engine-plan.md)
+export const FULL_CAR_RACE = Object.freeze({...GAME_RACE, contactDamage: 'blame', gridGap: 20, grace: 1e9});
 
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 

@@ -17,12 +17,14 @@ reported as failed.
 | Bigger networks | neurons pay up to 64-64, by copying into a new network; layers past the second do not |
 | Parts | tyres, wings, sensors, memory on circuits; engine, weight on fast tracks; brakes from a weak start; steering opens tight tracks |
 | Racing, damage 0.3, known tracks | levels 3 and 4 **pass** with up to 10 cars; level 5 with 4 cars, 10 cars at 76-78% (mark 80%) |
-| Racing, level 6 | drives alone with full damage (95%); in traffic **fails** at damage 0.3: 74 / 72 / 40% with 2 / 4 / 10 cars; without contact damage and without the 45 s cut-off 92 / 92 / **91%** |
+| Racing, level 6 | drives alone with full damage (95%); with the rules of `FULL_CAR_RACE` and damage 0.3 **passes** with 2 and 4 cars (94 / 89%), not with 10 (74%) |
 | Speed, Firefox, this computer idle | 0.23 s an update for a small driver, 0.35 s for 32-32, 0.37 s each with 8 at once (0.41, 0.75, 0.95 before) |
 
-**Can be frozen:** car physics with `GAME_RACE`, the parts' values, the inputs' catalogue (append only), `gametraining.js`, levels 1 to 5.
+**Can be frozen:** car physics with `GAME_RACE` and `FULL_CAR_RACE`, the parts' values, the inputs' catalogue (append only), `gametraining.js`, levels 1 to 5.
 
-**Before the freeze:** the rules for level 6 races (contact damage, the 45 s cut-off, the start gap: below, "start gap and the cut-off"); the own tanh, only if replays must be simulated
+**Decided 28 December:** level 6 races use `FULL_CAR_RACE` (damage by share of the blame, 20 m between grid places, everyone may finish), up to 4 cars.
+
+**Before the freeze:** the own tanh, only if replays must be simulated
 again on other browsers; speed on phones and in Chrome (`web/speed.html`, `experiments/speed-server.mjs`).
 
 **To build in the game:** save the best driver, not the latest; a version number in saved drivers; practice on a track before
@@ -324,7 +326,7 @@ rescues. Same eight 32-32 drivers, damage 0.3, four sets of races (160, 320 and 
 
 * The gap helps only with contact damage, and 10 cars stay under 80% even at 160 m: most retirements come after the first 30 s.
 * Levels 3 / 4 / 5 with 10 cars, 8 m, contact damage: 86 / 92 / 81% stopped at 45 s, **97 / 96 / 88%** when all may finish.
-* The gap, contact damage and cut-off settings are only in a copy, not in the engine.
+* The gap and the cut-off are now race settings (`gridGap`, `grace`).
 
 **A fairer blame rule (28 December): right in staged contacts, no help to racing.** The old rule blamed the car slightly behind in side
 contact, whoever moved over; `blame.js` judges movement along the track. The idea that this taught drivers to push was tested by
@@ -343,7 +345,7 @@ four sets of races, finishing with 2 / 4 / 10 cars:
 | none | 20 m | 94 / 96 / 90 | 95 / 87 / 84 |
 
 * One training run a driver: the new rule's drivers look a little worse with 4 and 10 cars, which may be chance.
-* Damage by blame reaches 80% with 4 cars, not with 10. The damage variants are only in a copy.
+* Damage by blame reaches 80% with 4 cars, not with 10. By share of the blame is now in the engine (`FULL_CAR_RACE`), and gives the same results there.
 * Not tested: whether ramming appears when drivers go on learning without contact damage.
 
 **Track limits** (`tracklimits.js`): 5 s for time or places gained off the track. The drivers above, races of 4 cars, 320 car races: about 750

@@ -325,8 +325,8 @@ export function walls(c, track, damageScale, rng) {
 }
 
 // ---------------------------------------------------------------- car contact
-// Resolve contacts within groups of K consecutive cars. Returns contact events, with the velocities before them, for the stewards (blame.js).
-export function collide(c, K, damageScale, rng) {
+// Resolve contacts within groups of K consecutive cars. share(event): car i's share of the damage, j taking the rest (null: both in full). Returns contact events, with the velocities before them, for the stewards (blame.js).
+export function collide(c, K, damageScale, rng, share = null) {
   const events = [];
   if (K < 2) return events;
   const reach = (2 * HALF_LEN + 0.6) ** 2;
@@ -372,9 +372,10 @@ export function collide(c, K, damageScale, rng) {
         const sev = Math.max(-vn, 0);
         const lxi = rix * hix + riy * hiy, lyi = -rix * hiy + riy * hix;
         const lxj = rjx * hjx + rjy * hjy, lyj = -rjx * hjy + rjy * hjx;
-        const sigI = applyDamage(c, i, sev, lxi, lyi, damageScale, rng);
-        const sigJ = applyDamage(c, j, sev, lxj, lyj, damageScale, rng);
-        events.push({i, j, sev, sigI, sigJ, nx, ny, vix: wix, viy: wiy, vjx: wjx, vjy: wjy});
+        const e = {i, j, sev, nx, ny, vix: wix, viy: wiy, vjx: wjx, vjy: wjy}, part = share ? share(e) : null;
+        e.sigI = applyDamage(c, i, sev, lxi, lyi, part === null ? damageScale : damageScale * part, rng);
+        e.sigJ = applyDamage(c, j, sev, lxj, lyj, part === null ? damageScale : damageScale * (1 - part), rng);
+        events.push(e);
       }
     }
   }
