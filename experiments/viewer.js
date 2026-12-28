@@ -416,12 +416,12 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 
-// Steering, pedal and reverse request, as the app's Brain tab shows them: a bar from the centre, coloured
+// Steering and pedal request (reverse comes from the pedal, physics.js): a bar from the centre, coloured
 // by value. These are the values the car gets (clipped to -1..1; in practice starts, with the noise).
-const OUTS = ['Steer', 'Pedal', 'Reverse'];
+const OUTS = ['Steer', 'Pedal'];
 function drawOuts(r) {
   const v = replay.out, c = r.c;
-  const words = [v[0] < -0.05 ? 'right' : v[0] > 0.05 ? 'left' : 'straight', v[1] >= 0 ? 'throttle' : 'brake', c.reverse[0] ? 'reverse' : v[2] > 0.5 ? 'asks' : 'forward'];
+  const words = [v[0] < -0.05 ? 'right' : v[0] > 0.05 ? 'left' : 'straight', `${v[1] >= 0 ? 'throttle' : 'brake'}${c.reverse[0] ? ', in reverse' : ''}`];
   $('outs').innerHTML = OUTS.map((k, j) => `<div class="o"><span class="label">${k}</span><i><b style="left:${v[j] < 0 ? 50 + 50 * v[j] : 50}%;width:${50 * Math.abs(v[j])}%;background:${diverging(v[j])}"></b></i>`
     + `<span class="num">${v[j].toFixed(2)} <span class="muted">${words[j]}</span></span></div>`).join('');
 }

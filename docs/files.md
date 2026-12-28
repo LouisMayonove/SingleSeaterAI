@@ -9,10 +9,10 @@ step: what is in `web/` is exactly what the browser runs.
 |---|---|
 | `README.md` | What the project is, how to run it, the app's tabs, and a short tour of how it works |
 | `LICENSE` | MIT licence |
-| `package.json` | Project name and the `npm run` shortcuts (`serve`, `check`, `tracks`); there are no dependencies |
+| `package.json` | Project name and the `npm run` shortcuts (`serve`, `check`, `smoke`, `tracks`); there are no dependencies |
 | `.gitignore` | Keeps the import cache and `node_modules/` out of git |
 | `.gitattributes` | Line-ending normalisation for text files |
-| `.github/workflows/pages.yml` | On every push to `main`: runs the self-checks, then publishes `web/` to GitHub Pages |
+| `.github/workflows/pages.yml` | On every push to `main`: runs the self-checks and the startup check, then publishes `web/` to GitHub Pages |
 
 ## `web/`: the app
 
@@ -129,6 +129,7 @@ step: what is in `web/` is exactly what the browser runs.
 |---|---|
 | `serve.mjs` | Local web server for the app (`npm run serve`); also serves the experiments folder and the list of runs for the live viewer |
 | `check.mjs` | Self-checks run before publishing (`npm run check`): circuits, drivability of every track, determinism, observations, classification, PPO gradients, the team trainer |
+| `smoke.mjs` | Startup check (`npm run smoke`): opens every page in a headless Chrome, starts a quick season, opens a team card and every guide page; fails on any error. `--season` watches the quick season to its end |
 | `testdriver.mjs` | A hand-written driver used only by the self-checks, to show every track can be driven |
 | `fetch-tracks.mjs` | Imports the real circuits from OpenStreetMap into `web/tracks/circuits.json` (`npm run tracks`); caches downloads in `tools/.cache/` |
 | `track-sides.mjs` | For the import: measures across the track at every point, from OSM, the track edges, the first barrier and the run-off surface |

@@ -62,7 +62,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
     <div class="panel">
       <h2>Now</h2>
       <div id="status" class="muted">Waiting for a checkpoint…</div>
-      <div class="outs" id="outs" style="margin-top:12px" aria-label="Steering, pedal and reverse request the car is getting"></div>
+      <div class="outs" id="outs" style="margin-top:12px" aria-label="Steering and pedal request the car is getting"></div>
       <div id="damage" class="damage" hidden>
         <svg viewBox="0 0 120 200" role="img" aria-label="The car from above, each part coloured by its damage">
           <g id="dmgArms" stroke-width="3" stroke-linecap="round"><line x1="50" y1="50" x2="24" y2="45"/><line x1="70" y1="50" x2="96" y2="45"/><line x1="48" y1="155" x2="22" y2="158"/><line x1="72" y1="155" x2="98" y2="158"/></g>
@@ -103,7 +103,7 @@ if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => do
           <p class="caption" aria-live="polite"></p>
         </div>
         <div class="net-side">
-          <div class="net-wrap"><canvas class="net" role="img" aria-label="The network: inputs in groups, hidden layers, three outputs"></canvas><div class="tip net-tip"></div></div>
+          <div class="net-wrap"><canvas class="net" role="img" aria-label="The network: inputs in groups, hidden layers, two outputs"></canvas><div class="tip net-tip"></div></div>
           <div class="scale-row"><span>Neuron value</span><span>−</span><i></i><span>+</span><span style="flex:1"></span><span>Lines: the strongest pulls into each neuron right now</span></div>
         </div>
       </div>

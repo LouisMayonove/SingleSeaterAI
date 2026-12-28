@@ -26,6 +26,7 @@ in the browser after every round, so you can close the page and carry on later.
 |---|---|
 | `npm run serve` | Serves the app on http://localhost:8000, and the experiment viewer at /experiments/viewer.html |
 | `npm run check` | Self-check: tracks, drivability (a hand-written test driver laps every track), determinism, PPO gradients, the team trainer (a few seconds) |
+| `npm run smoke` | Startup check: opens every page in a headless Chrome and starts a quick season (about 15 s) |
 | `npm run tracks` | Re-imports the real circuits from OpenStreetMap into `web/tracks/circuits.json` |
 
 ## The app

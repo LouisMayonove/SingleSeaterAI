@@ -1,4 +1,4 @@
-# Checks the simulation engine, then publishes the web/ folder (the whole app, no build step) to
+# Checks the simulation engine and that the pages start, then publishes the web/ folder (the whole app, no build step) to
 # GitHub Pages. Requires Settings > Pages > Source: "GitHub Actions".
 name: Publish app to GitHub Pages
 
@@ -26,6 +26,8 @@ jobs:
           node-version: 22
       - name: Check the simulation engine
         run: node tools/check.mjs
+      - name: Check that every page starts (Chrome comes with the runner)
+        run: node tools/smoke.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

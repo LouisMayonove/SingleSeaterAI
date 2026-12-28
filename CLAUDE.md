@@ -5,6 +5,7 @@ JavaScript, no build step, no dependencies. Start with `README.md`, then `docs/s
 project stands, next steps) and `docs/files.md` (what every file is for).
 
 * Self-checks: `node tools/check.mjs` (a few seconds); run them before every commit that touches code.
+* Startup check: `node tools/smoke.mjs` (about 15 s, needs Chrome or Chromium); run it after changing a page or moving files.
 * App and experiment viewer: `npm run serve` (port 8000 by default; `node tools/serve.mjs <port>`).
 * UI work follows `docs/ui.md` (no trademarks, no dependencies, works at 390 px).
 
