@@ -111,10 +111,6 @@ export const TRAINING_PARAMS = [
 // The season's weekend settings (Season.setParams), described the same way; paths into the season's settings
 // (WEEKEND_DEFAULTS in weekend.js). Kept apart from TRAINING_PARAMS, which describes a TeamTrainer's settings.
 // The calendar, the planned end of the pre-season and the readiness circuits are lists or rounds: plan() sets them.
-export const WEEKEND_GROUPS = [
-  {id: 'weekend', name: 'Race weekends', say: 'How each weekend is run: practice on the circuit, qualifying, then two races.'},
-  {id: 'readiness', name: 'Race readiness', say: 'The test races before a season starts.'},
-];
 export const WEEKEND_PARAMS = [
   {path: 'practiceRounds', group: 'weekend', label: 'Practice rounds', kind: 'int', min: 1, max: 2000, step: 25,
     say: 'Training rounds of practice on the weekend\'s circuit, from the frozen drivers.'},

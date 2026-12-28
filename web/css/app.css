@@ -140,14 +140,6 @@ dialog.confirm form { display: flex; justify-content: flex-end; gap: var(--s2); 
 .tower-head { display: flex; flex-direction: column; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); }
 .tower-head b { font: 600 15px var(--display); }
 .tower-head span { color: var(--muted); font-size: 12px; }
-.tw-rows { list-style: none; margin: 0; padding: var(--s1) 0; }
-.tw-rows li { display: grid; grid-template-columns: 18px 4px 1fr auto; align-items: center; gap: var(--s2); padding: 3px var(--s3); cursor: pointer; }
-.tw-rows li:hover { background: var(--raised); }
-.tw-rows li.on { background: #26262e; }
-.tw-rows li.out { color: var(--muted); }
-.tw-rows .pos { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
-.tw-rows i { width: 4px; height: 14px; border-radius: 1px; }
-.tw-rows .v { font-variant-numeric: tabular-nums; color: var(--text-2); }
 
 /* ---------------------------------------------------------------- pre-season */
 .pre { height: 100%; display: flex; flex-direction: column; }

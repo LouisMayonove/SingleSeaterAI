@@ -185,7 +185,6 @@ details.how p + p { margin-top: 6px; }
 .segments i { height: 7px; border-radius: 2px; background: var(--bar-empty); }
 .segments i.on { background: var(--green); }
 .settings { display: flex; align-items: center; gap: var(--s2); }
-.bar-end { display: flex; gap: var(--s2); margin-left: auto; }
 .menu { position: absolute; right: var(--s3); top: calc(100% + 6px); z-index: 7; width: 280px; padding: 6px; display: flex; flex-direction: column;
   background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--radius); }
 .menu button { text-align: left; padding: 10px; min-height: 40px; background: transparent; border: 0; border-radius: 3px; font-size: 14px; }
@@ -622,14 +621,6 @@ details.how.cols dd { margin: 0; color: var(--text-3); max-width: 72ch; }
 .wl-stage figcaption { padding: 8px 12px; background: var(--head); border-top: 1px solid var(--line);
   display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; color: var(--text-3); }
 .wl-stage figcaption b { font: 700 13px var(--display); font-stretch: 85%; letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
-/* at a glance: one strip, cells of different widths split by hairlines */
-.wl-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); }
-.wl-facts > div { padding: 16px 20px; display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 4px 12px; }
-.wl-facts > div + div { border-left: 1px solid var(--line); }
-.wl-facts .num { font: 800 32px/1 var(--display); font-stretch: 85%; }
-.wl-facts .big { font: 700 22px/1.1 var(--display); font-stretch: 85%; text-transform: uppercase; letter-spacing: .02em; grid-column: 1 / -1; }
-.wl-facts .wide .label { grid-column: 1 / -1; }
-.wl-facts .txt { grid-column: 1 / -1; color: var(--text-3); font-size: 13px; }
 /* the season, run like a lap: a timing strip of segments, solid where the app has it, dashed where it is coming */
 .wl-legend { display: flex; gap: var(--s4); font-size: 12px; color: var(--text-3); }
 .wl-legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -685,9 +676,6 @@ details.how.cols dd { margin: 0; color: var(--text-3); max-width: 72ch; }
   details.how.cols dd { margin-bottom: 6px; }
   .wl-hero { grid-template-columns: minmax(0, 1fr); gap: var(--s4); min-height: 0; }
   .wl-actions .btn { flex: 1; }
-  .wl-facts { grid-template-columns: 1fr 1fr; }
-  .wl-facts > .wide { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
-  .wl-facts > div { padding: 12px 16px; }
   .wl-season { grid-template-columns: minmax(0, 1fr); }
   .wl-season li { border-top: 0; border-left: 3px dashed var(--line-strong); padding: 8px 0 8px 14px; }
   .wl-season li.on { border-top: 0; border-left: 3px solid var(--text-2); }

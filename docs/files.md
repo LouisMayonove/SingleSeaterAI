@@ -141,13 +141,13 @@ step: what is in `web/` is exactly what the browser runs.
 | `ppo-drive.mjs` | Trains one team with the app's code and settings (options override parts); logs every update and saves the policy at every timed run |
 | `smooth.mjs` | How smoothly saved drivers drive: timed runs on every training track, laps completed, steering and pedal changes per decision, throttle/brake flips, per arm and seed |
 | `viewer.html`, `viewer.js` | Live viewer for runs, at `/experiments/viewer.html` on the local server: charts, latest timed-run results and a replay of the latest saved driver |
+| `common.mjs` | Shared by these scripts: the folders, the track library with the real circuits, reading and writing saved seasons |
 | `quick.mjs` | Short A/B tests of training changes from a saved season: each arm trains a few rounds, then the same solo runs and 10-car races score it |
 | `career.mjs` | A game driver's career: trained in stages, upgraded (car, sensors, network) from one to the next |
 | `racing.mjs` | Game drivers learning to race: practice against copies of themselves, then races of 2, 4 and 10 cars |
 | `batch.sh` | Runs `career.mjs` for each line of JSON on its input, several at once |
 | `physics-range.mjs` | Whether the simulation is sound for every car the game can build, 60 Hz against 240 Hz |
 | `speed-server.mjs` | Serves `web/speed.html` to any device and prints what it measured |
-| `setup-check.mjs` | How much each car setup value moves the lap times of a saved season's drivers |
 | `bench.mjs` | Speed of a training round from a saved run (warm-up, driving, learning, timed run, ms) and a fingerprint of its results: equal fingerprints mean a speed-up changed nothing |
 | `tune.mjs` | Settings search: random sets of training settings, each trained with a few seeds through `ppo-drive.mjs`, ranked in `logs/tune-<name>.md`; resumes a stopped search |
 | `.gitignore` | Keeps `logs/` and `checkpoints/` out of git |

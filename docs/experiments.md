@@ -555,7 +555,7 @@ cost), rivals from a pool of older snapshots (its benefit, avoiding drivers that
 cannot show in 15 rounds). Short tests started from one trained run; a run from scratch is the next check,
 also for return normalisation and the lower noise floor.
 
-## Does the car setup matter? (20 December 2026, `experiments/setup-check.mjs`)
+## Does the car setup matter? (20 December 2026, `setup-check.mjs`, since removed; in the git history)
 
 Before bringing back setup evolution: the 10 drivers of the 5,769-round run, solo 2-lap runs without
 damage or noise, flying lap time, each setup value varied alone from 0 to 1 around the team's own setup.
