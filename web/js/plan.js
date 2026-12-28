@@ -1,5 +1,5 @@
 // How long a season is: the lengths offered on the start screen, the custom one, and how long each takes on this device.
-// A plan: {name, teams, drive (rounds learning to drive, alone), race (rounds learning to race), practice (rounds before
+// A plan: {name, say (what to expect, on the start screen), teams, drive (rounds learning to drive, alone), race (rounds learning to race), practice (rounds before
 // each race weekend), circuits (track keys; null: every real circuit), ramp? (rounds until full damage)}.
 import {circuitList} from './tracks.js';
 import {WEEKEND_DEFAULTS} from './rl/weekend.js';
@@ -9,8 +9,10 @@ const FIRST = ['real:monza', 'real:monaco', 'real:spa'];   // three contrasting 
 // Short: fewer rounds than the lab recommends (rough racing), six teams since 28 December 2026 to save time.
 // Full: the lab's pre-season.
 export const PLANS = {
-  short: {name: 'Short season', teams: 6, drive: 300, race: 400, practice: 100, circuits: FIRST},
-  full: {name: 'Full season', teams: 10, drive: 3000, race: 1000, practice: 100, circuits: null},
+  short: {name: 'Short season', teams: 6, drive: 300, race: 400, practice: 100, circuits: FIRST,
+    say: 'Drivers learn to lap, but crash often. Expect chaotic races with few finishers.'},
+  full: {name: 'Full season', teams: 10, drive: 3000, race: 1000, practice: 100, circuits: null,
+    say: 'Ten times more practice alone, so drivers are steadier. Expect more finishers, but still plenty of crashes.'},
 };
 
 // The custom season's settings: {id, label, say, min, max, step}. At least 4 teams: with fewer, the profiling cannot tell
@@ -31,7 +33,7 @@ export function customPlan(values = {}) {
     return [c.id, Math.min(c.max, Math.max(c.min, c.min + Math.round(((Number.isFinite(x) ? x : CUSTOM_START[c.id]) - c.min) / c.step) * c.step))];
   }));
   const all = circuitList().map(c => c.key), order = [...FIRST.filter(k => all.includes(k)), ...all.filter(k => !FIRST.includes(k))];
-  return {name: 'Custom season', teams: v.teams, drive: v.drive, race: v.race, practice: v.practice, circuits: order.slice(0, v.weekends), values: {...v, weekends: Math.min(v.weekends, order.length)}};
+  return {name: 'Custom season', say: 'You choose the teams, the training and the race weekends.', teams: v.teams, drive: v.drive, race: v.race, practice: v.practice, circuits: order.slice(0, v.weekends), values: {...v, weekends: Math.min(v.weekends, order.length)}};
 }
 export const circuitsOf = plan => plan.circuits ?? circuitList().map(c => c.key);
 

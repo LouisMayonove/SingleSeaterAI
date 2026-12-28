@@ -41,7 +41,7 @@ export function mount(root, app) {
         <legend class="label">Season length</legend>
         ${Object.entries(names).map(([k, name], i) => `
         <label class="length"><input type="radio" name="len" value="${k}"${i === 0 ? ' checked' : ''}>
-          <span><b>${name}</b><span class="muted" data-what="${k}"></span><span class="muted" data-time="${k}"></span></span></label>`).join('')}
+          <span><b>${name}</b><span class="muted" data-what="${k}"></span><span class="muted" data-time="${k}"></span><span class="length-say">${planOf(k).say}</span></span></label>`).join('')}
         <div class="custom" hidden>
           ${CUSTOM.map(c => `
           <label class="cs-row"><span class="cs-name"><b>${c.label}</b><output data-out="${c.id}"></output></span>

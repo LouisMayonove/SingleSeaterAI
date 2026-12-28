@@ -101,6 +101,7 @@ main > * { flex: 1; min-height: 0; }
 .length input { margin-top: 5px; accent-color: var(--red); }
 .length > span { display: flex; flex-direction: column; }
 .length .muted { font-size: 13px; }
+.length-say { margin-top: var(--s2); font-size: 13px; color: var(--text-2); }
 .length:has([value=custom]), .custom { grid-column: 1 / -1; }
 .custom { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4) var(--s5); padding: var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .custom[hidden] { display: none; }
