@@ -5,7 +5,7 @@ sees.
 
 **Two pages (December 2026).** The app, `web/index.html`, follows `docs/redesign.md`: one path (start,
 pre-season, race weekends, champion), a season bar that is not navigation, one panel over a screen (the
-team card), no tabs, menus, settings or Expert mode. Its styles are `web/css/app.css`, its screens
+team card), no tabs, menus, settings or Expert mode (the one exception: the custom season's five sliders on the start screen). Its styles are `web/css/app.css`, its screens
 `web/js/screens/`. Do not add controls to it that send the visitor elsewhere; anything for experiments
 belongs in the lab. The rules below on naming, colours, phone width and dependencies hold for both pages.
 

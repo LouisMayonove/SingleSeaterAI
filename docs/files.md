@@ -29,7 +29,9 @@ step: what is in `web/` is exactly what the browser runs.
 
 | File | Purpose |
 |---|---|
-| `main.js` | The app's controller: owns the season, its runner and the worker pool, saves after every step, picks the screen from where the season is (start, pre-season, weekend, champion), the season bar, the season lengths |
+| `main.js` | The app's controller: owns the season, its runner and the worker pool, saves after every step, picks the screen from where the season is (start, pre-season, weekend, champion), the season bar |
+| `plan.js` | The season lengths on the start screen (short, full, custom and its limits) and how long each takes on this device |
+| `pace.worker.js` | Measures this device's training speed for those estimates |
 | `app.js` | The lab (`lab.html`): runs the Train tab: the training loop over the workers, saving, the live replay of every team's timed run, the timing board, charts, tables and timeline. Starts the other tabs |
 | `config.js` | Physical constants, the car's specification, tyre compounds, default race settings, team names and colours |
 | `physics.js` | The car model for many cars at once: bicycle model, magic-formula tyres, downforce and drag, tyre wear and temperature, dirty air and slipstream, wall and car-to-car collisions, damage |

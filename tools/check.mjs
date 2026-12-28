@@ -229,6 +229,27 @@ check('races are deterministic', a.every((v, i) => v === b[i]));
     `damage hit/hitting ${both.map(x => x.toFixed(2)).join('/')} before, ${blamed.map(x => x.toFixed(2)).join('/')} now`);
 }
 
+// 6g. season plans: every custom choice stays within its limits and starts a season; more of anything takes longer
+{
+  const {PLANS, CUSTOM, CUSTOM_START, customPlan, circuitsOf, paramsOf, estimate} = await load('plan.js'), {applyParams} = await load('rl/params.js');
+  const {TeamTrainer, teamsConfig} = await load('rl/teams.js'), {Season} = await load('rl/season.js'), bad = [], dev = {cores: 8, speed: 1};
+  const starts = p => {
+    const se = new Season(new TeamTrainer(applyParams(teamsConfig({seed: 1}), paramsOf(p)), ['gen:1000']));
+    se.plan({calendar: circuitsOf(p), preseasonRounds: p.drive + p.race, practiceRounds: p.practice});
+    return se.planned && se.pre.teams.length === p.teams && se.pre.cfg.preseason.racesFrom === p.drive && se.cfg.preseasonRounds === p.drive + p.race && se.cfg.practiceRounds === p.practice;
+  };
+  for (const [k, p] of Object.entries(PLANS)) if (!starts(p)) bad.push(k);
+  for (const end of ['min', 'max']) if (!starts(customPlan(Object.fromEntries(CUSTOM.map(c => [c.id, c[end]]))))) bad.push(`custom at its ${end}`);
+  for (const c of CUSTOM) {
+    let last = 0;
+    for (let v = c.min; v <= c.max; v += c.step) { const t = estimate(customPlan({...CUSTOM_START, [c.id]: v}), dev).total; if (!(t > last)) bad.push(`${c.id} ${v}: not longer`); last = t; }
+  }
+  const odd = customPlan({teams: 99, drive: 'x', race: -5, weekends: 2.4, practice: null}).values;
+  if (odd.teams !== 10 || odd.drive !== CUSTOM_START.drive || odd.race !== 100 || odd.weekends !== 2) bad.push(`odd values: ${JSON.stringify(odd)}`);
+  if (Math.abs(estimate(PLANS.short, {cores: 8, speed: 2}).total * 2 - estimate(PLANS.short, dev).total) > 1e-6) bad.push('speed');
+  check('season plans: short, full and custom start a season, the time estimate follows every setting', !bad.length, bad.join('; ') || `${CUSTOM.length} custom settings`);
+}
+
 // 7. F1 classification rule
 {
   const race = new Race(T.getTrack('gen:1000'), 4, 4, raceConfig({nLaps: 1}), {seed: 1});

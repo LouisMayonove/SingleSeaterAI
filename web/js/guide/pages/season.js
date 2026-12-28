@@ -12,7 +12,7 @@ export const pages = {
   season(el, {app}) {
     const se = app.season;
     el.innerHTML = `
-      <p>A season starts from nothing: ten teams, each with a neural network whose numbers are random. None of them can
+      <p>A season starts from nothing: ${app.season ? app.season.pre.teams.length : 'four to ten'} teams, each with a neural network whose numbers are random. None of them can
       drive. Nobody shows them how; they learn by trying and keeping what works (${link('learning', 'how that works')}).</p>
       <ol class="gd-steps">
         <li><b>${link('preseason', 'Pre-season')}</b>: the teams practise alone on every circuit until they can get round, then with damage, then

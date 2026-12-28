@@ -101,6 +101,16 @@ main > * { flex: 1; min-height: 0; }
 .length input { margin-top: 5px; accent-color: var(--red); }
 .length > span { display: flex; flex-direction: column; }
 .length .muted { font-size: 13px; }
+.length:has([value=custom]), .custom { grid-column: 1 / -1; }
+.custom { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4) var(--s5); padding: var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.custom[hidden] { display: none; }
+.cs-row { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+.cs-name { display: flex; justify-content: space-between; gap: var(--s2); }
+.cs-name b { font: 600 15px var(--display); }
+.cs-name output { font-variant-numeric: tabular-nums; color: var(--text); }
+.cs-row input { width: 100%; height: 28px; margin: 0; accent-color: var(--red); }
+.cs-time { grid-column: 1 / -1; margin: 0; padding-top: var(--s3); border-top: 1px solid var(--line); color: var(--text-2); }
+.cs-time b { color: var(--text); }
 .start .btn-big { align-self: flex-start; }
 
 dialog.confirm { background: var(--raised); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: var(--s5); max-width: 380px; }
@@ -240,7 +250,7 @@ small.pen { color: var(--yellow); }
   .top { flex-wrap: wrap; }
   .work-meter { display: none; }
   .start { padding: var(--s5) var(--s4); }
-  .start-path, .lengths { grid-template-columns: 1fr; }
+  .start-path, .lengths, .custom { grid-template-columns: 1fr; }
   .saved { flex-direction: column; align-items: stretch; }
   .start .btn-big { align-self: stretch; }
 }

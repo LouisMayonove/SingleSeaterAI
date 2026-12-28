@@ -349,6 +349,22 @@ four sets of races, finishing with 2 / 4 / 10 cars:
 * Damage by blame reaches 80% with 4 cars, not with 10. By share of the blame is now in the engine (`FULL_CAR_RACE`), and gives the same results there.
 * Not tested: whether ramming appears when drivers go on learning without contact damage.
 
+**The app's Short season** (28 December; 300 rounds alone and 400 with races, 32-32, two seasons of 5 teams, each copied at round 300 to
+go on with the old and the new blame rule; 10-car races, 3 laps, damage 1, before any weekend practice). Alone, 3 laps finished: old
+rule 37%, new 23%. Cars finishing races:
+
+| Race rules | Old blame rule | New blame rule |
+|---|---|---|
+| as published | 9% | 8% |
+| stuck cars put back after 3 s | 7% | 6% |
+| everyone may finish | 10% | 8% |
+| damage 0.3 | 16% | 12% |
+| put back, everyone may finish, damage 0.5 | 21% | 13% |
+| put back, everyone may finish, damage 0.3 | 30% | 17% |
+
+* Race rules do not rescue these drivers: most cannot do 3 laps alone. They need more training first.
+* The new rule is no better here and may be worse (10 drivers each, one run). 16-16 networks: 23% less computing, a little slower (one run).
+
 **Track limits** (`tracklimits.js`): 5 s for time or places gained off the track. The drivers above, races of 4 cars, 320 car races: about 750
 trips off the track, 1 penalty, 4 warnings. Drivers do not learn from it yet. An estimate from the ideal lap was wrong in most of its penalties.
 

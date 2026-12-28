@@ -5,6 +5,7 @@
 
 import {TeamTrainer, teamsConfig, phases} from './rl/teams.js';
 import {applyParams} from './rl/params.js';
+import {PLANS, REF, customPlan, circuitsOf, paramsOf, estimate} from './plan.js';
 import {loadCircuits, defaultPool, circuitList, shortTrackName} from './tracks.js';
 import {WorkerPool} from './pool.js';
 import {esc} from './util.js';
@@ -25,34 +26,19 @@ import {driverState} from './rl/pack.js';
 
 const $ = id => document.getElementById(id);
 
-// The two lengths offered on the start screen (agreed 21 December 2026). A full season keeps the lab's default
-// pre-season: practice races from round 3,000, ending 1,000 rounds later. A short season aims at a 30-minute
-// pre-season: damage ramps in over 150 rounds instead of 300, practice races begin at round 300 and run for 400
-// rounds (below the 1,000 the lab recommends, so expect rougher racing), on three contrasting circuits.
-export const LENGTHS = {
-  short: {name: 'Short season', calendar: ['real:monza', 'real:monaco', 'real:spa'],
-    params: {'preseason.rampRounds': 150, 'preseason.racesFrom': 300}, phase3: 400},
-  full: {name: 'Full season', calendar: null, params: {}, phase3: 1000},   // every real circuit
-};
 // ?quick in the address: a season of a few minutes, to check the screens (untrained drivers, 2 circuits)
-if (new URLSearchParams(location.search).has('quick')) Object.assign(LENGTHS.short, {name: 'Quick test',
-  calendar: ['real:monza', 'real:spa'], params: {'preseason.rampRounds': 2, 'preseason.racesFrom': 3}, phase3: 3, weekend: {practiceRounds: 3}});
-const calendarOf = len => LENGTHS[len].calendar ?? circuitList().map(c => c.key);
-const preseasonEnd = (pre, len) => Math.max(pre.round, (pre.cfg.preseason?.racesFrom ?? 0) + LENGTHS[len].phase3);
-// Pace before any round has run, for the start screen: about 21 rounds a minute in phase 3 on 15 threads
-// (status.md, 18 December 2026), rounds before phase 3 about 1.6 times as fast, practice 1.7 times as slow
-// (all nine rivals on track), scaled to this computer's threads.
-const threads = () => Math.max(1, (navigator.hardwareConcurrency || 4) - 1);
-export function roughMinutes(len) {
-  const perMin = 21 * Math.min(threads(), 15) / 15;
-  const racesFrom = LENGTHS[len].params['preseason.racesFrom'] ?? teamsConfig({seed: 1}).preseason.racesFrom;
-  return Math.round(racesFrom / (1.6 * perMin) + LENGTHS[len].phase3 / perMin + 100 * calendarOf(len).length * 1.7 / perMin);
-}
-export function roughPreseasonMinutes(len) {
-  const perMin = 21 * Math.min(threads(), 15) / 15;
-  const racesFrom = LENGTHS[len].params['preseason.racesFrom'] ?? teamsConfig({seed: 1}).preseason.racesFrom;
-  return Math.round(racesFrom / (1.6 * perMin) + LENGTHS[len].phase3 / perMin);
-}
+if (new URLSearchParams(location.search).has('quick')) Object.assign(PLANS.short, {name: 'Quick test',
+  drive: 3, race: 3, practice: 3, ramp: 2, circuits: ['real:monza', 'real:spa']});
+const threads = () => Math.max(1, (navigator.hardwareConcurrency || 4) - 1);   // one is left for the page
+const preseasonEnd = (pre, plan) => Math.max(pre.round, (pre.cfg.preseason?.racesFrom ?? 0) + plan.race);
+// This device's training speed against the reference computer's, measured once for the start screen's estimates;
+// 1 until it is known, or if it cannot be measured
+let speed = null;
+const measureSpeed = () => speed ??= new Promise(done => {
+  const w = new Worker(new URL('./pace.worker.js', import.meta.url), {type: 'module'}), end = v => { w.terminate(); done(v); };
+  w.onmessage = e => end(e.data > 0 ? REF.test / e.data : 1);
+  w.onerror = () => end(1);
+});
 
 const app = {
   season: null, id: null, runner: null, pool: null, running: false, saved: null,
@@ -68,7 +54,8 @@ const app = {
     app.season = null; app.after = null; app.saved = await latestSaved();
     route();
   },
-  lengths: LENGTHS, roughMinutes: len => roughMinutes(len), roughPreseasonMinutes: len => roughPreseasonMinutes(len), calendarOf: len => calendarOf(len),
+  plans: PLANS, customPlan, circuitsOf, measureSpeed,
+  estimate: (plan, by = 1) => estimate(plan, {cores: navigator.hardwareConcurrency || 4, speed: by}),
 };
 
 // ---------------------------------------------------------------- saving
@@ -164,23 +151,23 @@ async function run() {
 app.pause = () => { if (!app.running) return; app.pausing = true; app.runner.pause(); paintBar(); };
 app.resume = () => { app.error = null; run(); };
 
-// Start a new season of the chosen length; it replaces the saved one.
-app.startNew = async len => {
+// Start a new season by a plan (plan.js); it replaces the saved one.
+app.startNew = async plan => {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0] % 1e9;
-  const cfg = applyParams(teamsConfig({seed, poolChoice: 'all'}), LENGTHS[len].params);
-  await begin(new Season(new TeamTrainer(cfg, defaultPool())), len);
+  const cfg = applyParams(teamsConfig({seed, poolChoice: 'all'}), paramsOf(plan));
+  await begin(new Season(new TeamTrainer(cfg, defaultPool())), plan);
 };
 // Start from a file exported by the lab (for example a pre-season trained for hours): a season already
-// under way carries on as it is; a pre-season is planned with the chosen length, and ends at once if it
-// has trained past that length's end.
-app.importFile = async (file, len) => {
+// under way carries on as it is; a pre-season keeps its teams and is planned with the chosen length, and ends at
+// once if it has trained past that length's end.
+app.importFile = async (file, plan) => {
   const se = Season.fromState(await importRun(file));
-  await begin(se, len);
+  await begin(se, plan);
 };
-async function begin(se, len) {
+async function begin(se, plan) {
   if (se.stage === 'preseason') {
-    se.plan({calendar: calendarOf(len), preseasonRounds: preseasonEnd(se.pre, len), ...LENGTHS[len].weekend});
-    se.ui.length = len;
+    se.plan({calendar: circuitsOf(plan), preseasonRounds: preseasonEnd(se.pre, plan), practiceRounds: plan.practice});
+    se.ui.length = plan.name;
   }
   await saving;
   open(se, app.saved?.id ?? null);   // replaces the saved season

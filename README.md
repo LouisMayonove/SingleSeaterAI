@@ -30,8 +30,8 @@ in the browser after every round, so you can close the page and carry on later.
 
 ## The app
 
-One path, in order: **Start** (choose a short season, about 30 minutes of pre-season and three circuits,
-or a full one; or continue your saved season, or start from a file of trained drivers), **Pre-season**
+One path, in order: **Start** (choose a short season, six teams and three circuits,
+a full one, or a custom one with a few sliders, each with its estimated time on your device; or continue your saved season, or start from a file of trained drivers), **Pre-season**
 (the teams learn to drive, live on track), one **race weekend** per circuit (practice live, the grid, both
 races as broadcasts, the result and the championship) and the **Champion**. The season runs by itself and
 is saved after every step; click any car to open its team card (personality, its network firing, its season).

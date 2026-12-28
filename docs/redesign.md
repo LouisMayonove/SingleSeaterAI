@@ -23,12 +23,15 @@ phases as steps (the training figures in a Training card beside the track); a we
 sessions as steps.
 
 ### 1. Start
-* Title, one sentence ("Ten AI teams start knowing nothing and teach themselves to race"), one choice
+* Title, one sentence ("AI teams start knowing nothing and teach themselves to race"), one choice
   of length and one button:
-  * **Short season**: 3 circuits (Monza, Monaco, Spa) and a pre-season of about 30 minutes (damage ramped
+  * **Short season**: 6 teams, 3 circuits (Monza, Monaco, Spa) and a short pre-season (damage ramped
     in over 150 rounds, practice races from round 300 to 700: rougher racing than a full pre-season).
   * **Full season**: all 10 circuits, the lab's pre-season (practice races from round 3,000 to 4,000).
-  * Each shows its estimated time on this computer and when the first race comes.
+  * **Custom season** (28 December 2026): five sliders, teams (4-10), rounds learning to drive, rounds learning to race, race
+    weekends (1-10) and practice rounds before each, with the time updated as they move. Kept in the browser.
+  * Each shows its estimated time on this device and when the first race comes (`plan.js`; the device's speed is
+    measured by a training round of under a second, `pace.worker.js`).
 * **Start from a file**: a run exported by the lab, for example drivers trained for hours. A pre-season is
   planned with the chosen length (and ends at once if it has trained past it); a season carries on.
 * A returning visitor sees their season as one card (stage, leader, time left) with **Continue**, and

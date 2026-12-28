@@ -137,16 +137,16 @@ export class Season {
   // sessions (qualifying and both races), weekend (practice + sessions), preseason (s to its planned end; 0
   // once over, null if not planned), weekends (every weekend still to run), total (null if not planned)}, or
   // null before any training round.
-  // Practice pace: once practice has run, its own. Before, the pre-season's: measured 19 December, practice
-  // with 4 rivals per car ran about as fast per round as the pre-season's phase 3, and with all 9 rivals 1.7
-  // times as slow (before phase 3, rounds are about 1.6 times as fast as phase-3 ones: RACE_ROUND_COST at a quarter).
+  // Practice pace: once practice has run, its own. Before, the pre-season's: with 4 rivals per car about as
+  // fast per round as the pre-season's phase 3; measured 28 December with every car on track, 2.3 times as slow
+  // with 6 cars and 3.2 times with 10 (before phase 3, rounds are about 1.6 times as fast as phase-3 ones: RACE_ROUND_COST at a quarter).
   eta({preseason: draftPre = {}, fmt = {}, calendar} = {}) {
     const p = this.pre, cfg = {...this.cfg, ...fmt}, pre = {...p.cfg.preseason, ...draftPre};
     const preEst = timeEstimate({history: p.history, round: p.round, cfg: {...p.cfg, preseason: pre}});
     if (!preEst) return null;
-    const own = this.practice?.history.length ? timeEstimate(this.practice) : null;
+    const cars = Math.min(cfg.practiceCars, p.teams.length), own = this.practice?.history.length ? timeEstimate(this.practice) : null;
     const perRound = own ? own.perRound
-      : preEst.perRound * (p.round >= pre.racesFrom ? 1 : 1 + RACE_ROUND_COST * pre.raceShare) * (cfg.practiceCars > 5 ? 1.7 : 1);
+      : preEst.perRound * (p.round >= pre.racesFrom ? 1 : 1 + RACE_ROUND_COST * pre.raceShare) * (cars > 5 ? 1 + 0.22 * cars : 1);
     // rounded as shown: a weekend to come from the shown per-round and session times
     const r = Math.round, per = +perRound.toFixed(2), sessionsS = 3 + 2 * 0.3 * cfg.raceLaps;   // qualifying, two races: about 0.3 s a lap
     const practiceS = perRound * (cfg.practiceRounds - (this.practice ? this.practice.round : 0));
