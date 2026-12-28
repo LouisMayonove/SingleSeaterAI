@@ -83,11 +83,11 @@ function fromB64(b64, T) {
   for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
   return new T(bytes.buffer);
 }
-const replacer = (k, v) => {
+export const replacer = (k, v) => {
   for (const [tag, T] of Object.entries(TYPES)) if (v instanceof T) return {['__' + tag]: toB64(v)};
   return v;
 };
-const reviver = (k, v) => {
+export const reviver = (k, v) => {
   if (v && typeof v === 'object') for (const [tag, T] of Object.entries(TYPES)) if (('__' + tag) in v) return fromB64(v['__' + tag], T);
   return v;
 };

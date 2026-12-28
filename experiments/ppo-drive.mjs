@@ -30,19 +30,15 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {T, LOGS, CKPT, load, readJson} from './common.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const load = m => import(pathToFileURL(path.join(ROOT, 'web', 'js', m)).href);
-const T = await load('tracks.js'), {OBS_SIZE, N_ACT, OBS_LABELS, OBS_OPTS} = await load('brain.js'), {teamsConfig} = await load('rl/teams.js');
+const {OBS_SIZE, N_ACT, OBS_LABELS, OBS_OPTS} = await load('brain.js'), {teamsConfig} = await load('rl/teams.js');
 const {PPO} = await load('rl/ppo.js'), {DriveEnv} = await load('rl/env.js'), {trainRound, evaluate} = await load('rl/rollout.js');
 const {PackEnv, raceRun} = await load('rl/pack.js'), {fmtLap} = await load('rl/report.js');
 const {Rng} = await load('rng.js'), {N_GENES, IDX, randomGenes} = await load('setup.js');
-const readJson = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
-T.setCircuits(T.withTum(readJson(path.join(ROOT, 'web', 'tracks', 'circuits.json')), readJson(path.join(ROOT, 'web', 'tracks', 'tum-widths.json'))));
 
 const app = teamsConfig(), given = JSON.parse(process.argv[2] || '{}');
-const CKPT = path.join(ROOT, 'experiments', 'checkpoints'), resumeFile = path.join(CKPT, `${given.name}.resume.json`);
+const resumeFile = path.join(CKPT, `${given.name}.resume.json`);
 const saved = given.resume ? readJson(resumeFile) : null;
 if (given.resume && !saved) { console.error(`no resume point for ${given.name}: ${resumeFile}`); process.exit(1); }
 const base = !saved && given.init ? readJson(path.join(CKPT, `${given.init}.resume.json`)) : null;
@@ -53,7 +49,7 @@ const args = saved ? {...saved.args, ...(given.iterations ? {iterations: given.i
     ...given, ppo: base ? base.ppo.cfg : {...app.ppo, ...given.ppo}, env: {...app.env, ...given.env}};
 delete args.resume;
 if (args.obs) Object.assign(OBS_OPTS, args.obs);   // input switches (brain.js OBS_OPTS), e.g. {"raceProgress": true}
-const logFile = path.join(ROOT, 'experiments', 'logs', `${args.name}.log`);
+const logFile = path.join(LOGS, `${args.name}.log`);
 const log = s => { console.log(s); fs.appendFileSync(logFile, s + '\n'); };
 if (saved) {
   // keep the log up to the timed run of the resume point (same file, so its creation time stays the run's start)

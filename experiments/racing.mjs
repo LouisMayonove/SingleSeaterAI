@@ -14,7 +14,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {CAR, GAME_RACE, makeCar} from '../web/js/config.js';
 import {inputsFor} from '../web/js/parts.js';
-import {getTrack} from '../web/js/tracks.js';
+import {T, LOGS, CKPT, readJson} from './common.mjs';
 import {PPO} from '../web/js/rl/ppo.js';
 import {teamsConfig} from '../web/js/rl/teams.js';
 import {DriveEnv} from '../web/js/rl/env.js';
@@ -24,8 +24,8 @@ import {N_GENES} from '../web/js/setup.js';
 import {Rng} from '../web/js/rng.js';
 import {carOf, keysOf, timed, testAll, plain} from './career.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), GENES = new Float32Array(N_GENES).fill(0.5);
-const load = n => PPO.fromState(JSON.parse(fs.readFileSync(path.join(ROOT, `experiments/checkpoints/career-${n}.json`), 'utf8')));
+const GENES = new Float32Array(N_GENES).fill(0.5);
+const load = n => PPO.fromState(readJson(path.join(CKPT, `career-${n}.json`)));
 export const varied = (car, rng, by) => { const u = () => 1 + by * (2 * rng.random() - 1); return makeCar({...Object.fromEntries(Object.keys(CAR).filter(k => !['a', 'b', 'wheelbase', 'length', 'width'].includes(k)).map(k => [k, car[k]])), power: car.power * u(), mu: car.mu * u()}); };
 // drivers: a list of ppo to fill the grid with, in turn
 export function fieldTest(drivers, car, keys, {fields = [2, 4, 10], laps = 3, races = 2, damage = 1, spread = 0.05, race = GAME_RACE, repeat = 2, seed0 = 0} = {}) {
@@ -33,7 +33,7 @@ export function fieldTest(drivers, car, keys, {fields = [2, 4, 10], laps = 3, ra
   for (const n of fields) {
     const rng = new Rng(100 + n + 1000 * seed0), all = []; let km = 0, pace = [];
     for (const k of keys) for (let g = 0; g < races; g++) {
-      const tr = getTrack(k), field = Array.from({length: n}, (_, i) => ({ppo: drivers[(i + g) % drivers.length], genes: GENES, car: varied(car, rng, spread)}));
+      const tr = T.getTrack(k), field = Array.from({length: n}, (_, i) => ({ppo: drivers[(i + g) % drivers.length], genes: GENES, car: varied(car, rng, spread)}));
       const dist = tr.sprint ?? laps * tr.length, res = raceRun(tr, field, {laps, timeCap: 60 + dist / 8, damage, repeat, seed: g + 1 + 1000 * seed0, race});
       all.push(...res); km += res.reduce((s, r) => s + r.dist / 1000, 0);
       const best = Math.min(...res.filter(r => r.finished).map(r => r.time)), solo = timed(drivers[0], tr, car, {laps, race}).time;
@@ -47,7 +47,7 @@ export function fieldTest(drivers, car, keys, {fields = [2, 4, 10], laps = 3, ra
 export const fmt = t => Object.entries(t).map(([n, r]) => `${n} cars: ${Math.round(100 * r.fin)}% clean ${Math.round(100 * r.clean)} (ret ${Math.round(100 * r.ret)} stuck ${Math.round(100 * r.stuck)}) contact ${r.contact} lead x${r.lead}`).join(' | ');
 
 export function racing(a) {
-  const app = teamsConfig(); let ppo = load(a.init); const rng = new Rng(a.seed + 50), car = carOf(a.car), keys = keysOf(a.tracks), tests = a.testTracks ? keysOf(a.testTracks) : keys, tracks = keys.map(getTrack), race = a.race ?? GAME_RACE;
+  const app = teamsConfig(); let ppo = load(a.init); const rng = new Rng(a.seed + 50), car = carOf(a.car), keys = keysOf(a.tracks), tests = a.testTracks ? keysOf(a.testTracks) : keys, tracks = keys.map(T.getTrack), race = a.race ?? GAME_RACE;
   const pack = {envShare: 0.5, cars: 4, gridShare: 0.5, spread: 80, contactCost: 1, contactFaultOnly: false, stopCost: 10, old: 1, by: 0.05, ...a.pack}, test = {race, damage: a.testDamage ?? a.damage ?? 1, ...a.test};
   const log = [], say = (it, extra = '') => { const t = fieldTest([ppo], car, tests, test), solo = testAll(ppo, tests, car, {damage: test.damage, race}); log.push({it, ...t, solo}); console.log(`${a.name} s${a.seed} @${it} solo ${solo.fin}/${solo.clean}/${solo.pace} | ${fmt(t)}${extra}`); };
   const every = a.every ?? a.n; say(0);
@@ -68,7 +68,7 @@ export function racing(a) {
   if (best) {   // the best driver of the tests above, judged on other races
     ppo = PPO.fromState(best.state); Object.assign(test, {fields: [2, 4, 10], races: 2, seed0: 1}); say(`best of ${best.it}`);
   }
-  fs.writeFileSync(path.join(ROOT, `experiments/logs/racing-${a.name}-s${a.seed}.json`), JSON.stringify({args: a, log}));
-  if (a.save) fs.writeFileSync(path.join(ROOT, `experiments/checkpoints/career-${a.name}-s${a.seed}.json`), plain(ppo.state()));
+  fs.writeFileSync(path.join(LOGS, `racing-${a.name}-s${a.seed}.json`), JSON.stringify({args: a, log}));
+  if (a.save) fs.writeFileSync(path.join(CKPT, `career-${a.name}-s${a.seed}.json`), plain(ppo.state()));
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) racing(JSON.parse(process.argv[2]));

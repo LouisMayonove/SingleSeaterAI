@@ -11,15 +11,11 @@
 // Drivers trained with the memory branch's own past inputs (args.memory) are skipped: this code has other ones.
 import fs from 'node:fs';
 import path from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {T, CKPT, load, readJson} from './common.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const load = m => import(pathToFileURL(path.join(ROOT, 'web', 'js', m)).href);
-const T = await load('tracks.js'), {PPO} = await load('rl/ppo.js'), {Race} = await load('race.js');
+const {PPO} = await load('rl/ppo.js'), {Race} = await load('race.js');
 const {timedRunConfig, DrivenRace} = await load('rl/rollout.js'), {N_GENES, IDX, randomGenes} = await load('setup.js'), {Rng} = await load('rng.js');
-const rj = f => JSON.parse(fs.readFileSync(f, 'utf8')), web = f => path.join(ROOT, 'web', 'tracks', f);
-T.setCircuits(T.withTum(rj(web('circuits.json')), rj(web('tum-widths.json'))));
-const DIR = path.join(ROOT, 'experiments', 'checkpoints'), tracks = T.defaultPool().map(k => T.getTrack(k));
+const tracks = T.defaultPool().map(k => T.getTrack(k));
 
 // one run; the requests are read after every decision
 const argv = process.argv.slice(2), forced = argv[0] === '--ease' ? +argv.splice(0, 2)[1] : null;
@@ -54,10 +50,10 @@ const row = (name, rs) => { const n = sum(rs, r => r.n), sec = sum(rs, r => r.se
 console.log('arm'.padEnd(18) + ['done', 'retired', 'stopped', 'lap', 'dSteer', 'dPedal', 'sRev/s', 'pFlip/s', 'jolt', 'dYaw', 'wall/km'].map(x => x.padStart(8)).join(''));
 const arms = {};
 for (const arm of argv) {
-  const files = fs.readdirSync(DIR).filter(f => f.startsWith(arm + '-s') && /^\d+\.resume\.json$/.test(f.slice(arm.length + 2))).sort();
+  const files = fs.readdirSync(CKPT).filter(f => f.startsWith(arm + '-s') && /^\d+\.resume\.json$/.test(f.slice(arm.length + 2))).sort();
   const all = arms[arm] = [], seeds = [];
   for (const f of files) {
-    const s = rj(path.join(DIR, f)), a = s.args;
+    const s = readJson(path.join(CKPT, f)), a = s.args;
     if (a.memory) { console.log(`${f}: skipped, trained with the memory branch's inputs`); continue; }
     const ppo = PPO.fromState(s.ppo), g = new Float32Array(N_GENES).fill(0.5);
     if (a.randomSetup) { g.set(randomGenes(new Rng(a.seed + 13))); g[IDX.tyre1] = 0.5; }

@@ -15,24 +15,20 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import os from 'node:os';
 import {spawn} from 'node:child_process';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {fileURLToPath} from 'node:url';
+import {T, LOGS, CKPT, load, readRun, writeRun} from './common.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const load = m => import(pathToFileURL(path.join(ROOT, 'web', 'js', m)).href);
 const args = {name: 'q', rounds: 15, seeds: [1, 2], parallel: 8, arms: {base: {}},
   start: path.join(os.homedir(), 'Downloads', 'singleseater-s1-round5769.json.gz'),
   tracks: ['real:monza', 'real:silverstone', 'real:monaco', 'real:spa'], ...JSON.parse(process.argv[2] || '{}')};
 
 if (process.argv[3] === '--arm') {
   const [armName, seed] = [process.argv[4], +process.argv[5]], arm = args.arms[armName];
-  const T = await load('tracks.js'), {TeamTrainer, runTeamJob} = await load('rl/teams.js'), {evaluate} = await load('rl/rollout.js');
+  const {TeamTrainer, runTeamJob} = await load('rl/teams.js'), {evaluate} = await load('rl/rollout.js');
   const {raceRun} = await load('rl/pack.js'), PPOm = await load('rl/ppo.js'), {OBS_LABELS, OBS_OPTS} = await load('brain.js');
   if (arm.obs) Object.assign(OBS_OPTS, arm.obs);
-  const rj = f => JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'tracks', f), 'utf8'));
-  T.setCircuits(T.withTum(rj('circuits.json'), rj('tum-widths.json')));
   if (arm.oldNorm) PPOm.RunningNorm.prototype.update = function (X, rows) {
     const n = this.n, bm = new Float64Array(n), bv = new Float64Array(n);
     for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) bm[k] += X[r * n + k] / rows;
@@ -41,9 +37,7 @@ if (process.argv[3] === '--arm') {
     for (let k = 0; k < n; k++) { const d = bm[k] - this.mean[k]; this.mean[k] += d * rows / tot; this.var[k] = (this.var[k] * this.count + bv[k] * rows + d * d * this.count * rows / tot) / tot; }
     this.count = tot;
   };
-  const TY = {f32: Float32Array, f64: Float64Array, i32: Int32Array};
-  const rev = (k, v) => { if (v && typeof v === 'object') for (const [t, C] of Object.entries(TY)) if ('__' + t in v) { const b = Buffer.from(v['__' + t], 'base64'); return new C(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); } return v; };
-  const raw = fs.readFileSync(args.start), s = JSON.parse((args.start.endsWith('.gz') ? zlib.gunzipSync(raw) : raw).toString(), rev);
+  const s = readRun(args.start);
   const tt = TeamTrainer.fromState(s.pre ?? s);
   for (const k of ['env', 'ppo', 'preseason']) if (arm[k]) Object.assign(tt.cfg[k], arm[k]);
   if (arm.setup) tt.cfg.setup = {...arm.setup};   // staged setups (teams.js SETUP_STAGES); the run's setups are the presets
@@ -61,9 +55,8 @@ if (process.argv[3] === '--arm') {
     const m = f => rows.reduce((a, x) => a + f(x), 0) / rows.length;
     train.push({out: m(x => x.race?.out ?? 0), stops: m(x => x.epStuck), kl: m(x => x.kl)});
   }
-  if (args.save) {   // the trained run, in the app's file format (typed arrays as base64), for setup-check.mjs
-    const rep = (k, v) => { for (const [t, C] of Object.entries(TY)) if (v instanceof C) return {['__' + t]: Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString('base64')}; return v; };
-    fs.writeFileSync(path.join(ROOT, 'experiments', 'checkpoints', `quick-${args.name}-${armName}-s${seed}.json`), JSON.stringify(tt.state(), rep));
+  if (args.save) {   // the trained run, in the app's file format
+    writeRun(path.join(CKPT, `quick-${args.name}-${armName}-s${seed}.json`), tt.state());
   }
   const solo = [], race = [];
   for (const key of args.tracks) {
@@ -105,4 +98,4 @@ for (const a of Object.keys(args.arms)) {
   table[a] = Object.fromEntries(keys.map(k => [k, rs.reduce((s, r) => s + r[k], 0) / rs.length]));
   console.log(a.padEnd(14) + keys.map(k => table[a][k].toFixed(k.endsWith('Dist') || k === 'contact' ? 0 : 3).padStart(11)).join(''));
 }
-fs.writeFileSync(path.join(ROOT, 'experiments', 'logs', `quick-${args.name}.json`), JSON.stringify({args, results, table}, null, 1));
+fs.writeFileSync(path.join(LOGS, `quick-${args.name}.json`), JSON.stringify({args, results, table}, null, 1));

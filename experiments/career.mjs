@@ -19,7 +19,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {GAME_RACE} from '../web/js/config.js';
 import {carFor, evenCar, inputsFor} from '../web/js/parts.js';
-import * as T from '../web/js/tracks.js';
+import {T, LOGS, CKPT, readJson} from './common.mjs';
 import {PPO} from '../web/js/rl/ppo.js';
 import {teamsConfig} from '../web/js/rl/teams.js';
 import {DriveEnv} from '../web/js/rl/env.js';
@@ -30,8 +30,6 @@ import {Race} from '../web/js/race.js';
 import {Rng} from '../web/js/rng.js';
 import {idealTime} from '../web/js/limits.js';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), rj = f => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
-T.setCircuits(T.withTum(rj('web/tracks/circuits.json'), rj('web/tracks/tum-widths.json')));
 const app = teamsConfig(), GENES = new Float32Array(N_GENES).fill(0.5);
 export const keysOf = l => l.flatMap(k => k === 'pool' ? T.defaultPool() : [k.includes(':') ? k : `game:${k}`]);
 export const carOf = c => carFor(typeof c === 'number' ? evenCar(c) : {...evenCar(c.all ?? 0), ...c});
@@ -58,7 +56,7 @@ export function testAll(ppo, keys, car, opts) {
 
 export function career(a) {
   const every = a.every ?? 10, rng = new Rng(a.seed), out = [];
-  let ppo = a.init ? PPO.fromState(JSON.parse(fs.readFileSync(path.join(ROOT, `experiments/checkpoints/career-${a.init}.json`), 'utf8'))) : null, best = null;
+  let ppo = a.init ? PPO.fromState(readJson(path.join(CKPT, `career-${a.init}.json`))) : null, best = null;
   a.stages.forEach((st, si) => {
     const car = carOf(st.car), keys = keysOf(st.tracks), tests = st.test ? keysOf(st.test) : keys, inputs = st.packs === 'app' ? null : inputsFor(st.packs), vf = st.vf ?? [32, 32];
     const cfg = {...app.ppo, ...st.ppo, hidden: st.hidden, vfHidden: vf};
@@ -80,8 +78,8 @@ export function career(a) {
     out.push({...sum, rows, bestBy: best.by});
     console.log(`${a.name} seed ${a.seed} [${sum.stage}] ${sum.inputs} in, ${JSON.stringify(st.hidden)} ${sum.params} par, ${sum.sPerUpdate} s/up | start fin ${sum.start[0]} pace ${sum.start[1]} | all tracks first at ${sum.firstAll} | second half fin ${sum.late[0]} clean ${sum.clean} pace ${sum.late[1]} slide ${sum.slide} | best pace ${sum.best[1]} fin ${sum.best[0]} clean ${sum.bestClean} at ${sum.bestAt}${a.verbose ? ' ' + JSON.stringify(best.by) : ''}`);
   });
-  fs.writeFileSync(path.join(ROOT, `experiments/logs/career-${a.name}-s${a.seed}.json`), JSON.stringify({args: a, stages: out}));
-  if (a.save) fs.writeFileSync(path.join(ROOT, `experiments/checkpoints/career-${a.name}-s${a.seed}.json`), plain(best.state));
+  fs.writeFileSync(path.join(LOGS, `career-${a.name}-s${a.seed}.json`), JSON.stringify({args: a, stages: out}));
+  if (a.save) fs.writeFileSync(path.join(CKPT, `career-${a.name}-s${a.seed}.json`), plain(best.state));
   return out;
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) career(JSON.parse(process.argv[2]));

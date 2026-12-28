@@ -18,14 +18,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {T, ROOT, LOGS, CKPT, load, readJson} from './common.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LOGS = path.join(ROOT, 'experiments', 'logs');
-const load = m => import(pathToFileURL(path.join(ROOT, 'web', 'js', m)).href);
-const T = await load('tracks.js'), {Rng} = await load('rng.js'), {teamsConfig} = await load('rl/teams.js');
-const readJson = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
-T.setCircuits(T.withTum(readJson(path.join(ROOT, 'web', 'tracks', 'circuits.json')), readJson(path.join(ROOT, 'web', 'tracks', 'tum-widths.json'))));
+const {Rng} = await load('rng.js'), {teamsConfig} = await load('rl/teams.js');
 
 const args = {
   name: 'r1', configs: 16, seeds: [1, 2], iterations: 400, evalEvery: 10, parallel: 8, searchSeed: 1,
@@ -87,7 +82,7 @@ function score(name) {
 
 function run(c, seed) {
   const name = runName(c, seed);
-  const resume = fs.existsSync(path.join(ROOT, 'experiments', 'checkpoints', `${name}.resume.json`)) && fs.existsSync(logOf(name));
+  const resume = fs.existsSync(path.join(CKPT, `${name}.resume.json`)) && fs.existsSync(logOf(name));
   const opts = resume ? {name, resume: true, iterations: args.iterations}       // a stopped run carries on from its last timed run
     : {name, tracks, evalTracks: args.evalTracks, iterations: args.iterations, evalEvery: args.evalEvery, seed, randomSetup: true, ppo: c.ppo, env: c.env, ...c.run};
   return new Promise(resolve => {

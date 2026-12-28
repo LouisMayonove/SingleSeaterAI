@@ -5,23 +5,15 @@
 //
 //   node experiments/bench.mjs '{"rounds":2,"teams":3}'
 
-import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {T, load, readRun} from './common.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const load = m => import(pathToFileURL(path.join(ROOT, 'web', 'js', m)).href);
 const args = {rounds: 2, teams: 3, start: path.join(os.homedir(), 'Downloads', 'singleseater-s1-round5769.json.gz'), env: {}, ...JSON.parse(process.argv[2] || '{}')};
 
-const T = await load('tracks.js'), {TeamTrainer, runTeamJob} = await load('rl/teams.js');
-const rj = f => JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'tracks', f), 'utf8'));
-T.setCircuits(T.withTum(rj('circuits.json'), rj('tum-widths.json')));
-const TY = {f32: Float32Array, f64: Float64Array, i32: Int32Array};
-const rev = (k, v) => { if (v && typeof v === 'object') for (const [t, C] of Object.entries(TY)) if ('__' + t in v) { const b = Buffer.from(v['__' + t], 'base64'); return new C(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); } return v; };
-const raw = fs.readFileSync(args.start), s = JSON.parse((args.start.endsWith('.gz') ? zlib.gunzipSync(raw) : raw).toString(), rev);
+const {TeamTrainer, runTeamJob} = await load('rl/teams.js');
+const s = readRun(args.start);
 const tt = TeamTrainer.fromState(s.pre ?? s);
 Object.assign(tt.cfg.env, args.env);
 Object.assign(tt.cfg, args.cfg || {});
